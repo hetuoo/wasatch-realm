@@ -246,6 +246,7 @@ export class UI {
   }
 
   openCrafting(stationType, station) {
+    if (this.g.guide?.blocks('craft')) return;
     this.craftStation = { type: stationType, ...station, ref: station };
     this.openModal('craft', '<div class="mbody"></div>');
     this.renderCrafting();
@@ -274,6 +275,7 @@ export class UI {
   }
 
   openShop(town, keeper) {
+    if (this.g.guide?.blocks('shop')) return;
     if (this.shopKeeper !== keeper) this.haggled = false;
     this.shopTown = town; this.shopKeeper = keeper;
     this.openModal('shop', '');
@@ -315,6 +317,7 @@ export class UI {
   }
 
   openBank() {
+    if (this.g.guide?.blocks('bank')) return;
     const interest = this.g.world?.bankInterest() || 0;
     this.openModal('bank', '');
     this.renderBank();

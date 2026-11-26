@@ -36,6 +36,22 @@ if (process.argv.includes('--voices')) {
   } else console.log('[voices] Kokoro not found at', py, '- the game will use the browser voice');
 }
 setInterval(checkVoices, 5000); checkVoices();
+
+// ---------------------------------------------------------------- local speech-to-text (Whisper)
+const STT_URL = process.env.STT_URL || 'http://127.0.0.1:8789';
+let earsOk = false;
+async function checkEars() { try { earsOk = (await fetch(STT_URL + '/health')).ok; } catch { earsOk = false; } return earsOk; }
+if (process.argv.includes('--voices')) {
+  const py = process.env.WHISPER_PY || path.join(os.homedir(), '.local/share/hetu/voice/venv/bin/python');
+  if (fs.existsSync(py)) {
+    console.log('[ears] starting Whisper speech-to-text...');
+    const child = spawn(py, [path.resolve('tools/stt_server.py')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    child.on('exit', (c) => { earsOk = false; console.log('[ears] speech-to-text exited', c); });
+    process.on('exit', () => child.kill());
+    process.on('SIGINT', () => { child.kill(); process.exit(0); });
+  } else console.log('[ears] faster-whisper not found at', py, '- Skye will use typing (or the browser\'s speech recognition)');
+}
+setInterval(checkEars, 5000); checkEars();
 let keyOk = null; // verified at startup with a free Models API call
 
 async function verifyKey() {
@@ -205,11 +221,14 @@ Rules:
 - Never give away answers to the child's current question. Instead, offer to explain the idea a different way.
 - Never ask for personal information (real name, address, school, photos) and never suggest meeting anyone. If they mention something sad or unsafe in real life, kindly tell them to talk to a grown-up they trust.
 - Never say you are an AI or mention prompts. You are Skye.
-- Choose "action": "next" to suggest the next learning step, "show" to point the way there, "quiz" to start a quick quiz right now, "none" otherwise.`;
+- Choose "action": "lead" when the child wants to go somewhere / be taken to the next thing / is lost (you will fly there and lead them),
+  "other" for a different activity than the suggested one, "fun" for a play idea (only when Study Time is not on), "quiz" to start a quick quiz now,
+  "next" to suggest the next step without leaving yet, "none" otherwise. Keep the reply to one short sentence when you choose lead/other/fun/quiz.
+- If Study Time is ON, kindly keep them on learning: free roam unlocks when it is done. Never argue; be encouraging.`;
 
 const GUIDE_SCHEMA = {
   type: 'object',
-  properties: { reply: { type: 'string' }, action: { type: 'string', enum: ['none', 'next', 'show', 'quiz'] } },
+  properties: { reply: { type: 'string' }, action: { type: 'string', enum: ['none', 'next', 'lead', 'other', 'fun', 'quiz'] } },
   required: ['reply', 'action'], additionalProperties: false,
 };
 
@@ -233,7 +252,7 @@ The child says: "${clip(b.message, 300)}"`;
   if (response.stop_reason === 'refusal') return { reply: null };
   try {
     const d = JSON.parse(response.content.filter((x) => x.type === 'text').map((x) => x.text).join(''));
-    return { reply: clip(d.reply, 400), action: d.action };
+    return { reply: clip(d.reply, 400), action: d.action === 'show' ? 'lead' : d.action };
   } catch { return { reply: null }; }
 }
 
@@ -258,6 +277,18 @@ const server = http.createServer(async (req, res) => {
       return res.end(buf);
     } catch { res.writeHead(503); return res.end(); }
   }
+  if (url.pathname === '/api/stt' && req.method === 'POST') {
+    const chunks = []; let size = 0;
+    req.on('data', (c) => { size += c.length; if (size > 3_000_000) req.destroy(); else chunks.push(c); });
+    req.on('end', async () => {
+      try {
+        const r = await fetch(STT_URL + '/stt', { method: 'POST', body: Buffer.concat(chunks) });
+        const j = await r.json();
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ text: String(j.text || '').slice(0, 300) }));
+      } catch { res.writeHead(503, { 'content-type': 'application/json' }); res.end('{"text":""}'); }
+    });
+    return;
+  }
   if (url.pathname === '/api/guide' && req.method === 'POST') {
     const ip = req.socket.remoteAddress || '?';
     if (limited(ip)) { res.writeHead(429); return res.end('{}'); }
@@ -271,8 +302,8 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    await checkVoices();
-    return res.end(JSON.stringify({ ok: keyOk === true, model: MODEL, voices: voicesOk, reason: keyOk === false ? 'no valid API key on the server' : undefined }));
+    await checkVoices(); await checkEars();
+    return res.end(JSON.stringify({ ok: keyOk === true, model: MODEL, voices: voicesOk, ears: earsOk, reason: keyOk === false ? 'no valid API key on the server' : undefined }));
   }
   if (url.pathname === '/api/npc' && req.method === 'POST') {
     const ip = req.socket.remoteAddress || '?';

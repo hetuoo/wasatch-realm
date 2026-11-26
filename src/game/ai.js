@@ -14,6 +14,7 @@ export class AIClient {
       this.enabled = !!j.ok;
       this.model = j.model;
       this.voices = !!j.voices;
+      this.ears = !!j.ears;
     } catch { this.enabled = false; }
     return this.enabled;
   }

@@ -39,17 +39,25 @@ Path levels use the same 1–99 curve as the RPG skills; ranks at 1/5/10/15/20/3
 - **Daily Trail**: a goal per subject per day (parent-set, default 4 right answers); finishing all four drops a chest.
 
 ## Skye, the guide bird (`src/learn/guide.js`)
-A little mountain bluebird who rides at the child's shoulder and keeps the day on track.
-- **Daily plan:** finds the Path most behind on today's Trail, then the closest fun way to do it: an active Path quest,
-  an unread Lore Stone / history marker, an unstudied animal or plant, a townsperson whose job fits, a notice board,
-  or (if nothing is near) a quick 3-question quiz right where they stand.
-- **Leads the way:** "Show me the way" sets the waypoint and Skye flies ahead; "Here it is! Press E" on arrival.
-- **Paces the session:** greets with the plan, praises after every challenge (extra encouragement after tricky ones),
-  suggests the next step, calls a brain break after N minutes of learning (parent setting), cheers when the Trail is done
-  and then stops nudging. Idle nudges every 4 minutes (Gentle) or 2 minutes (Focused), never during fights, talks or menus.
-- **Answers questions (H or click her portrait):** built-in answers for what-next / where / how-am-I-doing / how-do-I…,
-  and Claude for everything else when the server is on (kid-safe persona; replies can trigger actions: next, show, quiz).
-  During a problem she is also the tutor who re-explains after two misses (never the answer).
+A little mountain bluebird who rides at the child's shoulder. She always knows **the one best next thing**.
+- **"Lead me" is one action:** press **N**, tap the yellow *Next up* card, or say/type "take me to the next thing".
+  Skye works out the destination and flies ahead with a sparkle trail and a waypoint; on arrival she says what to press.
+  Long trips go through waystones ("touch it, then pick Orem"). Quizzes start right where they stand. *Shift+N* / "something else" picks a different subject.
+- **How she picks:** tutorial with Wren first → today's Daily Trail (the Path most behind; Path quests and mentors first because they
+  carry the story, then unread Lore Stones/history markers, unstudied animals/plants, townsfolk puzzles by job, notice boards, or a quiz)
+  → once the Trail is done: the tracked story quest, a nearby quest giver, or a fun idea (fishing, a peak, a new town).
+  Every quest step (all 79) resolves to a place: the NPC, a tree/rock of the right type, a fishing spot, a furnace/anvil/range, a camp, or a hunting tip.
+- **Paces the session:** praise after challenges, brain break after N minutes, Trail celebration, idle nudges every 4 min (Gentle) / 2 min (Focused).
+- **Answers questions:** **H** to type, **hold V** to talk (local Whisper `small.en`, ~1.4 s on CPU). Built-in answers for lead/next/progress/how-to;
+  Claude for everything else when the key works (actions: lead, other, fun, quiz, next).
+
+## Study Time (parent mode: school first, then free roam)
+Parent dashboard → *Study Time*: Off / every session / only during school hours (days + times).
+- While on, Skye leads automatically from one learning stop to the next and a top bar shows progress.
+- Gathering, fishing, crafting, shops and the bank wait ("That's for after Study Time!"). Exceptions: the tutorial,
+  anything Skye is leading to (a quest that needs ore still works), and combat (a kid can always defend themselves).
+- Unlock rule: Daily Trail done and/or N minutes of **active** learning (time answering, reading, or walking to a learning stop with recent input;
+  idle time doesn't count). Then a banner + fanfare: free roam for the rest of the day. The dashboard shows today's minutes.
 
 ## Voices (`src/learn/voice.js`, `src/learn/cast.js`, `tools/tts_server.py`)
 Every character has a Kokoro neural voice (local, free, CPU). Each line tries, in order:
@@ -57,6 +65,7 @@ Every character has a Kokoro neural voice (local, free, CPU). Each line tries, i
 2. live Kokoro through `/api/tts` (generated problems, AI replies), a sentence at a time, cached on disk,
 3. the browser's built-in voice.
 Questions are read aloud by Skye. Parents can turn voices off per child.
+Speech-to-text (`tools/stt_server.py`, port 8789) uses the faster-whisper install from the HETU voice venv (`~/.local/share/hetu/voice/venv`; override with WHISPER_PY).
 
 ## The adaptive engine (`src/learn/learner.js`)
 - 25 skills, 115 levels, each level tagged with grade + Utah codes (`curriculum.js`).

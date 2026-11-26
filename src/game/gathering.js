@@ -250,6 +250,7 @@ export class Gathering {
   }
 
   startNode(node) {
+    if (this.g.guide?.blocks('gather')) return;
     const g = this.g, P = g.player;
     const info = nodeInfo(node);
     const lvl = P.skills.level(info.skill);
@@ -302,6 +303,7 @@ export class Gathering {
   }
 
   startFishing(spot) {
+    if (this.g.guide?.blocks('fish')) return;
     const g = this.g, P = g.player;
     const rod = P.bestTool('rod');
     if (!rod && spot.lake === 'utah') { g.hud.chat('You need a fishing rod. Shops in Vineyard and Provo sell them, or craft one at a workbench.', 'warn'); return; }

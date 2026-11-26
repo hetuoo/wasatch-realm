@@ -29,6 +29,7 @@ import { SUBJECTS } from './learn/curriculum.js';
 import { tts } from './learn/tts.js';
 import { Voice } from './learn/voice.js';
 import { Guide } from './learn/guide.js';
+import { Ears } from './learn/ears.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -159,6 +160,7 @@ async function boot() {
   g.npcs.build();
   g.world.buildStones();
   g.guide = new Guide(g);
+  g.ears = new Ears(g);
 
   // ---- profiles: each child has their own adventure and learning record ----
   const profiles = new Profiles();
@@ -204,6 +206,7 @@ async function boot() {
   const checkServer = async () => {
     const ok = await g.ai.check();
     g.voice.setLive(g.ai.voices);
+    g.ears.whisper = !!g.ai.ears && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
     if (ok && g.started && !g._aiSaid) { g._aiSaid = true; g.hud.chat('Some folk seem eager to chat — try "Say something…" when talking to people, or press H to ask Skye.', 'dim'); }
   };
   checkServer();

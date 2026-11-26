@@ -170,6 +170,20 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label>Skye\u2019s guidance <select id="ds-guide"><option value="gentle" ${S.guide !== 'focused' ? 'selected' : ''}>Gentle (nudges every few minutes)</option><option value="focused" ${S.guide === 'focused' ? 'selected' : ''}>Focused (keeps them on track)</option></select></label>
           <label>Brain break after <select id="ds-break">${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === (S.breakMinutes || 20) ? 'selected' : ''}>${n} minutes</option>`).join('')}</select> of learning</label>
         </div>
+        <h3>📚 Study Time (school first, then free roam)</h3>
+        <p class="dfoot" style="margin-top:0">During Study Time Skye leads ${esc(p.name)} from one learning stop to the next. Gathering, fishing, crafting and shops wait
+          (quests Skye is leading to still work, and they can always defend themselves). When the goals below are met, free roam unlocks for the rest of the day.
+          ${(() => { const d = L.s.daily || {}; return d.key ? `Today so far: <b>${Math.floor((d.active || 0) / 60000)} learning minutes</b>${L.trailComplete() ? ', Daily Trail done' : ''}${d.unlocked ? ', free roam unlocked' : ''}.` : ''; })()}</p>
+        <div class="dset">
+          <label>Study Time <select id="ds-study">
+            <option value="off" ${(S.studyMode || 'off') === 'off' ? 'selected' : ''}>Off (play freely, Skye just guides)</option>
+            <option value="daily" ${S.studyMode === 'daily' ? 'selected' : ''}>Every time they play, until goals are met</option>
+            <option value="schedule" ${S.studyMode === 'schedule' ? 'selected' : ''}>Only during school hours (below)</option></select></label>
+          <label>School hours <input type="time" id="ds-from" value="${(S.schedule || {}).start || '09:00'}"> to <input type="time" id="ds-to" value="${(S.schedule || {}).end || '11:00'}"></label>
+          <label>On ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<input type="checkbox" class="ds-day" data-d="${i}" ${((S.schedule || {}).days || [1, 2, 3, 4, 5]).includes(i) ? 'checked' : ''}>${d}`).join(' ')}</label>
+          <label><input type="checkbox" id="ds-utrail" ${S.unlockTrail !== false ? 'checked' : ''}> Unlock needs today\u2019s Daily Trail finished</label>
+          <label>Unlock needs <select id="ds-umin">${[0, 15, 30, 45, 60, 90, 120].map((n) => `<option value="${n}" ${n === (S.unlockMinutes ?? 60) ? 'selected' : ''}>${n ? n + ' minutes' : 'no minimum'}</option>`).join('')}</select> of active learning</label>
+        </div>
         <div class="dbtns"><button id="ds-export">⬇ Export progress (JSON)</button><button id="ds-reset" class="danger">Reset ${esc(p.name)}’s learning</button><button id="ds-del" class="danger">Delete player</button><button id="ds-pin">Change PIN</button></div>
         <p class="dfoot">Everything is stored on this device only. Standards: Utah Core (Math 2016 file, ELA May 2023, SEEd June 2023, Social Studies Dec 2022). Grade bars count the skill levels tagged to that grade that have been mastered (3 right in a row, no hints).</p>
       </div></div>`;
@@ -181,6 +195,8 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readPassages: el.querySelector('#ds-pass').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
         voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value,
+        studyMode: el.querySelector('#ds-study').value, unlockTrail: el.querySelector('#ds-utrail').checked, unlockMinutes: +el.querySelector('#ds-umin').value,
+        schedule: { start: el.querySelector('#ds-from').value || '09:00', end: el.querySelector('#ds-to').value || '11:00', days: [...el.querySelectorAll('.ds-day')].filter((c) => c.checked).map((c) => +c.dataset.d) },
       });
       profiles.update(p); onChanged?.(p);
     };

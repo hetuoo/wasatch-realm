@@ -528,3 +528,34 @@ button.go { font: 800 16px Nunito, sans-serif; padding: 9px 22px; border-radius:
 #skye-chat .ask .mic { background: #fff; border: 2px solid #9fd8ff; color: #1f4f7a; }
 #skye-chat .ask .mic.on { background: #ff6a5a; color: #fff; }
 @media (max-width: 640px) { #skye { top: 140px; } #skye-bubble { max-width: 70vw; font-size: 14px; } }
+
+/* ---- "Next up" card: always shows the one best thing to do */
+#nextcard { position: absolute; left: 16px; top: 246px; width: 250px; padding: 9px 12px 11px; border-radius: 14px; display: none; pointer-events: auto;
+  background: linear-gradient(180deg, rgba(30,70,120,.9), rgba(20,45,85,.9)); border: 2px solid #9fd8ff; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+#nextcard .nl { font: 800 11px Nunito; letter-spacing: .08em; text-transform: uppercase; color: #9fd8ff; }
+#nextcard .nt { font-weight: 800; font-size: 15px; line-height: 1.25; margin: 3px 0 8px; color: #fff; }
+#nextcard button { width: 100%; font: 800 15px Nunito; padding: 8px; border-radius: 10px; cursor: pointer; border: 0; }
+#nextcard .go { background: #ffd23f; color: #2b1d0e; box-shadow: 0 3px 0 #b8901a; animation: nextPulse 2.4s ease-in-out infinite; }
+#nextcard .go:active { transform: translateY(2px); box-shadow: 0 1px 0 #b8901a; }
+#nextcard .go kbd { font: 800 11px Nunito; background: rgba(0,0,0,.15); border-radius: 4px; padding: 0 5px; margin-left: 4px; }
+#nextcard .stop { background: rgba(255,255,255,.15); color: #dfefff; font-size: 13px; padding: 5px; }
+@keyframes nextPulse { 50% { box-shadow: 0 3px 0 #b8901a, 0 0 0 5px rgba(255,210,63,.35); } }
+
+/* ---- Study Time bar */
+#studybar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: none; padding: 7px 16px; border-radius: 999px;
+  background: rgba(20,45,85,.92); border: 2px solid #9fd8ff; color: #fff; font-weight: 800; font-size: 14px; white-space: nowrap; }
+#studybar b { font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 17px; margin-right: 12px; }
+#studybar span { margin-right: 12px; display: inline-flex; align-items: center; gap: 6px; }
+#studybar .pb { display: inline-block; width: 70px; height: 9px; border-radius: 6px; background: rgba(255,255,255,.2); overflow: hidden; font-style: normal; }
+#studybar .pb i { display: block; height: 100%; background: linear-gradient(90deg, #7be08a, #ffd23f); }
+#studybar small { color: #9fd8ff; font-weight: 700; }
+#studybar.done { background: rgba(40,110,60,.92); border-color: #9ff0a8; }
+
+/* ---- push-to-talk indicator */
+#listening { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); display: none; padding: 10px 20px; border-radius: 999px;
+  background: #ff6a5a; color: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.35); animation: pulse .7s infinite alternate; }
+#skye.listening .portrait { box-shadow: 0 0 0 6px rgba(255,106,90,.6); }
+#skye-chat .quick .big { grid-column: 1 / -1; background: #ffd23f; border-color: #d8a820; color: #2b1d0e; font-size: 15px; }
+@media (max-width: 640px) { #nextcard { top: 206px; width: 200px; } #studybar { font-size: 12px; } #studybar small { display: none; } }
+#nextcard { transition: opacity .25s; }
+#skye:has(#skye-bubble.on) ~ #nextcard { opacity: 0; pointer-events: none; }

@@ -1,50 +1,64 @@
 # Wasatch Realm — notes
 
-Low-poly 3rd-person exploration/gathering game on the **real terrain of Salt Lake + Utah County**
-(Three.js + Vite, no backend). Target: CrazyGames-style web game.
+Low-poly 3rd-person RPG on the **real terrain of Salt Lake + Utah County** (Three.js + Vite).
+Gather, craft, fight, quest, talk to (optionally AI-driven) NPCs. Target: CrazyGames-style web game.
 
 ## Run
 ```
 npm install
-npm run dev        # http://localhost:5173  (vite --host also exposes it on the LAN)
-npm run build      # static bundle in dist/  (this is what gets uploaded)
+npm run dev        # game at http://localhost:5173
+npm run ai         # (optional, 2nd terminal) AI NPC server on :8787 — needs ANTHROPIC_API_KEY
+npm run ai:mock    # AI server with canned replies (no key, no cost) — for testing the chat UI
+npm run build      # static bundle in dist/
+npm run serve      # AI server + serves dist/ (one process for hosting on a VPS)
 npm run dem        # re-download + re-bake elevation (only if you change the map bounds)
 ```
-URL params for testing: `?auto=1` (skip menu) `?town=alta` (spawn at a town) `?hour=21` `?touch=1`.
-Headless screenshot: `node tools/shot.mjs "auto=1&town=orem" out.png 3000 "<js to eval>"` (needs dev server on :5199).
+Without the AI server the game works fully; the "Say something…" option just doesn't appear.
 
-## Map data
-`tools/fetch_dem.py` pulls AWS Terrain Tiles (zoom 12) for lat 39.80–40.86, lon -112.30 to -110.86,
-resamples to a 512×512 grid → `public/data/heights.bin` (float32 meters), `water.bin` (1 Utah Lake, 2 Great Salt Lake).
-Lakes are flood-filled from a seed at a fixed level and carved into lakebeds.
-Scale: 1 unit = 40 m horizontal, heights ×2.2. World ≈ 3050 × 2940 units.
+Test URL params: `?auto=1` skip menu · `?fresh=1` ignore save · `?town=alta` spawn at a town · `?hour=21` · `?touch=1`.
+Headless tests (dev server on :5199): `node tools/flow.mjs <outdir>` (tutorial quest, crafting, combat),
+`tools/flow2.mjs` (fishing, AI chat, shop, waystones, night), `tools/flow3.mjs` (boss, death, perf), `tools/jitter.mjs` (camera stability).
 
-## Code map
-- `src/world/terrain.js` – heightmap, colouring rules (elevation bands, autumn scrub oak, snow), chunked flat-shaded mesh
-- `src/world/towns.js` – **TOWNS / PEAKS / PIT lists (real lat/lon)**, town flattening, A* roads through canyons, fields, all building geometry
-- `src/world/vegetation.js` – tree species, rocks, ore veins; per-chunk instanced meshes + LOD; harvest nodes
-- `src/world/grass.js` – GPU grass/flowers sampling the heightmap in the shader
-- `src/world/sky.js` – day/night keyframes, sun/moon, stars, clouds
-- `src/world/water.js` – faceted lake shader
-- `src/player/character.js` – the adventurer (primitives, procedural anims)
-- `src/player/controller.js` – WASD/mouse/touch, jump, swim, camera boom
-- `src/game/gathering.js` – **the leveling hook** (events + rules + inventory)
-- `src/ui/hud.js` – minimap, world map, region banners, chat, inventory, sfx
+## Controls
+WASD · Shift sprint (stamina) · Space jump/swim · E interact · Click/F attack · I pack · G gear · K skills · J quests · M map · C cape · Shift+T skip an hour · Esc menu.
 
-## Leveling system hook-up
-Everything flows through `src/game/gathering.js`:
-```js
-import { events, rules } from './game/gathering.js';
-events.addEventListener('gather', (e) => { const { skill, item, type, node } = e.detail; /* add XP */ });
-rules.canGather   = (node) => true | 'You need level 15 Mining';
-rules.gatherTime  = (node) => seconds;   // make it faster with level
-rules.depleteChance, rules.respawnSeconds
-```
-Skills emitted today: `woodcutting` (pine, fir, aspen, maple, oak, dead), `mining` (stone, copper, tin, iron, coal, silver, gold), `foraging` (berry bush, apple tree).
-Ore placement: Copperton + Bingham pit = copper; Alta/Park City/Forest City = silver/iron/coal; Mercur = gold.
-Also reachable at runtime as `window.game.events` / `window.game.rules`.
+## Systems (src/)
+| file | what |
+|---|---|
+| `world/terrain.js` | heightmap, biome colouring, chunked mesh |
+| `world/towns.js` | **TOWNS / PEAKS / PIT / SALTAIR (real lat/lon)**, A* canyon roads, buildings, crafting stations + waystones per town |
+| `world/vegetation.js` | trees/rocks/ore veins, instanced + LOD, harvest nodes |
+| `player/character.js` | humanoid builder (outfits, hats, beards, skirts), merged limbs, all animations |
+| `player/controller.js` | movement, stamina, swim, rigid camera boom (lifts over hills, shortens for buildings) |
+| `game/items.js` | every item (tools, weapons, armour, food, ores, quest items) |
+| `game/skills.js` | 10 skills, RuneScape XP curve (1-99) |
+| `game/player.js` | pack (28 slots), gear, bank, coins, health, save/load |
+| `game/gathering.js` | **tables: TREES / ROCKS / FISH (level + xp)**, ActionRunner, fishing spots |
+| `game/crafting.js` | **RECIPES** (smelt, smith, cook, craft), campfires, SHOPS |
+| `game/creatures.js` | **CREATURES** (wildlife, bandits, bosses), AI, spawning, camps, player combat |
+| `game/quests.js` + `data/quests.js` | quest engine + **all quest content** and PLACES |
+| `game/npcs.js` + `data/npcs.js` | **named NPCs (persona, lines, outfit)** + villagers, routines |
+| `game/dialogue.js` | dialogue trees, quest hand-ins, AI free-talk + validation of AI quests |
+| `game/ai.js` + `server/ai-proxy.mjs` | AI NPC client + server (Claude, structured JSON output) |
+| `game/travel.js` | waystone attunement + fast travel |
+| `ui/hud.js` `ui/panels.js` `ui/overlay.js` | HUD, minimap/world map, sfx + ambience; side panel & modals; name tags/hp bars/splats/waypoint |
 
-## Ideas not done yet
-- leveling system (owner is designing it)
-- CrazyGames SDK (ads/gameplay events), ambient audio (wind/birds/river), NPCs + quests in towns,
-  Jordan River + Provo River, fishing on Utah Lake, enterable buildings, cooking/smithing at town stations
+Everything tunable is plain data at the top of those files (bold above).
+
+## Progression (as built)
+- Skills: woodcutting, mining, fishing, foraging, cooking, smithing, crafting, firemaking, combat, vitality.
+- Tool tiers bronze → iron (lvl 10) → steel (25) → Bonneville crystal (main quest). Tools work from the pack.
+- Trees: pine 1, oak 10, aspen 20, fir 30, maple 40. Ores: copper/tin 1, iron 15, silver 20, coal 30, gold 40.
+- Fish (Utah Lake): carp 1, white bass 10, catfish 20, walleye 30, cutthroat 45; brine shrimp in the Great Salt Lake.
+- Combat level = (2×combat + vitality)/3; max HP = 3×vitality. Creature difficulty colours names yellow/orange/red.
+- 25 authored quests: tutorial, 6-part main story "Echoes of Bonneville", 18 side quests. AI NPCs can add small "rumor" quests (validated + clamped in `dialogue.js`).
+
+## AI NPCs
+`server/ai-proxy.mjs` uses `claude-opus-5-5` (override with `NPC_MODEL`), low effort, JSON-schema structured output
+(reply + optional quest whose target is an enum of real item/creature ids), server-side refusal fallback, prompt-cached lore.
+Key stays on the server; per-IP rate limit 20/min. The startup check calls the Models API; if the key is bad, AI is disabled.
+Each line costs roughly a fraction of a cent; for CrazyGames you'd host `npm run serve` somewhere (see hosting-plan memory).
+
+## Ideas / next
+NPC voices (local TTS), player housing, more bosses + dungeons (mine interiors), boats on Utah Lake, Jordan River,
+seasons/weather, CrazyGames SDK, multiplayer.

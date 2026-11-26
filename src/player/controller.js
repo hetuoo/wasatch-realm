@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { clamp } from '../util/noise.js';
 
-// Third-person controller: WASD relative to the camera, mouse orbit, sprint, jump, swim.
+// Third-person controller: WASD relative to the camera, mouse orbit, sprint (stamina),
+// jump, swim, attack. The camera is a rigid boom — only its LENGTH is smoothed — so
+// it can never fall behind the player and jitter.
 export class Controller {
   constructor(character, camera, terrain, colliders, dom) {
     this.char = character;
@@ -12,28 +14,38 @@ export class Controller {
     this.pos = new THREE.Vector3();
     this.vel = new THREE.Vector3();
     this.facing = 0;
-    this.yaw = Math.PI; this.pitch = 0.32; this.dist = 7.5; this.distTarget = 7.5;
+    this.yaw = Math.PI; this.pitch = 0.32; this.distTarget = 7.5;
+    this.boom = 7.5;            // current (collision-shortened) boom length
+    this.focusY = 0;            // smoothed camera focus height
     this.grounded = true; this.swimming = false; this.sprint = false;
+    this.airTime = 0;
     this.keys = new Set();
     this.locked = false;
-    this.camPos = new THREE.Vector3();
     this.enabled = true;
     this.coyote = 0;
     this.stamina = 1;
-    this.fallStart = 0;
+    this.exhausted = false;
+    this.sens = 1;
+    try { this.sens = parseFloat(localStorage.getItem('wasatch-sens')) || 1; } catch {}
+    this._head = new THREE.Vector3(); this._cam = new THREE.Vector3();
 
     addEventListener('keydown', (e) => {
-      if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
       this.keys.add(e.code);
-      if (e.code === 'Space') e.preventDefault();
+      if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     document.addEventListener('pointerlockchange', () => { this.locked = document.pointerLockElement === dom; });
     document.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
-      this.yaw -= e.movementX * 0.0024;
-      this.pitch = clamp(this.pitch + e.movementY * 0.0022, -0.55, 1.35);
+      // Chromium on Linux occasionally reports huge bogus deltas under pointer lock
+      const mx = clamp(e.movementX, -120, 120), my = clamp(e.movementY, -120, 120);
+      this.yaw -= mx * 0.0024 * this.sens;
+      this.pitch = clamp(this.pitch + my * 0.0022 * this.sens, -0.55, 1.35);
+    });
+    dom.addEventListener('mousedown', (e) => {
+      if (this.locked && e.button === 0) this.onAttack?.();
     });
     // drag-to-look fallback when pointer lock isn't available
     let drag = null;
@@ -48,7 +60,13 @@ export class Controller {
     dom.addEventListener('wheel', (e) => { this.distTarget = clamp(this.distTarget * (e.deltaY > 0 ? 1.12 : 0.89), 2.5, 28); }, { passive: true });
   }
 
-  lock() { if (!this.touch) this.dom.requestPointerLock?.(); }
+  lock() {
+    if (this.touch) return;
+    try {
+      const p = this.dom.requestPointerLock?.({ unadjustedMovement: true });
+      if (p && p.catch) p.catch(() => this.dom.requestPointerLock?.());
+    } catch { this.dom.requestPointerLock?.(); }
+  }
 
   // Virtual joystick (left half of the screen) + drag-to-look (right half)
   enableTouch() {
@@ -92,17 +110,18 @@ export class Controller {
     this.dom.addEventListener('touchcancel', end);
     const hold = (id, code) => {
       const b = document.getElementById(id);
+      if (!b) return;
       b.addEventListener('touchstart', (e) => { e.preventDefault(); this.keys.add(code); dispatchEvent(new KeyboardEvent('keydown', { code })); });
       b.addEventListener('touchend', (e) => { e.preventDefault(); this.keys.delete(code); });
     };
-    hold('tb-jump', 'Space'); hold('tb-act', 'KeyE'); hold('tb-map', 'KeyM');
+    hold('tb-jump', 'Space'); hold('tb-act', 'KeyE'); hold('tb-map', 'KeyM'); hold('tb-atk', 'KeyF'); hold('tb-pack', 'KeyI');
   }
 
   teleport(x, z) {
     this.pos.set(x, this.groundAt(x, z), z);
     this.facing = this.yaw;
     this.vel.set(0, 0, 0);
-    this.camPos.copy(this.pos).add(new THREE.Vector3(0, 4, 8));
+    this.focusY = this.pos.y + 1.75;
   }
 
   groundAt(x, z) {
@@ -137,13 +156,21 @@ export class Controller {
     const ground = this.groundAt(this.pos.x, this.pos.z);
     this.swimming = waterY - ground > 1.25 && this.pos.y < waterY - 0.6;
 
-    this.sprint = (k.has('ShiftLeft') || k.has('ShiftRight') || (this.touchMove && this.touchMove.mag > 1.15)) && moving && !this.swimming;
+    // sprint with stamina (regenerates when not sprinting; exhausted until 30%)
+    const wantSprint = (k.has('ShiftLeft') || k.has('ShiftRight') || (this.touchMove && this.touchMove.mag > 1.15)) && moving && !this.swimming;
+    if (this.exhausted && this.stamina > 0.3) this.exhausted = false;
+    this.sprint = wantSprint && !this.exhausted && this.stamina > 0;
+    if (this.sprint && this.grounded) this.stamina = Math.max(0, this.stamina - dt / 9);
+    else this.stamina = Math.min(1, this.stamina + dt / (moving ? 7 : 4));
+    if (this.stamina <= 0) this.exhausted = true;
+
     const walk = k.has('ControlLeft') || k.has('KeyX');
     let speed = (this.swimming ? 4.2 : this.sprint ? 15 : walk ? 3.2 : 8.5) * (this.sprint ? 1 : Math.max(analog, 0.35));
-    // slope: slow going uphill, faster downhill
+    if (this.slowed) speed *= 0.6;
+    // slope: slow going uphill, a bit faster downhill (sampled smoothly over 2 units)
     if (this.grounded && moving && !this.swimming) {
-      const ahead = this.t.heightAt(this.pos.x + dx * 1.2, this.pos.z + dz * 1.2) - ground;
-      const grade = ahead / 1.2;
+      const ahead = this.t.heightAt(this.pos.x + dx * 2, this.pos.z + dz * 2) - this.t.heightAt(this.pos.x, this.pos.z);
+      const grade = ahead / 2;
       if (grade > 0) speed *= clamp(1.15 - grade * 0.55, 0.3, 1);
       else speed *= clamp(1 - grade * 0.15, 1, 1.2);
     }
@@ -158,7 +185,7 @@ export class Controller {
     this.coyote -= dt;
     if (this.grounded) this.coyote = 0.12;
     if (k.has('Space') && this.coyote > 0 && !this.swimming && this.enabled) {
-      this.vel.y = 9.5; this.grounded = false; this.coyote = 0;
+      this.vel.y = 9.5; this.grounded = false; this.coyote = 0; this.jumped = true;
     }
     if (this.swimming) {
       const target = waterY - 1.05;
@@ -167,6 +194,7 @@ export class Controller {
     } else {
       this.vel.y -= 26 * dt;
     }
+    const prevX = this.pos.x, prevZ = this.pos.z;
     this.pos.addScaledVector(this.vel, dt);
 
     // world bounds
@@ -176,6 +204,7 @@ export class Controller {
     this.col.resolve(this.pos, 0.42);
 
     const g = this.groundAt(this.pos.x, this.pos.z);
+    const step = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
     if (this.pos.y <= g) {
       // steep cliffs: slide back down
       const n = this.t.normalAt(this.pos.x, this.pos.z);
@@ -184,17 +213,19 @@ export class Controller {
       }
       this.pos.y = g;
       if (this.vel.y < 0) this.vel.y = 0;
-      this.grounded = true;
-    } else if (this.pos.y - g < 0.35 && this.vel.y <= 0 && this.grounded) {
-      this.pos.y = g; // stick to slopes when walking downhill
+      this.grounded = true; this.jumped = false;
+    } else if (!this.jumped && this.grounded && this.vel.y <= 0 && this.pos.y - g < 0.35 + step * 1.6) {
+      // stick to the ground when running downhill instead of hopping off every facet
+      this.pos.y = g; this.vel.y = 0;
     } else if (!this.swimming) {
       this.grounded = false;
     }
-    if (this.swimming) this.grounded = false;
+    if (this.swimming) { this.grounded = false; this.jumped = false; }
+    this.airTime = this.grounded || this.swimming ? 0 : this.airTime + dt;
 
     // face movement direction
     const hs = Math.hypot(this.vel.x, this.vel.z);
-    if (hs > 0.6 && !busy) {
+    if (hs > 0.6 && !busy && !this.lockFacing) {
       const target = Math.atan2(this.vel.x, this.vel.z);
       let d = target - this.facing;
       d = Math.atan2(Math.sin(d), Math.cos(d));
@@ -202,7 +233,11 @@ export class Controller {
     }
     this.char.root.position.copy(this.pos);
     this.char.root.rotation.y = this.facing;
-    this.char.update(dt, { speed: hs, grounded: this.grounded, swimming: this.swimming, vy: this.vel.y, sprint: this.sprint });
+    // only show the "in the air" pose after a short real fall, so bumps don't flicker the animation
+    this.char.update(dt, {
+      speed: hs, grounded: this.grounded || (this.airTime < 0.18 && !this.jumped), swimming: this.swimming,
+      vy: this.vel.y, sprint: this.sprint,
+    });
 
     this.updateCamera(dt, hs);
   }
@@ -210,38 +245,48 @@ export class Controller {
   faceToward(x, z) { this.facing = Math.atan2(x - this.pos.x, z - this.pos.z); }
 
   updateCamera(dt, hs) {
-    this.dist += (this.distTarget - this.dist) * (1 - Math.exp(-dt * 8));
-    const fov = 60 + (this.sprint && hs > 10 ? 8 : 0);
-    this.cam.fov += (fov - this.cam.fov) * (1 - Math.exp(-dt * 5));
-    this.cam.updateProjectionMatrix();
-    const head = new THREE.Vector3(this.pos.x, this.pos.y + 1.75, this.pos.z);
-    // over-the-shoulder offset to the right
-    const shoulder = Math.min(this.dist * 0.06, 0.7);
+    const fov = 60 + (this.sprint && hs > 10 ? 7 : 0);
+    if (Math.abs(this.cam.fov - fov) > 0.01) {
+      this.cam.fov += (fov - this.cam.fov) * (1 - Math.exp(-dt * 5));
+      this.cam.updateProjectionMatrix();
+    }
+    // focus point: follow x/z exactly, smooth only the height so terrain facets don't bob the view
+    const fy = this.pos.y + 1.75;
+    if (Math.abs(fy - this.focusY) > 4) this.focusY = fy;
+    else this.focusY += (fy - this.focusY) * (1 - Math.exp(-dt * 14));
+    const head = this._head.set(this.pos.x, this.focusY, this.pos.z);
+    const shoulder = Math.min(this.distTarget * 0.06, 0.7);
     head.x += -Math.cos(this.yaw) * shoulder;
     head.z += Math.sin(this.yaw) * shoulder;
     const cp = Math.cos(this.pitch);
-    const want = new THREE.Vector3(
-      head.x - Math.sin(this.yaw) * cp * this.dist,
-      head.y + Math.sin(this.pitch) * this.dist,
-      head.z - Math.cos(this.yaw) * cp * this.dist
-    );
-    // keep the camera out of hills: march along the boom
-    let lo = 0;
-    for (let i = 1; i <= 12; i++) {
-      const f = i / 12;
-      const px = head.x + (want.x - head.x) * f, pz = head.z + (want.z - head.z) * f, py = head.y + (want.y - head.y) * f;
-      const gy = this.t.heightAt(px, pz);
-      if (py < gy + 0.6 || (f > 0.12 && this.col.blocks(px, py, pz, gy))) break;
-      lo = f;
+    const dirX = -Math.sin(this.yaw) * cp, dirY = Math.sin(this.pitch), dirZ = -Math.cos(this.yaw) * cp;
+    // Buildings shorten the boom; hills LIFT the camera instead (terrain is smooth, so the
+    // lift is smooth too — shortening for hills made the camera pump on steep slopes).
+    let allowed = this.distTarget;
+    const N = 16;
+    for (let i = 1; i <= N; i++) {
+      const d = (i / N) * this.distTarget;
+      if (d < 1.2) continue;
+      const px = head.x + dirX * d, py = head.y + dirY * d, pz = head.z + dirZ * d;
+      if (this.col.blocks(px, py, pz, this.t.heightAt(px, pz))) { allowed = Math.max(d - this.distTarget / N, 1.2); break; }
     }
-    if (lo < 1) want.lerpVectors(head, want, Math.max(lo, 0.15));
-    const minY = this.t.heightAt(want.x, want.z) + 0.6;
-    if (want.y < minY) want.y = minY;
-    // snap in instantly when blocked, ease back out
-    const wantD = want.distanceTo(head), curD = this.camPos.distanceTo(head);
-    if (wantD < curD - 0.2) this.camPos.copy(want);
-    else this.camPos.lerp(want, 1 - Math.exp(-dt * 10));
-    this.cam.position.copy(this.camPos);
+    const kIn = 1 - Math.exp(-dt * 22), kOut = 1 - Math.exp(-dt * 4);
+    this.boom += (allowed - this.boom) * (allowed < this.boom ? kIn : kOut);
+    const ex = head.x + dirX * this.boom, ey = head.y + dirY * this.boom, ez = head.z + dirZ * this.boom;
+    // how much must the camera end rise so the whole sight line clears the ground?
+    let lift = 0;
+    for (let i = 1; i <= N; i++) {
+      const f = i / N;
+      const px = head.x + (ex - head.x) * f, pz = head.z + (ez - head.z) * f;
+      const need = this.t.heightAt(px, pz) + 0.7 - (head.y + (ey - head.y) * f);
+      if (need > 0) lift = Math.max(lift, need / f);
+    }
+    lift = Math.min(lift, 14);
+    this.lift = (this.lift || 0) + (lift - (this.lift || 0)) * (lift > (this.lift || 0) ? kIn : kOut);
+    const c = this._cam.set(ex, ey + this.lift, ez);
+    const minY = this.t.heightAt(c.x, c.z) + 0.5;
+    if (c.y < minY) c.y = minY;
+    this.cam.position.copy(c);
     this.cam.lookAt(head);
   }
 }

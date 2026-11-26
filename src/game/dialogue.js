@@ -1,0 +1,170 @@
+import { item, ITEMS } from './items.js';
+import { SKILLS } from './skills.js';
+import { CREATURES } from './creatures.js';
+import { emit } from './events.js';
+
+const ROLE_TIPS = {
+  guide: ['Press I for your pack, K for skills, J for your quest journal, M for the map.', 'Waystones in every town let you travel instantly once you’ve touched them.', 'Click (or press F) to swing your sword. Eat food from your pack to heal.'],
+  smith: ['Furnace: copper + tin = bronze. Iron ore alone = iron (Smithing 15). Iron + 2 coal = steel (Smithing 30).', 'Better tools chop and mine faster. Iron needs level 10, steel 25.'],
+  cook: ['Cook on a range in town — you burn less than on a campfire.', 'The higher your Cooking level, the less you burn. Stews need a range.'],
+  fisher: ['Look for rippling water along the shore. That’s where the fish gather.', 'Carp anyone can catch. Walleye need Fishing 30. The native cutthroat — 45, and luck.'],
+  guard: ['Coyotes hunt in packs. Bears and moose leave you alone unless you get close.', 'Bandits hole up in the ghost towns: Mercur, Fairfield, Thistle, Soldier Summit.'],
+  sage: ['Every peak was once an island.', 'Silver binds. Water flows. Glass remembers.'],
+  lore: ['Lake Bonneville covered 20,000 square miles. The Great Salt Lake is what’s left of it.', 'When Bonneville broke through Red Rock Pass, the flood ran all the way to the Columbia River.'],
+};
+
+// Items and creatures the AI is allowed to build quests around (kept small and sane)
+export const AI_QUEST_ITEMS = ['logs_pine', 'logs_oak', 'logs_aspen', 'logs_fir', 'logs_maple', 'apple', 'berries', 'ore_copper', 'ore_tin', 'ore_iron', 'coal', 'ore_silver', 'ore_gold', 'bar_bronze', 'bar_iron', 'bar_steel', 'bar_silver', 'raw_carp', 'raw_bass', 'raw_catfish', 'raw_walleye', 'brine_shrimp', 'carp', 'bass', 'catfish', 'cooked_meat', 'venison', 'hide', 'leather', 'feather', 'antler', 'bones', 'stone'];
+export const AI_QUEST_CREATURES = ['rabbit', 'turkey', 'deer', 'coyote', 'snake', 'goat', 'bear', 'moose', 'cougar', 'bandit'];
+
+export class Dialogue {
+  constructor(game) {
+    this.g = game;
+    this.npc = null;
+    this.history = {}; // npc id -> [{role, text}] for AI conversations
+    this.aiQuestCount = 0;
+  }
+
+  close() {
+    this.npc = null;
+    this.g.ui.hideDialogue();
+  }
+
+  open(npc) {
+    const g = this.g;
+    this.npc = npc;
+    g.actions.cancel(true);
+    emit('talk', { npc: npc.def.id });
+    const steps = g.quests.stepsFor(npc.def.id);
+    const ready = steps.find((s) => s.ready);
+    if (ready) return this.playLines(ready.step.say || ['...'], () => {
+      g.quests.runTalkStep(ready.quest.id);
+      this.menu(true);
+    });
+    this.menu(false);
+  }
+
+  say(text, options, extra = {}) {
+    const n = this.npc;
+    if (!n) return;
+    this.g.ui.showDialogue({ name: n.def.name, sub: n.def.named ? n.def.town : `${n.def.town} villager`, text, options, ...extra });
+    this.g.hud.sfx('talk');
+  }
+
+  playLines(lines, done) {
+    let i = 0;
+    const next = () => {
+      if (!this.npc) return;
+      if (i >= lines.length) { done(); return; }
+      const line = lines[i++];
+      this.say(line, [{ label: i < lines.length ? 'Continue ▸' : 'Continue ▸', fn: next, key: 'Space' }]);
+    };
+    next();
+  }
+
+  menu(afterQuest) {
+    const g = this.g, n = this.npc, def = n.def;
+    if (!n) return;
+    const opts = [];
+    for (const q of g.quests.available(def.id)) opts.push({ label: `${q.main ? '⭐' : '❗'} ${q.title}`, cls: q.main ? 'main' : 'quest', fn: () => this.offer(q) });
+    for (const s of g.quests.stepsFor(def.id)) {
+      if (!s.ready) opts.push({ label: `❓ ${s.quest.title}`, cls: 'quest', fn: () => {
+        const have = g.player.count(s.step.item);
+        this.say(`Still need ${s.step.count} ${item(s.step.item).name.toLowerCase()} — you’ve got ${have}. ${s.step.text}.`, [{ label: 'Back', fn: () => this.menu() }]);
+      } });
+    }
+    for (const q of g.quests.activeFrom(def.id)) {
+      if (g.quests.stepsFor(def.id).some((s) => s.quest.id === q.id)) continue;
+      opts.push({ label: `❓ ${q.title}`, cls: 'quest', fn: () => {
+        const st = g.quests.curStep(q.id);
+        this.say(`How’s it going? ${st ? 'Remember: ' + st.text.charAt(0).toLowerCase() + st.text.slice(1) + '.' : ''}`, [{ label: 'Back', fn: () => this.menu() }]);
+      } });
+    }
+    if (def.role === 'merchant' || def.role === 'fisher') opts.push({ label: '🛒 Trade', fn: () => { this.close(); g.ui.openShop(n.town, def.name); } });
+    if (def.role === 'banker') opts.push({ label: '🏦 Open my bank', fn: () => { this.close(); g.ui.openBank(); } });
+    if (ROLE_TIPS[def.role]) opts.push({ label: '💡 Any advice?', fn: () => {
+      const tips = ROLE_TIPS[def.role];
+      this.say(tips[Math.floor(Math.random() * tips.length)], [{ label: 'Back', fn: () => this.menu() }]);
+    } });
+    if (g.ai.enabled) opts.push({ label: '💬 Say something…', cls: 'ai', fn: () => this.freeTalk() });
+    opts.push({ label: 'Goodbye', fn: () => this.close(), key: 'Escape' });
+    const lines = def.lines || ['Hello.'];
+    const text = afterQuest ? 'Anything else?' : lines[Math.floor(Math.random() * lines.length)];
+    this.say(text, opts);
+  }
+
+  offer(q) {
+    this.playLines(q.offer, () => {
+      this.say(`${q.tier ? '[' + q.tier + '] ' : ''}Will you help?`, [
+        { label: '✔ Accept', cls: 'quest', fn: () => { this.g.quests.start(q.id); this.say(q.accept || 'Thank you.', [{ label: 'Goodbye', fn: () => this.close() }, { label: 'Anything else?', fn: () => this.menu(true) }]); } },
+        { label: 'Not right now', fn: () => this.menu() },
+      ]);
+    });
+  }
+
+  // ------------------------------------------------------------ AI free talk
+  freeTalk() {
+    const n = this.npc;
+    const hist = (this.history[n.def.id] ||= []);
+    const render = (pending) => {
+      this.say(pending ? '…' : hist.length ? hist[hist.length - 1].text : `(${n.def.name} looks at you, waiting.)`, [
+        { label: 'Back', fn: () => this.menu() },
+      ], { input: !pending, onSubmit: (msg) => send(msg), log: hist.slice(-6, pending ? undefined : -1) });
+    };
+    const send = async (msg) => {
+      msg = msg.trim().slice(0, 300);
+      if (!msg || !this.npc) return;
+      hist.push({ role: 'player', text: msg });
+      render(true);
+      const res = await this.g.ai.talk(n, msg, hist.slice(0, -1));
+      if (this.npc !== n) return;
+      hist.push({ role: 'npc', text: res.reply });
+      if (hist.length > 20) hist.splice(0, hist.length - 20);
+      const quest = res.quest ? this.buildAIQuest(n, res.quest) : null;
+      const opts = [{ label: 'Back', fn: () => this.menu() }];
+      if (quest) opts.unshift({ label: `❗ Accept: ${quest.title}`, cls: 'quest', fn: () => { this.g.quests.addDynamic(quest); this.say('Then it’s settled.', [{ label: 'Back', fn: () => this.menu() }]); } });
+      this.say(res.reply, opts, { input: true, onSubmit: (m) => send(m), log: hist.slice(-7, -1) });
+    };
+    render(false);
+  }
+
+  // Validate and clamp an AI-proposed quest so it always fits the game's rules
+  buildAIQuest(n, q) {
+    const g = this.g;
+    if (!q || typeof q !== 'object') return null;
+    if (Object.values(g.quests.dynamic).some((d) => d.giver === n.def.id && !g.quests.isDone(d.id))) return null; // one at a time
+    const title = String(q.title || '').slice(0, 60) || 'A favour';
+    const count = Math.max(1, Math.min(15, Math.round(+q.count || 1)));
+    const id = `ai_${Date.now().toString(36)}_${this.aiQuestCount++}`;
+    const thanks = String(q.thanks || 'Thank you, truly.').slice(0, 240);
+    let steps;
+    let skill = 'combat';
+    if (q.type === 'deliver' && AI_QUEST_ITEMS.includes(q.target)) {
+      steps = [{ type: 'deliver', npc: n.def.id, item: q.target, count, text: `Bring ${count} ${item(q.target).name.toLowerCase()} to ${n.def.name} in ${n.def.town}`, say: [thanks] }];
+      skill = q.target.startsWith('logs') ? 'woodcutting' : q.target.startsWith('ore') || q.target === 'coal' || q.target === 'stone' ? 'mining'
+        : q.target.startsWith('bar') ? 'smithing' : q.target.startsWith('raw') || q.target === 'brine_shrimp' ? 'fishing'
+        : ['apple', 'berries'].includes(q.target) ? 'foraging' : ['carp', 'bass', 'catfish', 'cooked_meat', 'venison'].includes(q.target) ? 'cooking' : 'crafting';
+    } else if (q.type === 'kill' && AI_QUEST_CREATURES.includes(q.target)) {
+      steps = [
+        { type: 'kill', creature: q.target, count, text: `Defeat ${count} ${CREATURES[q.target].name.toLowerCase()}${count > 1 ? 's' : ''}` },
+        { type: 'talk', npc: n.def.id, text: `Return to ${n.def.name} in ${n.def.town}`, say: [thanks] },
+      ];
+    } else return null;
+    const value = q.type === 'deliver' ? (ITEMS[q.target].value || 5) * count : (CREATURES[q.target].lvl * 6) * count;
+    const coins = Math.max(10, Math.min(500, Math.round(+q.reward_coins || value * 1.4)));
+    const xp = Math.max(40, Math.min(1500, Math.round(value * 4)));
+    return {
+      id, title, giver: n.def.id, tier: 'Rumor', dynamic: true,
+      offer: [String(q.pitch || '').slice(0, 300) || 'I need a hand.'], accept: 'Thank you.',
+      steps, rewards: { coins, xp: { [skill]: xp } },
+    };
+  }
+
+  update() {
+    if (!this.npc) return;
+    const p = this.g.controller.pos;
+    if (Math.hypot(this.npc.pos.x - p.x, this.npc.pos.z - p.z) > 7) this.close();
+  }
+}
+
+export { SKILLS };

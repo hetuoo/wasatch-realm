@@ -1,10 +1,7 @@
-import { TOWNS, PEAKS, PIT } from '../world/towns.js';
-
-const ICONS = {
-  'Pine logs': '🪵', 'Fir logs': '🪵', 'Aspen logs': '🪵', 'Maple logs': '🪵', 'Oak logs': '🪵', 'Old logs': '🪵',
-  Apples: '🍎', Berries: '🫐', Stone: '🪨', Coal: '⚫',
-  'Copper ore': '🟠', 'Tin ore': '⚪', 'Iron ore': '🟤', 'Silver ore': '💎', 'Gold ore': '🟡',
-};
+import { TOWNS, PEAKS, PIT, SALTAIR } from '../world/towns.js';
+import { SKILLS } from '../game/skills.js';
+import { on } from '../game/events.js';
+import { item } from '../game/items.js';
 
 export class HUD {
   constructor(terrain) {
@@ -24,6 +21,92 @@ export class HUD {
     this.regionTimer = 0;
     this.audio = null;
     this.buildMapImage();
+    this.hpBar = this.el('hpbar'); this.stBar = this.el('stbar'); this.cbl = this.el('cblvl');
+    this.tracker = this.el('tracker');
+    this.xpdrops = this.el('xpdrops');
+    on('xp', (d) => this.xpDrop(d.skill, d.amount));
+    on('levelup', (d) => this.levelUp(d.skill, d.level));
+    on('inventory', () => this.renderQuickPack());
+    this.el('worldmap-canvas').addEventListener('click', (e) => this.mapClick(e));
+  }
+
+  // ---------------- bars, tracker, popups ----------------
+  bind(game) { this.g = game; }
+
+  updateBars() {
+    const g = this.g, P = g.player;
+    const hp = Math.max(0, P.hp / P.maxHp);
+    if (this._hp !== P.hp || this._mhp !== P.maxHp) {
+      this._hp = P.hp; this._mhp = P.maxHp;
+      this.hpBar.querySelector('i').style.width = hp * 100 + '%';
+      this.hpBar.querySelector('span').textContent = `${P.hp} / ${P.maxHp}`;
+      this.hpBar.classList.toggle('low', hp < 0.3);
+    }
+    const st = g.controller.stamina;
+    this.stBar.querySelector('i').style.width = st * 100 + '%';
+    this.stBar.classList.toggle('tired', g.controller.exhausted);
+    const cl = P.skills.combatLevel;
+    if (this._cl !== cl) { this._cl = cl; this.cbl.textContent = cl; }
+  }
+
+  updateTracker() {
+    const o = this.g.quests.objective();
+    const key = o ? o.title + o.text + (o.timer != null ? Math.ceil(o.timer) : '') : '';
+    if (key === this._trk) return;
+    this._trk = key;
+    if (!o) { this.tracker.style.display = 'none'; return; }
+    this.tracker.style.display = 'block';
+    const t = o.timer != null ? `<div class="timer ${o.timer < 60 ? 'urgent' : ''}">⏱ ${Math.floor(o.timer / 60)}:${String(Math.floor(o.timer % 60)).padStart(2, '0')}</div>` : '';
+    this.tracker.innerHTML = `<div class="tq ${o.main ? 'main' : ''}">${o.main ? '⭐ ' : ''}${o.title}</div><div class="ts">${o.text}</div>${t}`;
+  }
+
+  renderQuickPack() {
+    if (!this.g) return;
+    const P = this.g.player;
+    const used = 28 - P.freeSlots;
+    this.inv.innerHTML = `<button id="packbtn" title="Pack (I)">🎒 <b>${used}/28</b></button><span class="coinsq">🪙 ${P.coins.toLocaleString()}</span>`;
+    this.inv.querySelector('#packbtn').onclick = () => this.g.ui.openPanel('pack');
+  }
+
+  xpDrop(skill, amount) {
+    const d = document.createElement('div');
+    d.className = 'xpdrop';
+    d.innerHTML = `${SKILLS[skill]?.icon || ''} +${amount.toLocaleString()} xp`;
+    this.xpdrops.appendChild(d);
+    setTimeout(() => d.remove(), 1600);
+  }
+
+  levelUp(skill, level) {
+    const s = SKILLS[skill];
+    this.showBanner(`${s.icon} ${s.name} ${level}!`, 'Level up');
+    this.chat(`Congratulations! Your ${s.name} level is now ${level}.`, 'level');
+    this.sfx('levelup');
+    if (this.g) {
+      const p = this.g.controller.pos;
+      for (let i = 0; i < 4; i++) setTimeout(() => this.g.particles.burst(p.clone().setY(p.y + 2), [0xffd34d, 0x7fe8ff, 0xff7aa8, 0x8aff8a][i], 14, 1.2, 1.3), i * 120);
+    }
+  }
+
+  questToast(head, title) {
+    const t = this.el('qtoast');
+    t.innerHTML = `<div class="h">${head}</div><div class="t">${title}</div>`;
+    t.classList.remove('show'); void t.offsetWidth; t.classList.add('show');
+  }
+
+  questComplete(title, rewards) {
+    const q = this.el('qdone');
+    q.innerHTML = `<div class="h">Quest complete!</div><div class="t">${title}</div><div class="r">${rewards.map((r) => `<span>${r}</span>`).join('')}</div>`;
+    q.classList.remove('show'); void q.offsetWidth; q.classList.add('show');
+    this.chat(`Quest complete: ${title}`, 'quest');
+    if (this.g) {
+      const p = this.g.controller.pos;
+      for (let i = 0; i < 6; i++) setTimeout(() => this.g.particles.burst(p.clone().setY(p.y + 2.5), [0xffd34d, 0x7fe8ff, 0xff7aa8][i % 3], 18, 1.4, 1.5), i * 150);
+    }
+  }
+
+  flashDamage() {
+    const v = this.el('dmgflash');
+    v.classList.remove('on'); void v.offsetWidth; v.classList.add('on');
   }
 
   buildMapImage() {
@@ -56,6 +139,7 @@ export class HUD {
         this.lastRegion = r.name;
         this.region.textContent = r.name;
         if (r.banner) this.showBanner(r.name, r.sub);
+        if (this.g && TOWNS.some((t) => t.name === r.name) && this.g.player.waystones.has(r.name)) this.g.player.lastTown = r.name;
       }
       const ll = this.t.worldToLatLon(ctrl.pos.x, ctrl.pos.z);
       const ft = Math.round(this.t.yToM(ctrl.pos.y) * 3.28084);
@@ -63,12 +147,14 @@ export class HUD {
     }
     this.drawMinimap(ctrl);
     if (this.mapOpen) this.drawWorldMap(ctrl);
+    if (this.g) { this.updateBars(); this.updateTracker(); this.updateAmbient(dt); }
   }
 
   regionAt(x, z, y) {
     for (const tw of TOWNS) if (Math.hypot(tw.x - x, tw.z - z) < tw.r * 1.35) return { name: tw.name, sub: tw.sub || tw.type[0].toUpperCase() + tw.type.slice(1), banner: true };
     for (const p of PEAKS) if (Math.hypot(p.x - x, p.z - z) < 30) return { name: p.name, sub: `Summit · ${Math.round(this.t.yToM(p.y) * 3.28084).toLocaleString()} ft`, banner: true };
     if (Math.hypot(PIT.x - x, PIT.z - z) < PIT.r) return { name: PIT.name, sub: PIT.sub, banner: true };
+    if (SALTAIR.x != null && Math.hypot(SALTAIR.x - x, SALTAIR.z - z) < 30) return { name: SALTAIR.name, sub: SALTAIR.sub, banner: true };
     const w = this.t.waterLevelAt(x, z);
     if (w > -Infinity && y < w) return { name: w === this.t.utahLevel ? 'Utah Lake' : 'Great Salt Lake', sub: 'Waters', banner: true };
     const { lat, lon } = this.t.worldToLatLon(x, z);
@@ -113,13 +199,6 @@ export class HUD {
     setTimeout(() => d.classList.add('old'), 9000);
   }
 
-  renderInventory(inv) {
-    const entries = [...inv.items.entries()].filter(([, n]) => n > 0);
-    this.inv.innerHTML = entries.length
-      ? entries.map(([k, n]) => `<div class="slot" title="${k}"><span class="ic">${ICONS[k] || '📦'}</span><span class="n">${n}</span><span class="nm">${k}</span></div>`).join('')
-      : '<div class="empty">Your pack is empty</div>';
-  }
-
   drawMinimap(ctrl) {
     const ctx = this.mctx, S = this.mini.width;
     const R = 220; // world units shown from centre to edge
@@ -152,6 +231,32 @@ export class HUD {
       ctx.restore();
     }
     ctx.restore();
+    if (this.g) {
+      ctx.save();
+      ctx.translate(S / 2, S / 2);
+      ctx.rotate(ctrl.yaw - Math.PI);
+      const scale2 = (S / 2) / 220;
+      for (const n of this.g.npcs.list) {
+        if (!n.def.named) continue;
+        const mk = this.g.quests.marker(n.def.id);
+        const dx = (n.pos.x - ctrl.pos.x) * scale2, dz = (n.pos.z - ctrl.pos.z) * scale2;
+        if (Math.hypot(dx, dz) > S / 2 - 6) continue;
+        ctx.fillStyle = mk === 'ready' || mk === 'new' || mk === 'main' ? '#ffd34d' : '#ffffff';
+        ctx.strokeStyle = '#222'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(dx, dz, mk ? 4 : 2.5, 0, 7); ctx.fill(); ctx.stroke();
+      }
+      const o = this.g.quests.objective();
+      if (o && o.pos) {
+        let dx = (o.pos.x - ctrl.pos.x) * scale2, dz = (o.pos.z - ctrl.pos.z) * scale2;
+        const l = Math.hypot(dx, dz), lim = S / 2 - 10;
+        if (l > lim) { dx *= lim / l; dz *= lim / l; }
+        ctx.save(); ctx.translate(dx, dz); ctx.rotate(-(ctrl.yaw - Math.PI));
+        ctx.fillStyle = o.main ? '#ffd34d' : '#ffb84d'; ctx.strokeStyle = '#3a2a16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(0, -7); ctx.lineTo(6, 0); ctx.lineTo(0, 7); ctx.lineTo(-6, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
     // player arrow (always points where the character faces relative to camera)
     ctx.save();
     ctx.translate(S / 2, S / 2);
@@ -168,9 +273,26 @@ export class HUD {
     ctx.textBaseline = 'alphabetic';
   }
 
-  toggleMap(open) {
+  toggleMap(open, travel = false) {
     this.mapOpen = open ?? !this.mapOpen;
+    this.travelMode = this.mapOpen && travel;
     this.el('worldmap').style.display = this.mapOpen ? 'flex' : 'none';
+    this.el('wm-sub').textContent = this.travelMode ? '— click a glowing waystone to travel there · M to close' : '— Salt Lake & Utah Counties · press M to close';
+    if (this.mapOpen) document.exitPointerLock?.();
+  }
+
+  mapClick(e) {
+    if (!this.travelMode || !this.g) return;
+    const cv = this.el('worldmap-canvas'), r = cv.getBoundingClientRect();
+    const mx = (e.clientX - r.left) * (cv.width / r.width), my = (e.clientY - r.top) * (cv.height / r.height);
+    let best = null, bd = 22;
+    for (const tw of TOWNS) {
+      if (!this.g.player.waystones.has(tw.name)) continue;
+      const [x, y] = this.toMap(tw.x, tw.z, cv.width);
+      const d = Math.hypot(x - mx, y - my);
+      if (d < bd) { bd = d; best = tw; }
+    }
+    if (best) this.g.travel.go(best);
   }
 
   drawWorldMap(ctrl) {
@@ -209,6 +331,24 @@ export class HUD {
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(30,20,10,.85)';
       ctx.strokeText(tw.name, x, y - 9); ctx.fillText(tw.name, x, y - 9);
     }
+    if (this.g) {
+      // attuned waystones
+      for (const tw of TOWNS) {
+        if (!this.g.player.waystones.has(tw.name)) continue;
+        const [x, y] = this.toMap(tw.x, tw.z, S);
+        ctx.fillStyle = this.travelMode ? '#7fe8ff' : 'rgba(127,232,255,.8)';
+        ctx.strokeStyle = '#0a3a4a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x + 9, y - 3); ctx.lineTo(x + 13, y - 11); ctx.lineTo(x + 17, y - 3); ctx.lineTo(x + 13, y + 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+        if (this.travelMode) { ctx.beginPath(); ctx.arc(x, y, 14 + Math.sin(performance.now() / 200) * 2, 0, 7); ctx.strokeStyle = 'rgba(127,232,255,.8)'; ctx.stroke(); }
+      }
+      // quest objective
+      const o = this.g.quests.objective();
+      if (o && o.pos) {
+        const [x, y] = this.toMap(o.pos.x, o.pos.z, S);
+        ctx.fillStyle = o.main ? '#ffd34d' : '#ffb84d'; ctx.strokeStyle = '#3a2a16'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x, y - 9); ctx.lineTo(x + 7, y); ctx.lineTo(x, y + 9); ctx.lineTo(x - 7, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
     const [px, py] = this.toMap(ctrl.pos.x, ctrl.pos.z, S);
     ctx.save(); ctx.translate(px, py); ctx.rotate(Math.PI - ctrl.facing);
     ctx.fillStyle = '#ff4040'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
@@ -216,33 +356,101 @@ export class HUD {
     ctx.restore();
   }
 
-  // ---------------- tiny procedural sound effects ----------------
+  // ---------------- ambience: wind by altitude, birds by day, crickets by night, lapping water ----------------
+  startAmbient() {
+    try {
+      this.audio ||= new AudioContext();
+      const a = this.audio;
+      if (this.amb) return;
+      const len = a.sampleRate * 4, buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < len; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; } // brown noise
+      const mk = (freq, type) => {
+        const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+        const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+        const gn = a.createGain(); gn.gain.value = 0;
+        src.connect(f).connect(gn).connect(a.destination); src.start();
+        return { f, gn };
+      };
+      this.amb = { wind: mk(380, 'lowpass'), water: mk(900, 'bandpass'), t: 0, next: 2 };
+    } catch { /* no audio */ }
+  }
+  updateAmbient(dt) {
+    const A = this.amb, g = this.g;
+    if (!A || !g) return;
+    const a = this.audio, now = a.currentTime;
+    const m = this.t.yToM(g.controller.pos.y);
+    const vol = this.muted ? 0 : 1;
+    const gust = 0.5 + 0.5 * Math.sin(now * 0.31) * Math.sin(now * 0.17 + 1);
+    const windV = vol * (0.015 + Math.min(1, Math.max(0, (m - 1500) / 1600)) * 0.07) * (0.6 + gust * 0.6);
+    A.wind.gn.gain.setTargetAtTime(windV, now, 0.5);
+    A.wind.f.frequency.setTargetAtTime(300 + gust * 500, now, 0.5);
+    // lake shore
+    const p = g.controller.pos;
+    const nearWater = [[6, 0], [-6, 0], [0, 6], [0, -6]].some(([dx, dz]) => this.t.waterLevelAt(p.x + dx, p.z + dz) > this.t.heightAt(p.x + dx, p.z + dz));
+    A.water.gn.gain.setTargetAtTime(vol * (nearWater ? 0.05 * (0.6 + 0.4 * Math.sin(now * 1.3)) : 0), now, 0.4);
+    // critters
+    A.next -= dt;
+    if (A.next > 0 || this.muted) return;
+    const night = g.sky.isNight, high = m > 2900;
+    A.next = night ? 0.35 + Math.random() * 0.5 : 1.5 + Math.random() * 4;
+    const tone = (f, t0, dur, vol2, slide = 0) => {
+      const o = a.createOscillator(), gn = a.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(f, now + t0);
+      if (slide) o.frequency.linearRampToValueAtTime(f + slide, now + t0 + dur);
+      gn.gain.setValueAtTime(0, now + t0); gn.gain.linearRampToValueAtTime(vol2, now + t0 + 0.01); gn.gain.exponentialRampToValueAtTime(0.0005, now + t0 + dur);
+      o.connect(gn).connect(a.destination); o.start(now + t0); o.stop(now + t0 + dur + 0.02);
+    };
+    if (night && !high) { for (let i = 0; i < 3; i++) tone(4200 + Math.random() * 300, i * 0.05, 0.035, 0.012); }
+    else if (!night && !high && Math.random() < 0.8) {
+      const base = 2200 + Math.random() * 1800, n = 2 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < n; i++) tone(base + Math.random() * 400, i * 0.12, 0.09, 0.02, (Math.random() - 0.3) * 1200);
+    }
+  }
+
+  // ---------------- procedural sound effects (no audio files needed) ----------------
   sfx(kind) {
+    if (this.muted) return;
     try {
       this.audio ||= new AudioContext();
       const a = this.audio, now = a.currentTime;
-      const g = a.createGain(); g.connect(a.destination);
-      if (kind === 'get') {
-        for (const [i, f] of [660, 880, 1320].entries()) {
-          const o = a.createOscillator(); o.type = 'triangle'; o.frequency.value = f;
-          const gg = a.createGain(); gg.gain.setValueAtTime(0, now + i * 0.07);
-          gg.gain.linearRampToValueAtTime(0.08, now + i * 0.07 + 0.01); gg.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.25);
-          o.connect(gg).connect(a.destination); o.start(now + i * 0.07); o.stop(now + i * 0.07 + 0.3);
-        }
-        return;
-      }
-      // noise burst through a filter: wood thunk or rock clink
-      const len = 0.18, buf = a.createBuffer(1, a.sampleRate * len, a.sampleRate);
-      const d = buf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, kind === 'chop' ? 3 : 6);
-      const src = a.createBufferSource(); src.buffer = buf;
-      const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = kind === 'chop' ? 420 : 2400; f.Q.value = kind === 'chop' ? 1.2 : 6;
-      g.gain.value = kind === 'chop' ? 0.5 : 0.35;
-      src.connect(f).connect(g); src.start();
-      if (kind === 'mine') {
-        const o = a.createOscillator(); o.frequency.value = 1900 + Math.random() * 300; o.type = 'sine';
-        const og = a.createGain(); og.gain.setValueAtTime(0.06, now); og.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
-        o.connect(og).connect(a.destination); o.start(); o.stop(now + 0.3);
+      if (a.state === 'suspended') a.resume();
+      const master = (this.master ||= (() => { const g = a.createGain(); g.gain.value = 0.7; g.connect(a.destination); return g; })());
+      const tone = (f, t0, dur, type = 'triangle', vol = 0.08, slide = 0) => {
+        const o = a.createOscillator(), g = a.createGain();
+        o.type = type; o.frequency.setValueAtTime(f, now + t0);
+        if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), now + t0 + dur);
+        g.gain.setValueAtTime(0, now + t0); g.gain.linearRampToValueAtTime(vol, now + t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + t0 + dur);
+        o.connect(g).connect(master); o.start(now + t0); o.stop(now + t0 + dur + 0.05);
+      };
+      const noise = (dur, freq, q, vol, decay = 3, type = 'bandpass') => {
+        const buf = a.createBuffer(1, Math.max(1, a.sampleRate * dur), a.sampleRate), d = buf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, decay);
+        const src = a.createBufferSource(); src.buffer = buf;
+        const f = a.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+        const g = a.createGain(); g.gain.value = vol;
+        src.connect(f).connect(g).connect(master); src.start();
+      };
+      switch (kind) {
+        case 'get': [660, 880, 1320].forEach((f, i) => tone(f, i * 0.07, 0.25)); break;
+        case 'chop': noise(0.18, 420, 1.2, 0.5); break;
+        case 'mine': noise(0.12, 2400, 6, 0.35, 6); tone(1900 + Math.random() * 300, 0, 0.25, 'sine', 0.06); break;
+        case 'splash': noise(0.4, 900, 0.7, 0.35, 2, 'lowpass'); break;
+        case 'swing': noise(0.16, 1800, 0.8, 0.22, 2, 'highpass'); break;
+        case 'hit': noise(0.12, 300, 1, 0.6, 4); tone(140, 0, 0.12, 'square', 0.05, -60); break;
+        case 'miss': noise(0.08, 3000, 2, 0.12, 5); break;
+        case 'hurt': tone(220, 0, 0.18, 'sawtooth', 0.06, -120); noise(0.1, 500, 1, 0.3); break;
+        case 'eat': [0, 0.12, 0.24].forEach((t) => setTimeout(() => noise(0.07, 1200, 2, 0.25, 4), t * 1000)); break;
+        case 'coins': [1600, 2100].forEach((f, i) => tone(f, i * 0.05, 0.15, 'sine', 0.06)); break;
+        case 'talk': tone(320 + Math.random() * 80, 0, 0.06, 'sine', 0.035); break;
+        case 'tick': tone(880, 0, 0.12, 'sine', 0.05); tone(1320, 0.06, 0.15, 'sine', 0.05); break;
+        case 'quest': [523, 659, 784].forEach((f, i) => tone(f, i * 0.1, 0.35, 'triangle', 0.07)); break;
+        case 'travel': tone(300, 0, 1.0, 'sine', 0.06, 900); noise(0.9, 2000, 0.5, 0.12, 1.2, 'highpass'); break;
+        case 'levelup': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * 0.11, i === 5 ? 0.6 : 0.25, 'square', 0.045)); break;
+        case 'fanfare': [392, 523, 659, 784, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.13, i === 6 ? 0.9 : 0.3, 'triangle', 0.08)); break;
+        case 'boss': tone(70, 0, 1.6, 'sawtooth', 0.12, -30); tone(105, 0.1, 1.4, 'sawtooth', 0.08, -40); noise(1.4, 200, 0.5, 0.5, 1, 'lowpass'); break;
+        case 'ko': [392, 330, 262, 196].forEach((f, i) => tone(f, i * 0.22, 0.4, 'triangle', 0.08)); break;
       }
     } catch { /* audio unavailable */ }
   }

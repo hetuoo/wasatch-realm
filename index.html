@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <title>Wasatch Realm</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
@@ -10,50 +10,87 @@
 </head>
 <body>
   <canvas id="game"></canvas>
+  <div id="overlay"></div>
 
   <div id="hud">
     <div id="topleft">
       <div id="region">—</div>
       <div id="clock">9:00 AM</div>
       <div id="coords"></div>
+      <div id="vitals">
+        <div id="cblvl" title="Combat level">1</div>
+        <div class="bars">
+          <div id="hpbar" class="vbar"><i></i><span>30 / 30</span></div>
+          <div id="stbar" class="vbar"><i></i></div>
+        </div>
+      </div>
     </div>
     <div id="minimap-wrap"><canvas id="minimap" width="190" height="190"></canvas></div>
+    <div id="tracker"></div>
+    <div id="xpdrops"></div>
     <div id="banner"></div>
+    <div id="qtoast"></div>
+    <div id="qdone"></div>
     <div id="prompt"></div>
     <div id="progress"><div class="label"></div><div class="track"><div class="bar"></div></div></div>
     <div id="chat"></div>
     <div id="inventory"></div>
     <div id="hints">
       <span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span>
-      <span><b>E</b> gather</span><span><b>M</b> map</span><span><b>C</b> cape</span><span><b>T</b> time</span><span><b>Esc</b> menu</span>
+      <span><b>E</b> interact</span><span><b>Click/F</b> attack</span><span><b>I</b> pack</span><span><b>K</b> skills</span>
+      <span><b>J</b> quests</span><span><b>M</b> map</span><span><b>Esc</b> menu</span>
     </div>
   </div>
+  <div id="dmgflash"></div>
+
+  <div id="panel">
+    <div class="tabs">
+      <button data-tab="pack" title="Pack (I)">🎒</button><button data-tab="gear" title="Gear (G)">🛡️</button>
+      <button data-tab="skills" title="Skills (K)">📊</button><button data-tab="quests" title="Quests (J)">📜</button>
+      <button id="panel-close" title="Close (Tab)">✕</button>
+    </div>
+    <div id="panel-body"></div>
+  </div>
+  <div id="modal"></div>
+  <div id="dialogue"></div>
+  <div id="ctxmenu"></div>
+  <div id="tooltip"></div>
 
   <div id="touch">
     <div id="stick"><div id="knob"></div></div>
     <button class="tb" id="tb-jump">⤒</button>
     <button class="tb" id="tb-act">E</button>
+    <button class="tb" id="tb-atk">⚔</button>
     <button class="tb small" id="tb-map">🗺</button>
+    <button class="tb small" id="tb-pack">🎒</button>
   </div>
 
   <div id="worldmap">
-    <div class="wm-title">The Wasatch Realm <span>— Salt Lake &amp; Utah Counties · press M to close</span></div>
+    <div class="wm-title">The Wasatch Realm <span id="wm-sub">— Salt Lake &amp; Utah Counties · press M to close</span></div>
     <canvas id="worldmap-canvas"></canvas>
   </div>
+
+  <div id="death"><div><div class="h">You were knocked out</div><div class="s">The world spins… someone carries you back to town.</div></div></div>
+  <div id="fade"></div>
 
   <div id="menu">
     <div class="card">
       <h1>Wasatch Realm</h1>
-      <p class="tag">Real mountains. Real valleys. Old towns, deep forests and silver in the hills.</p>
+      <p class="tag">Real mountains. Real valleys. Old towns, deep forests, silver in the hills — and something stirring in the Great Salt Lake.</p>
       <div id="loading"><div class="track"><div class="bar"></div></div><div class="step">Loading…</div></div>
-      <button id="play" disabled>Loading…</button>
+      <input id="name" maxlength="20" placeholder="Your name, adventurer" autocomplete="off" />
+      <div class="btnrow"><button id="play" disabled>Loading…</button><button id="newgame" style="display:none">New game</button></div>
       <div class="controls">
         <div><b>WASD</b> Move</div><div><b>Mouse</b> Look (click to lock)</div>
         <div><b>Shift</b> Sprint</div><div><b>Space</b> Jump / swim up</div>
-        <div><b>E</b> Chop · Mine · Pick</div><div><b>Scroll</b> Zoom</div>
-        <div><b>M</b> World map</div><div><b>Ctrl</b> Walk</div>
+        <div><b>E</b> Talk · gather · use</div><div><b>Click / F</b> Attack</div>
+        <div><b>I · G · K · J</b> Pack · Gear · Skills · Quests</div><div><b>M</b> World map</div>
       </div>
-      <label class="opt"><input type="checkbox" id="lowgfx" /> Low graphics (faster)</label>
+      <div class="opts">
+        <label>Mouse <input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1" /></label>
+        <label><input type="checkbox" id="mute" /> Mute</label>
+        <label><input type="checkbox" id="lowgfx" /> Low graphics</label>
+      </div>
       <p class="credit">Terrain: real elevation data (AWS Terrain Tiles / USGS) for Salt Lake &amp; Utah County.</p>
     </div>
   </div>

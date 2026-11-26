@@ -1,0 +1,376 @@
+// Quest content. Step types:
+//   talk     {npc, say:[...]}                     - speak to an NPC (lines shown, then advance)
+//   gather   {item, count}                        - collect items (counted from gather/loot events)
+//   craft    {item|items, count}                  - make items (craft events; item 'fire' = light a fire)
+//   kill     {creature|creatures, count, spawn?, tag?, give?}  - defeat creatures; spawn = place id for a quest foe
+//   visit    {place, r}                           - reach a place
+//   pickup   {place, item, label}                 - a glowing object appears at the place; E to take it
+//   deliver  {npc, item, count, say:[...]}        - hand items to an NPC
+//   have     {item}                               - be carrying an item
+//   level    {skill, lvl}
+// Optional per step: timeLimit (s) + failTo (step index) ; text = journal/tracker line
+export const QUESTS = [
+  // =====================================================================================
+  // TUTORIAL
+  // =====================================================================================
+  {
+    id: 'first_steps', title: 'First Steps', giver: 'wren', tier: 'Novice',
+    offer: [
+      'New to the valley? Then you’ll want the basics, trailmate.',
+      'Out here you live off the land: chop wood, mine ore, light fires, forge your own tools.',
+      'Do a few things for me and I’ll make sure you leave Provo with a fishing rod and some coin.',
+    ],
+    accept: 'Ha! Knew you had the look. Start with trees — any pine will do. Walk up to one and press E.',
+    steps: [
+      { type: 'gather', item: 'logs_pine', count: 3, text: 'Chop 3 pine logs (press E at a pine tree)' },
+      { type: 'craft', item: 'fire', count: 1, text: 'Light a fire: open your pack (I) and click the logs' },
+      { type: 'gather', item: 'ore_copper', count: 1, text: 'Mine 1 copper ore (orange-flecked rocks)' },
+      { type: 'gather', item: 'ore_tin', count: 1, text: 'Mine 1 tin ore (pale-flecked rocks)' },
+      { type: 'craft', item: 'bar_bronze', count: 1, text: 'Smelt a bronze bar at the furnace in Provo' },
+      { type: 'talk', npc: 'wren', text: 'Return to Wren outside Provo', say: [
+        'Look at you — wood, fire, ore AND metal. You’re practically a local.',
+        'Here: a fishing rod for Utah Lake, some coin, and a word of advice.',
+        'Talk to people. Everybody in this valley needs something, and they pay in coin and stories.',
+        'And when you’re ready for something bigger — Archivist Ingrid in Provo has been muttering about the mountains. Go see her.',
+      ] },
+    ],
+    rewards: { coins: 60, items: { rod: 1, bread: 3 }, xp: { woodcutting: 120, mining: 100, firemaking: 80, smithing: 60 } },
+  },
+
+  // =====================================================================================
+  // MAIN STORY — ECHOES OF BONNEVILLE
+  // =====================================================================================
+  {
+    id: 'mq1', title: 'Echoes of Bonneville I: The Glass on the Bench', giver: 'ingrid', tier: 'Main story', main: true,
+    offer: [
+      'You. Yes, you — you look like someone who climbs things.',
+      'Fifteen thousand years ago a freshwater sea filled these valleys. Lake Bonneville. It was as deep as the mountains are tall.',
+      'Its waves carved the flat benches you see high on the Wasatch. Those are shorelines. Ancient ones.',
+      'The keep’s oldest records speak of "the Tide’s Memory" — glass left on the old shore when the sea broke free and drained north.',
+      'A shepherd swears he saw something glowing on the bench above the city. Find it. Bring it to me.',
+    ],
+    accept: 'Head east and climb until the slope flattens into a terrace. That’s the old shoreline. Look for light.',
+    steps: [
+      { type: 'visit', place: 'provo_bench', r: 18, text: 'Climb to the ancient Bonneville shoreline above Provo' },
+      { type: 'pickup', place: 'provo_bench', item: 'shard', label: 'Take the glowing glass', text: 'Take the glowing shard' },
+      { type: 'talk', npc: 'ingrid', text: 'Bring the shard to Archivist Ingrid in Provo', say: [
+        'Let me see it. ... It’s warm. Glass shouldn’t be warm.',
+        'Hold it to your ear. Do you hear that? Water. Waves on a shore that hasn’t existed for fifteen millennia.',
+        'This is no ordinary relic. I need someone who knows old things — old in a different way than books.',
+        'There is a hermit at Sundance, beneath Timpanogos. Orrin. Half the valley thinks he’s mad. I think he’s listening.',
+      ] },
+    ],
+    rewards: { coins: 120, xp: { foraging: 400, combat: 200 } },
+  },
+  {
+    id: 'mq2', title: 'Echoes of Bonneville II: The Hermit of Sundance', giver: 'ingrid', tier: 'Main story', main: true, requires: ['mq1'],
+    offer: ['Take the shard to Orrin at Sundance. Ask him what it is. And — be careful on the mountain roads.'],
+    accept: 'Sundance lies in the canyon behind Timpanogos. Follow the road north of Orem and up.',
+    steps: [
+      { type: 'talk', npc: 'orrin', text: 'Find Orrin the Hermit at Sundance', say: [
+        'Ah. You carry the sea in your pocket. I heard you coming for three days.',
+        'The shards are memories. When Bonneville broke through the north and flooded away, it did not want to forget. So it remembered in glass.',
+        'Most of that memory sank into the Salt Lake — the last puddle of the old sea. But five shards fell on the high places. The peaks were islands, once.',
+        'Something guards them now. Drowned echoes. Revenants of the shore. They will not like you.',
+        'Climb Timpanogos. The summit. Bring back what it guards.',
+      ] },
+      { type: 'kill', creature: 'wraith', count: 1, spawn: 'timp_summit', tag: 'mq2', give: 'shard', text: 'Defeat the guardian on Mount Timpanogos’s summit' },
+      { type: 'talk', npc: 'orrin', text: 'Return to Orrin at Sundance', say: [
+        'Two shards. Can you feel how they pull toward each other? Toward the northwest. Toward the brine.',
+        'The lake is waking. Each shard you take makes it remember more — and remembering is dangerous for a sea that died.',
+        'To carry five, you will need a binding. Silver. The old miners at Alta know silver better than anyone.',
+      ] },
+    ],
+    rewards: { coins: 250, xp: { combat: 1200, vitality: 400 }, items: { scone: 4 } },
+  },
+  {
+    id: 'mq3', title: 'Echoes of Bonneville III: A Lattice of Silver', giver: 'orrin', tier: 'Main story', main: true, requires: ['mq2'],
+    offer: ['Go to Alta, high in Little Cottonwood. Find the miner Josiah Bell. Tell him the hermit sent you — he owes me for an avalanche.'],
+    accept: 'Silver binds. Water flows. Remember that.',
+    steps: [
+      { type: 'talk', npc: 'josiah', text: 'Find Miner Josiah Bell in Alta', say: [
+        'The hermit sent you? Then it’s about that glass. Saw a glow on Twin Peaks myself last winter. Didn’t go up. Not a fool.',
+        'A lattice to hold ’em, eh? I can make that. But I need two bars of silver, smelted clean.',
+        'Silver ore’s in these hills — Alta, Park City, Forest City. Mine it, smelt it at a furnace, bring me two bars.',
+      ] },
+      { type: 'deliver', npc: 'josiah', item: 'bar_silver', count: 2, text: 'Bring 2 silver bars to Josiah (Smithing 20 to smelt)', say: [
+        'Good, clean silver. Give me a moment...',
+        'There. A lattice, woven like a net. It’ll hold your glass and keep it from singing too loud.',
+        'Tommyknockers have been loud since you arrived. Take that however you like.',
+      ], give: { silver_lattice: 1 } },
+      { type: 'talk', npc: 'orrin', text: 'Bring the lattice to Orrin at Sundance', say: [
+        'Yes. Yes. Now the shards can sit together without shattering.',
+        'Three remain on the islands-that-were: Nebo in the far south, and the Lone Peak and the Twin Peaks guarding the Salt Lake Valley.',
+        'Start with Nebo. It is the tallest of them all. The sea remembers it best.',
+      ] },
+    ],
+    rewards: { coins: 300, xp: { smithing: 800, mining: 600 } },
+  },
+  {
+    id: 'mq4', title: 'Echoes of Bonneville IV: Nebo’s Watch', giver: 'orrin', tier: 'Main story', main: true, requires: ['mq3'],
+    offer: ['Mount Nebo stands at the southern edge of the realm, above Santaquin and Payson. Its guardian will be stronger. Bring food.'],
+    accept: 'Go. And eat something first. You look thin.',
+    steps: [
+      { type: 'kill', creature: 'revenant', count: 1, spawn: 'nebo_summit', tag: 'mq4', give: 'shard', text: 'Defeat the Revenant atop Mount Nebo' },
+      { type: 'talk', npc: 'orrin', text: 'Return to Orrin at Sundance', say: [
+        'Three. The lake dreamt of you last night. I heard it.',
+        'Two remain, above the Salt Lake Valley. Lone Peak and the Twin Peaks. Then... then we go to the shore, and we give the sea its memory back.',
+      ] },
+    ],
+    rewards: { coins: 400, xp: { combat: 2500, vitality: 800 } },
+  },
+  {
+    id: 'mq5', title: 'Echoes of Bonneville V: The Lone and the Twins', giver: 'orrin', tier: 'Main story', main: true, requires: ['mq4'],
+    offer: ['Lone Peak rises above Alpine and Draper. The Twin Peaks stand above the Cottonwood canyons. Both guardians must fall.'],
+    accept: 'When you hold all five, go to Archivist Ingrid. She will want to see the end of her story.',
+    steps: [
+      { type: 'kill', creature: 'revenant', count: 1, spawn: 'lone_summit', tag: 'mq5a', give: 'shard', text: 'Defeat the Revenant on Lone Peak' },
+      { type: 'kill', creature: 'revenant', count: 1, spawn: 'twin_summit', tag: 'mq5b', give: 'shard', text: 'Defeat the Revenant on the Twin Peaks' },
+      { type: 'talk', npc: 'ingrid', text: 'Bring all five shards to Ingrid in Provo', say: [
+        'Five. All five. I’ve read every page in this keep and none of them prepared me for the sound they make together.',
+        'Orrin sent word. The shards must be returned to the last of the sea — the Great Salt Lake.',
+        'There is an old pavilion on the south shore, near Magna. Saltair. Ruins now. Ask the brinewife in Magna — Odessa. She knows the way, and she knows the lake.',
+      ] },
+    ],
+    rewards: { coins: 500, xp: { combat: 3000, foraging: 1000 } },
+  },
+  {
+    id: 'mq6', title: 'Echoes of Bonneville VI: The Salt Throne', giver: 'ingrid', tier: 'Main story', main: true, requires: ['mq5'],
+    offer: ['This is the end of it, one way or another. Find Odessa in Magna. Then Saltair. I’ll be waiting — with ink ready.'],
+    accept: 'Go. Write me a good ending.',
+    steps: [
+      { type: 'talk', npc: 'odessa', text: 'Speak to Brinewife Odessa in Magna', say: [
+        'So you’re the one making the lake restless. The shrimp have been dancing for weeks.',
+        'Saltair. West of here, on the shore. Folk used to dance there over the water. Now only the lake dances.',
+        'Put the five on the old altar under the dome. The lake will come to take them. Be ready — grief is never gentle.',
+      ] },
+      { type: 'visit', place: 'saltair', r: 14, text: 'Go to the Saltair Ruins on the Great Salt Lake shore' },
+      { type: 'kill', creature: 'leviathan', count: 1, spawn: 'saltair_water', tag: 'mq6', text: 'Survive the Bonneville Leviathan' },
+      { type: 'talk', npc: 'ingrid', text: 'Return to Ingrid in Provo', say: [
+        'You’re alive. And the lake — the whole valley felt it. A sigh, the old folks said. Like a sea finally sleeping.',
+        'The shards are gone. Given back. But look at the benches on the mountains tonight. I swear they shine.',
+        'The keep has a title for people like you, older than the city itself: Keeper of the Shore.',
+        'These were forged from the glass that remained. Take them. You’ve earned the Wasatch, Keeper.',
+      ] },
+    ],
+    rewards: { coins: 2000, items: { axe_crystal: 1, pick_crystal: 1, sword_crystal: 1, plate_crystal: 1, amulet_shore: 1 }, xp: { combat: 6000, vitality: 2000 }, title: 'Keeper of the Shore' },
+  },
+
+  // =====================================================================================
+  // SIDE QUESTS
+  // =====================================================================================
+  {
+    id: 'teeth', title: 'Teeth in the Tall Grass', giver: 'ostrander', tier: 'Novice',
+    offer: ['Coyotes have been taking lambs on the farms west of the city. Bold ones. Hunting in daylight now.', 'Thin the pack. Three should send the message. Press F or click to swing your sword.'],
+    accept: 'They come out more at night. Bring food if you’re squeamish about getting bitten.',
+    steps: [
+      { type: 'kill', creature: 'coyote', count: 3, text: 'Defeat 3 coyotes in the valley' },
+      { type: 'talk', npc: 'ostrander', text: 'Report to Marshal Ostrander in Provo', say: ['Three. Good work. Here — bronze links. Better than that shirt.'] },
+    ],
+    rewards: { coins: 80, items: { chain_bronze: 1 }, xp: { combat: 300, vitality: 100 } },
+  },
+  {
+    id: 'forge', title: 'Forge Your Path', giver: 'brann', tier: 'Novice', requires: ['first_steps'],
+    offer: ['So Wren taught you to smelt! But a bar’s just a promise. Make me something real.', 'Hammer a bronze pickaxe at my anvil. One bar of bronze, a little sweat.'],
+    accept: 'Copper plus tin at the furnace, then the bar to the anvil. Go on!',
+    steps: [
+      { type: 'craft', item: 'pick_bronze', count: 1, text: 'Smith a bronze pickaxe at an anvil' },
+      { type: 'talk', npc: 'brann', text: 'Show Brann your pickaxe', say: ['HA! Look at that edge. Ugly as a mule, strong as one too. You’re a smith now.'] },
+    ],
+    rewards: { coins: 60, items: { bar_bronze: 3 }, xp: { smithing: 250 } },
+  },
+  {
+    id: 'hearty', title: 'A Hearty Supper', giver: 'delphine', tier: 'Novice',
+    offer: ['Half of Orem is coming to supper and I’m three dishes short.', 'Cook me three things — fish, meat, I don’t care, so long as they’re not burnt.'],
+    accept: 'Use a range or a campfire. And don’t walk away from the heat!',
+    steps: [
+      { type: 'craft', items: ['carp', 'bass', 'catfish', 'walleye', 'cutthroat', 'cooked_meat', 'venison', 'trail_stew'], count: 3, text: 'Cook 3 meals without burning them' },
+      { type: 'talk', npc: 'delphine', text: 'Return to Cook Delphine in Orem', say: ['Not a single black edge. You can come to supper. Take some scones, dear.'] },
+    ],
+    rewards: { coins: 50, items: { scone: 5 }, xp: { cooking: 350 } },
+  },
+  {
+    id: 'june', title: 'The Last June Sucker', giver: 'marta', tier: 'Intermediate',
+    offer: [
+      'The June sucker. Bottom-feeder, ugly, perfect. Lives in Utah Lake and nowhere else on the whole planet.',
+      'There are almost none left. I’ve been raising young ones in pens. I need a wild one for the breeding stock.',
+      'Fish the lake. If you hook a June sucker, don’t you dare cook it. Bring it to me alive.',
+    ],
+    accept: 'They bite anywhere on Utah Lake, if you’re patient. Bring a rod.',
+    steps: [
+      { type: 'have', item: 'june_sucker', text: 'Catch a June sucker while fishing on Utah Lake' },
+      { type: 'deliver', npc: 'marta', item: 'june_sucker', count: 1, text: 'Bring the June sucker to Marta in Vineyard', say: [
+        'Oh — look at her. Healthy. Strong.',
+        'You know what you’ve done? Somewhere in fifty years, a kid’ll catch one of her great-great-grandchildren and throw it back.',
+        'Take my fly rod. It’s faster than anything they sell. Don’t lose it.',
+      ] },
+    ],
+    rewards: { coins: 150, items: { rod_fly: 1 }, xp: { fishing: 1200 } },
+  },
+  {
+    id: 'pony', title: 'The Last Ride of the Pony Express', giver: 'abel', tier: 'Intermediate',
+    offer: [
+      'In my day, riders carried mail across the whole desert. Fresh horse every station, ten miles at a gallop.',
+      'Got a sealed dispatch here for Rosa Bell at the old Stagecoach Inn in Fairfield. Urgent.',
+      'Problem is, Fairfield’s crawling with bandits. And the dispatch must arrive within five minutes or it’s worthless. Interested?',
+    ],
+    accept: 'Ride like the wind! Well — run. Sprint! Out west through Cedar Valley, past Eagle Mountain.',
+    steps: [
+      { type: 'talk', npc: 'abel', text: 'Take the dispatch from Abel', say: ['Here it is. Sealed. Clock starts NOW!'], give: { pony_letter: 1 } },
+      { type: 'deliver', npc: 'rosa', item: 'pony_letter', count: 1, timeLimit: 300, failTo: 0, text: 'Deliver the dispatch to Rosa at Fairfield — fast!', say: [
+        'A dispatch? For me? From Abel Crane, that old show-off.',
+        '"Rosa — the riders ride again. Keep the lamp lit." Ha! Sentimental fool.',
+        'Tell him it arrived on time. And take this for your trouble — you ran through bandits for a love letter.',
+      ] },
+    ],
+    failText: 'The dispatch is too late! Return to Abel for a fresh one.',
+    rewards: { coins: 250, items: { scone: 3 }, xp: { combat: 500, vitality: 300 } },
+  },
+  {
+    id: 'ledger', title: 'The Ghost Gold of Mercur', giver: 'wade', tier: 'Experienced',
+    offer: [
+      'Mercur was a gold camp once — thousands of folks. Now it’s ruins, and an outlaw named Silas Crane runs a gang out of it.',
+      'They’ve hit every wagon in Cedar Valley. Crane keeps a ledger of every buyer of stolen gold.',
+      'Thin his gang, take him down, and bring me that ledger. I can’t pay much. I can pay honest.',
+    ],
+    accept: 'Mercur’s up the canyon to the west. Watch the ridgelines.',
+    steps: [
+      { type: 'kill', creature: 'bandit', count: 5, text: 'Defeat 5 bandits (Mercur, Fairfield, Thistle, Soldier Summit)' },
+      { type: 'kill', creature: 'chief', count: 1, give: 'outlaw_ledger', text: 'Defeat Outlaw Silas Crane at Mercur' },
+      { type: 'deliver', npc: 'wade', item: 'outlaw_ledger', count: 1, text: 'Bring the ledger to Sheriff Wade in Cedar Fort', say: ['Well I’ll be. Half these names are respectable merchants in the Citadel. This’ll be a fun week.', 'Here. The county owes you more, but this is what the county’s got.'] },
+    ],
+    rewards: { coins: 500, items: { sword_steel: 1 }, xp: { combat: 2000, vitality: 600 } },
+  },
+  {
+    id: 'chickens', title: 'Fourteen Chickens', giver: 'ruth', tier: 'Novice',
+    offer: ['Coyotes. Every night. Fourteen chickens gone. FOURTEEN.', 'Hunt six of them and I’ll bake you something you won’t forget.'],
+    accept: 'They’re thick at night on the slopes below the Oquirrhs.',
+    steps: [
+      { type: 'kill', creature: 'coyote', count: 6, text: 'Defeat 6 coyotes' },
+      { type: 'talk', npc: 'ruth', text: 'Return to Farmer Ruth in Herriman', say: ['Quiet last night. Not a single yip. Here — bread, coin, and my eternal gratitude.'] },
+    ],
+    rewards: { coins: 150, items: { bread: 6 }, xp: { combat: 600 } },
+  },
+  {
+    id: 'copper', title: 'Copper Fever', giver: 'dana', tier: 'Novice',
+    offer: ['You see that pit? Deepest hole anyone ever dug. We pulled mountains of copper out of it.', 'Twelve copper ore from the terraces and I’ll set you up with a real pickaxe.'],
+    accept: 'Ore rocks line the terraces down in the pit. Mind the edges.',
+    steps: [
+      { type: 'gather', item: 'ore_copper', count: 12, text: 'Mine 12 copper ore (the Great Copper Pit is full of it)' },
+      { type: 'deliver', npc: 'dana', item: 'ore_copper', count: 12, text: 'Bring 12 copper ore to Dana in Copperton', say: ['Twelve! Not bad for a beginner. Here — iron pick. Now you’re a miner.'] },
+    ],
+    rewards: { coins: 100, items: { pick_iron: 1 }, xp: { mining: 700 } },
+  },
+  {
+    id: 'silver_king', title: 'The Silver King', giver: 'thaddeus', tier: 'Experienced',
+    offer: ['I am building the finest mansion in Park City. It requires... silver. Trim. Doorknobs. A modest statue of myself.', 'Four bars of silver. I pay handsomely. Naturally.'],
+    accept: 'Silver ore lies in these very hills. Or Alta, if you must.',
+    steps: [
+      { type: 'deliver', npc: 'thaddeus', item: 'bar_silver', count: 4, text: 'Bring 4 silver bars to Thaddeus in Park City', say: ['Magnificent. Almost as shiny as my reputation. Take this ring, and my endorsement, which is worth more.'] },
+    ],
+    rewards: { coins: 600, items: { ring_silver: 1 }, xp: { smithing: 800, mining: 400 } },
+  },
+  {
+    id: 'bell', title: 'The Buried Bell of Thistle', giver: 'lupe', tier: 'Intermediate',
+    offer: [
+      'In 1983 a whole mountainside slid into Spanish Fork Canyon and dammed the river. The town of Thistle drowned under the new lake.',
+      'The railroad depot had a bell. Folks say it still rings on windy nights under the mud.',
+      'Find it. Dig at the old depot site. I want it in the museum, not in the mud.',
+    ],
+    accept: 'Thistle is up Spanish Fork Canyon to the southeast. Beware — rough sorts camp there now.',
+    steps: [
+      { type: 'pickup', place: 'thistle_dig', item: 'thistle_bell', label: 'Dig up the depot bell', text: 'Dig at the old depot in Thistle' },
+      { type: 'deliver', npc: 'lupe', item: 'thistle_bell', count: 1, text: 'Bring the bell to Historian Lupe in Spanish Fork', say: ['The Thistle depot bell. After all these years. Listen — it still rings true.', 'Thank you. Every town deserves to be remembered.'] },
+    ],
+    rewards: { coins: 300, xp: { foraging: 600, mining: 300 } },
+  },
+  {
+    id: 'orchard', title: 'Apple of My Eye', giver: 'hal', tier: 'Novice',
+    offer: ['Frost’s coming early. If the apples stay on the trees, they’re gone.', 'Pick a dozen from the orchards around Santaquin? I’d be ap-preciative.'],
+    accept: 'The orchard trees are the neat rows outside town. Just walk up and pick.',
+    steps: [
+      { type: 'gather', item: 'apple', count: 12, text: 'Pick 12 apples (Foraging 5)' },
+      { type: 'deliver', npc: 'hal', item: 'apple', count: 12, text: 'Bring 12 apples to Hal in Santaquin', say: ['A dozen! You’re the core of this operation. Sorry. I’m not sorry.'] },
+    ],
+    rewards: { coins: 120, xp: { foraging: 500 } },
+  },
+  {
+    id: 'timber', title: 'Timber for the Citadel', giver: 'tomas', tier: 'Intermediate',
+    offer: ['The west wall’s scaffolding is rotten through. I need oak. Good, straight oak.', 'Ten oak logs. You’ll find oaks scattered through the valleys.'],
+    accept: 'Woodcutting 10 for oak. Hurry — the wall won’t wait.',
+    steps: [
+      { type: 'deliver', npc: 'tomas', item: 'logs_oak', count: 10, text: 'Bring 10 oak logs to Builder Tomas in Salt Lake City', say: ['Straight and true. The wall thanks you. I thank you. Take this axe — iron, from my own kit.'] },
+    ],
+    rewards: { coins: 200, items: { axe_iron: 1 }, xp: { woodcutting: 900 } },
+  },
+  {
+    id: 'moose', title: 'Moose on the Loose', giver: 'nell', tier: 'Experienced',
+    offer: ['A bull moose has decided the lodge porch is his. He has eaten two doormats and a guest’s hat.', 'Please. Deal with him. Bull moose roam the high forests around Brighton.'],
+    accept: 'They look slow. They are not slow.',
+    steps: [
+      { type: 'kill', creature: 'moose', count: 1, text: 'Defeat a bull moose' },
+      { type: 'talk', npc: 'nell', text: 'Return to Lodgekeeper Nell in Brighton', say: ['The porch is free! Cocoa for everyone! And venison, I suppose.'] },
+    ],
+    rewards: { coins: 400, items: { venison: 5 }, xp: { combat: 1500 } },
+  },
+  {
+    id: 'cougar', title: 'Cougar Tracks', giver: 'holloway', tier: 'Experienced',
+    offer: ['There’s a cougar ranging too close to Alpine. Big tom. I’ve seen his tracks by the schoolhouse.', 'I’d rather relocate him, but he won’t be caught. Take him down — cleanly.'],
+    accept: 'Cougars stalk the forests above town. They’ll find you before you find them.',
+    steps: [
+      { type: 'kill', creature: 'cougar', count: 1, text: 'Defeat a cougar' },
+      { type: 'talk', npc: 'holloway', text: 'Return to Ranger Holloway in Alpine', say: ['It had to be done. Thank you. Wear this — iron mail stops claws.'] },
+    ],
+    rewards: { coins: 300, items: { chain_iron: 1 }, xp: { combat: 2000 } },
+  },
+  {
+    id: 'colors', title: 'Colors of the Canyon', giver: 'cyrus', tier: 'Intermediate',
+    offer: ['I’m painting the canyons in autumn but my palette is DEAD. Grey. Lifeless.', 'Bring me aspen wood for a frame and berries for pigment. Five of each. Art demands it!'],
+    accept: 'Aspens glow gold in the high forest. Berries grow on the foothills.',
+    steps: [
+      { type: 'deliver', npc: 'cyrus', item: 'logs_aspen', count: 5, text: 'Bring 5 aspen logs to Cyrus in Springville' },
+      { type: 'deliver', npc: 'cyrus', item: 'berries', count: 5, text: 'Bring 5 serviceberries to Cyrus', say: ['Look at that purple! Look at that gold! I could weep. I may weep.', 'Take this — and my promise to paint you into the corner of a masterpiece.'] },
+    ],
+    rewards: { coins: 250, xp: { crafting: 700, woodcutting: 400 } },
+  },
+  {
+    id: 'creeper', title: 'Coal for the Creeper', giver: 'hattie', tier: 'Experienced',
+    offer: ['The Heber Creeper is out of coal! A steam train with no coal is just a very heavy bench.', 'Eight coal, please! Choo choo! ...Sorry.'],
+    accept: 'Coal seams are in the high mountains. Mining 30.',
+    steps: [
+      { type: 'deliver', npc: 'hattie', item: 'coal', count: 8, text: 'Bring 8 coal to Engineer Hattie in Heber', say: ['Full steam ahead! CHOO CHOO! I’m not sorry this time.'] },
+    ],
+    rewards: { coins: 400, xp: { mining: 900 } },
+  },
+  {
+    id: 'brine', title: 'Brine & Brine Again', giver: 'odessa', tier: 'Novice',
+    offer: ['The brine shrimp feed half the birds on the continent, did you know? I sell them. To birds. Sort of.', 'Net me ten from the Great Salt Lake shallows.'],
+    accept: 'The shore west of here. Look for the ripples.',
+    steps: [
+      { type: 'deliver', npc: 'odessa', item: 'brine_shrimp', count: 10, text: 'Bring 10 brine shrimp to Odessa in Magna', say: ['Lovely. Wiggly. The lake thanks you, in its salty way.'] },
+    ],
+    rewards: { coins: 120, xp: { fishing: 450 } },
+  },
+  {
+    id: 'smoke', title: 'Smoke over Murray', giver: 'gus', tier: 'Novice',
+    offer: ['WHAT? A job? YES. The furnaces are cold and I’ve got orders for bronze.', 'Smelt FIVE bronze bars! Copper and tin!'],
+    accept: 'I SAID FIVE!',
+    steps: [
+      { type: 'craft', item: 'bar_bronze', count: 5, text: 'Smelt 5 bronze bars' },
+      { type: 'talk', npc: 'gus', text: 'Return to Foreman Gus in Murray', say: ['FIVE! GOOD! HERE’S YOUR PAY!'] },
+    ],
+    rewards: { coins: 150, xp: { smithing: 450 } },
+  },
+];
+
+// Where quest places are; resolved at runtime against the real terrain.
+export const PLACES = {
+  provo_bench: { kind: 'bench', town: 'Provo', meters: 1590 },
+  timp_summit: { kind: 'peak', name: 'Mount Timpanogos' },
+  nebo_summit: { kind: 'peak', name: 'Mount Nebo' },
+  lone_summit: { kind: 'peak', name: 'Lone Peak' },
+  twin_summit: { kind: 'peak', name: 'Twin Peaks' },
+  saltair: { kind: 'saltair' },
+  saltair_water: { kind: 'saltair', offset: [-22, -6] },
+  thistle_dig: { kind: 'town', name: 'Thistle', offset: [6, 4] },
+};

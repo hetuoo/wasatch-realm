@@ -67,6 +67,7 @@ export const PEAKS = [
   { name: 'Lowe Peak', lat: 40.4930, lon: -112.2310 },
 ];
 
+export const SALTAIR = { name: 'Saltair Ruins', sub: 'Pavilion on the Briny Shore', lat: 40.7700, lon: -112.1700 };
 export const PIT = { name: 'Bingham Canyon Mine', sub: 'The Great Copper Pit', lat: 40.5230, lon: -112.1500, r: 62, depth: 46 };
 
 const C = (h) => new THREE.Color(h);
@@ -110,6 +111,21 @@ export function planTowns(terrain) {
     p.x = t.wx(bi); p.z = t.wz(bj); p.y = t.H(bi, bj);
   }
   carvePit(t);
+  planSaltair(t);
+}
+
+function planSaltair(t) {
+  const w = t.latLonToWorld(SALTAIR.lat, SALTAIR.lon);
+  let best = null;
+  for (let r = 0; r < 200 && !best; r += 3) for (let a = 0; a < 24; a++) {
+    const px = w.x + Math.cos((a / 24) * 6.283) * r, pz = w.z + Math.sin((a / 24) * 6.283) * r;
+    if (t.waterLevelAt(px, pz) === -Infinity && t.waterLevelAt(px - 10, pz - 10) > -Infinity) { best = { x: px, z: pz }; break; }
+  }
+  best ||= w;
+  SALTAIR.x = best.x; SALTAIR.z = best.z;
+  SALTAIR.y = Math.max(t.heightAt(best.x, best.z), t.gslLevel + 0.6);
+  t.flatten(best.x, best.z, 22, SALTAIR.y, 0.5);
+  markDisc(t, best.x, best.z, 24, t.noTree);
 }
 
 function markDisc(t, x, z, r, arr, val = 1) {
@@ -630,6 +646,30 @@ export class TownBuilder {
         this.lamp(x + Math.cos(a) * (plazaR + 1), z + Math.sin(a) * (plazaR + 1));
       }
     }
+    // crafting stations + waystone around the square
+    town.stations = [];
+    const kinds = {
+      city: ['waystone', 'bank', 'furnace', 'anvil', 'range', 'bench'],
+      town: ['waystone', 'bank', 'furnace', 'anvil', 'range', 'bench'],
+      village: ['waystone', 'range', 'bench'],
+      mining: ['waystone', 'bank', 'furnace', 'anvil'],
+      lodge: ['waystone', 'bank', 'range', 'bench'],
+      dock: ['waystone', 'bank', 'range'],
+      ghost: ['waystone'],
+    }[town.type];
+    for (const kind of kinds) {
+      for (let tries = 0; tries < 60; tries++) {
+        const a = rng() * Math.PI * 2;
+        const d = town.type === 'city' ? plazaR * (0.45 + rng() * 0.4) : Math.max(4, plazaR * (0.55 + rng() * 0.5) + tries * 0.15);
+        const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
+        if (!this.isFree(px, pz, 2.2, placed)) continue;
+        const ry = face(px, pz);
+        this.station(kind, px, pz, ry);
+        town.stations.push({ type: kind, x: px, z: pz, ry });
+        placed.push({ x: px, z: pz, r: 2.4 });
+        break;
+      }
+    }
     // houses in rings
     const target = { city: 70, town: 26, village: 12, mining: 9, ghost: 8, lodge: 7, dock: 10 }[town.type];
     let built = 0;
@@ -696,6 +736,95 @@ export class TownBuilder {
     }
   }
 
+  station(kind, x, z, ry) {
+    const b = this.solid, y = this.groundY(x, z);
+    const base = mat(x, y, z, ry);
+    const at = (m) => chain(base, m);
+    switch (kind) {
+      case 'furnace':
+        b.add(BOX, at(mat(0, 0.6, 0, 0, 2.4, 2.4, 2.2)), STONE_D, 0.06);
+        b.add(BOX, at(mat(0, 2.1, 0, 0, 1.8, 0.8, 1.7)), STONE, 0.06);
+        b.add(new THREE.CylinderGeometry(0.35, 0.45, 2.2, 6), at(mat(0.4, 3.4, -0.3)), STONE_D);
+        b.add(BOX, at(mat(0, 0.9, 1.1, 0, 1.0, 0.8, 0.1)), C(0xffa040));
+        b.add(BOX, at(mat(0, 0.9, 1.06, 0, 1.3, 1.1, 0.06)), C(0x3a2a20));
+        this.colliders.addBox(x, z, 2.4, 2.2, ry, 3);
+        break;
+      case 'anvil':
+        b.add(new THREE.CylinderGeometry(0.45, 0.5, 0.8, 7), at(mat(0, 0.4, 0)), WOOD);
+        b.add(BOX, at(mat(0, 0.95, 0, 0, 0.5, 0.3, 0.35)), C(0x3c3c42));
+        b.add(BOX, at(mat(0, 1.2, 0, 0, 1.1, 0.22, 0.42)), C(0x4a4a52));
+        b.add(new THREE.ConeGeometry(0.2, 0.5, 4), at(mat(0.75, 1.2, 0, 0, 1, 1, 0.8, 0, -Math.PI / 2)), C(0x4a4a52));
+        b.add(BOX, at(mat(-0.9, 0.3, 0.5, 0.4, 0.5, 0.6, 0.5)), C(0x6b4226));
+        this.colliders.addCircle(x, z, 0.8);
+        break;
+      case 'range':
+        b.add(BOX, at(mat(0, 0.6, 0, 0, 2.0, 1.2, 1.6)), C(0xa0523a), 0.06);
+        b.add(new THREE.IcosahedronGeometry(0.95, 0), at(mat(0, 1.2, 0, 0, 1, 0.7, 0.85)), C(0xb4613f), 0.06);
+        b.add(BOX, at(mat(0, 0.75, 0.81, 0, 0.8, 0.6, 0.05)), C(0xff8a2a));
+        b.add(BOX, at(mat(0.6, 2.0, -0.4, 0, 0.35, 1.0, 0.35)), STONE_D);
+        b.add(new THREE.CylinderGeometry(0.4, 0.3, 0.25, 8), at(mat(-0.5, 1.35, 0.1)), C(0x333338));
+        this.colliders.addBox(x, z, 2.0, 1.6, ry, 2.2);
+        break;
+      case 'bench':
+        b.add(BOX, at(mat(0, 1.0, 0, 0, 2.2, 0.15, 1.1)), WOOD);
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(BOX, at(mat(sx * 0.95, 0.5, sz * 0.45, 0, 0.15, 1.0, 0.15)), WOOD_D);
+        b.add(BOX, at(mat(-0.5, 1.15, 0, 0.3, 0.6, 0.12, 0.4)), C(0x9a6b42));
+        b.add(BOX, at(mat(0.5, 1.12, 0.1, 0, 0.5, 0.06, 0.5)), C(0xc8a070));
+        b.add(new THREE.CylinderGeometry(0.12, 0.12, 0.3, 7), at(mat(0.7, 1.22, -0.25)), C(0xd94f4f));
+        this.colliders.addBox(x, z, 2.2, 1.1, ry, 1.2);
+        break;
+      case 'bank':
+        b.add(BOX, at(mat(0, 0.45, 0, 0, 1.6, 0.9, 1.0)), C(0x7a4a28));
+        b.add(prismGeo(1.62, 0.35, 1.02), at(mat(0, 0.9, 0)), C(0x8a5530));
+        for (const sx of [-0.6, 0, 0.6]) b.add(BOX, at(mat(sx, 0.6, 0, 0, 0.12, 1.25, 1.04)), C(0xe8c050));
+        b.add(BOX, at(mat(0, 0.75, 0.52, 0, 0.25, 0.3, 0.05)), C(0xe8c050));
+        this.colliders.addBox(x, z, 1.6, 1.0, ry, 1.2);
+        break;
+      case 'waystone': {
+        b.add(new THREE.CylinderGeometry(1.4, 1.6, 0.4, 8), at(mat(0, 0.1, 0)), STONE);
+        b.add(new THREE.CylinderGeometry(0.45, 0.7, 4.2, 4), at(mat(0, 2.3, 0, Math.PI / 4)), C(0x8a8f99), 0.05);
+        b.add(new THREE.OctahedronGeometry(0.42, 0), at(mat(0, 4.8, 0, 0, 1, 1.5, 1)), C(0x7fe8ff));
+        for (let i = 0; i < 4; i++) b.add(BOX, at(mat(0, 1.2 + i * 0.75, 0, Math.PI / 4, 0.9 - i * 0.08, 0.12, 0.9 - i * 0.08)), C(0x7fe8ff));
+        this.colliders.addCircle(x, z, 0.9);
+        break;
+      }
+    }
+  }
+
+  saltair() {
+    // Historic Saltair pavilion on the Great Salt Lake (ruined, fantasy-styled)
+    const t = this.t;
+    const best = { x: SALTAIR.x, z: SALTAIR.z }, y = SALTAIR.y;
+    const b = this.solid, CREAM = C(0xf0e2c0), OCHRE = C(0xd09a4a), RUST = C(0xb4613f);
+    const base = mat(best.x, y, best.z);
+    const at = (m) => chain(base, m);
+    b.add(BOX, at(mat(0, -0.6, 0, 0, 30, 1.6, 22)), STONE_D, 0.05);
+    for (let i = -3; i <= 3; i++) for (const sz of [-1, 1]) b.add(new THREE.CylinderGeometry(0.4, 0.5, 6, 6), at(mat(i * 4.2, 2.8, sz * 9.5)), CREAM);
+    b.add(BOX, at(mat(0, 5.9, 0, 0, 29, 0.8, 21)), OCHRE);
+    // central dome (cracked open)
+    const dome = new THREE.SphereGeometry(7, 10, 6, 0, Math.PI * 1.65, 0, Math.PI / 2);
+    b.add(dome, at(mat(0, 6.3, 0, 0.6)), CREAM, 0.05);
+    b.add(new THREE.ConeGeometry(1, 3, 8), at(mat(0, 14, 0)), RUST);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      b.add(new THREE.CylinderGeometry(1.3, 1.5, 10, 8), at(mat(sx * 13, 4.4, sz * 9)), CREAM, 0.04);
+      b.add(new THREE.SphereGeometry(1.8, 8, 6), at(mat(sx * 13, 10.4, sz * 9, 0, 1, 1.25, 1)), OCHRE);
+      b.add(new THREE.ConeGeometry(0.5, 2.2, 6), at(mat(sx * 13, 13, sz * 9)), RUST);
+    }
+    // broken pier out into the brine
+    for (let s = 0; s < 40; s += 2.2) {
+      if (s > 26 && s < 31) continue;
+      b.add(BOX, at(mat(-15 - s, t.gslLevel - y + 0.6, 0, 0, 2.1, 0.25, 3.2)), C(0x9a6b42), 0.08);
+    }
+    // the altar where the shards are placed
+    b.add(new THREE.CylinderGeometry(1.6, 2, 1.2, 8), at(mat(0, 0.5, 0)), STONE);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      b.add(new THREE.CylinderGeometry(0.25, 0.3, 1.6, 5), at(mat(Math.cos(a) * 3.4, 0.8, Math.sin(a) * 3.4)), STONE_D);
+    }
+    this.colliders.addCircle(best.x, best.z, 2);
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.colliders.addCircle(best.x + sx * 13, best.z + sz * 9, 1.6);
+  }
+
   flush(scene, materials) {
     // one mesh per settlement so frustum + shadow culling stay cheap
     if (!this.solid.empty) {
@@ -724,6 +853,8 @@ export class TownBuilder {
       this.colliders.addCircle(p.x, p.z, 1.2);
       this.flush(scene, materials);
     }
+    this.saltair();
+    this.flush(scene, materials);
     // pit: mining camp props on the rim
     this.mineEntrance(PIT.x + PIT.r * 0.75, PIT.z + PIT.r * 0.55, 0.9);
     this.flush(scene, materials);

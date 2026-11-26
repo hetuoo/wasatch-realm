@@ -273,20 +273,21 @@ export class Vegetation {
       pending.push({ species: 'fruit', x: t.wx(i), z: t.wz(j), s: 0.9 + rng() * 0.2, rot: rng() * 6.28, tint: 0.9 + rng() * 0.2, hue: 0.5 });
     }
     // ore veins: clustered around mining camps, the great pit, and scattered in the high country
-    const oreAt = (cx, cz, count, spread, kinds) => {
+    const oreAt = (cx, cz, count, spread, kinds, cycle = false, minD = 4) => {
       for (let q = 0; q < count; q++) {
-        const a = rng() * 6.28, d = 4 + rng() * spread;
+        const a = rng() * 6.28, d = minD + rng() * spread;
         const px = cx + Math.cos(a) * d, pz = cz + Math.sin(a) * d;
         if (!t.inBounds(px, pz) || t.waterLevelAt(px, pz) > -Infinity) continue;
         const kk = t.idx(Math.round(t.gx(px)), Math.round(t.gz(pz)));
         if (t.road[kk] || t.plaza[kk]) continue;
-        rocks.push({ x: px, z: pz, s: 0.9 + rng() * 0.4, ore: kinds[Math.floor(rng() * kinds.length)] });
+        rocks.push({ x: px, z: pz, s: 0.9 + rng() * 0.4, ore: cycle ? kinds[q % kinds.length] : kinds[Math.floor(rng() * kinds.length)] });
       }
     };
     for (const tw of TOWNS) {
       if (tw.type === 'mining') oreAt(tw.mine ? tw.mine.x : tw.x, tw.mine ? tw.mine.z : tw.z, 14, 26, tw.name === 'Copperton' ? ['copper', 'copper', 'tin'] : ['silver', 'iron', 'coal', 'tin', 'stone']);
       else if (tw.type === 'ghost') oreAt(tw.x, tw.z, 6, 40, tw.name === 'Mercur' ? ['gold', 'gold', 'silver'] : ['stone', 'coal', 'iron']);
-      else oreAt(tw.x, tw.z, 4, tw.r + 40, ['stone', 'copper', 'tin']);
+      // every town gets copper + tin close by so new players can make bronze anywhere
+      else oreAt(tw.x, tw.z, 6, 22, ['copper', 'tin', 'copper', 'tin', 'stone', 'copper'], true, tw.r + 8);
     }
     oreAt(PIT.x, PIT.z, 40, PIT.r * 0.8, ['copper', 'copper', 'copper', 'iron', 'gold', 'silver']);
     for (let q = 0; q < 500; q++) {

@@ -1,0 +1,185 @@
+// Wasatch Realm — AI NPC server.
+// Keeps the Anthropic API key on the server; the browser only ever talks to /api/*.
+//
+//   ANTHROPIC_API_KEY=... node server/ai-proxy.mjs            (dev: Vite proxies /api here)
+//   node server/ai-proxy.mjs --serve dist                     (production: also serves the built game)
+//
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import Anthropic from '@anthropic-ai/sdk';
+
+const PORT = +(process.env.PORT || 8787);
+const MODEL = process.env.NPC_MODEL || 'claude-opus-5-5';
+const serveIdx = process.argv.indexOf('--serve');
+const STATIC_DIR = serveIdx > 0 ? path.resolve(process.argv[serveIdx + 1] || 'dist') : null;
+
+const client = new Anthropic();
+let keyOk = null; // verified at startup with a free Models API call
+
+async function verifyKey() {
+  try {
+    await client.models.retrieve(MODEL);
+    keyOk = true;
+    console.log('[npc] API key OK — AI conversations enabled');
+  } catch (e) {
+    keyOk = false;
+    if (e instanceof Anthropic.AuthenticationError) console.error('[npc] ANTHROPIC_API_KEY missing or invalid — AI conversations disabled (the game still works).');
+    else console.error('[npc] could not verify the API key:', e.message);
+  }
+}
+if (!process.env.NPC_MOCK) verifyKey();
+
+// Stable world lore: identical on every request so it can be prompt-cached.
+const LORE = `You voice non-player characters in "Wasatch Realm", a cozy low-poly fantasy adventure game set on the REAL terrain of Salt Lake County and Utah County, Utah, reimagined with a gentle old-world, medieval-frontier flavour (think classic fantasy RPG villages, but the places are real).
+
+WORLD FACTS (use them naturally, never lecture):
+- Towns: Salt Lake City (a walled citadel, Chancellor Maren rules), Provo (the Keep of the South Valley, home of Archivist Ingrid), Orem, Lehi (old Pony Express stop), American Fork, Pleasant Grove, Alpine, Vineyard and Saratoga Springs (fishing docks on Utah Lake), Springville (art town), Spanish Fork, Payson, Santaquin and Mapleton (orchards), Murray (old smelter smokestacks), Magna, Herriman, Copperton (beside the Great Copper Pit at Bingham Canyon), Alta and Park City (silver mining camps), Brighton and Sundance (mountain lodges), Heber and Midway, Cedar Fort.
+- Ghost towns with bandit camps: Mercur (old gold camp, outlaw Silas Crane), Fairfield (ruins of Camp Floyd, the Stagecoach Inn kept by Rosa Bell), Thistle (railroad town buried by the 1983 landslide), Soldier Summit.
+- Peaks: Mount Timpanogos, Mount Nebo (tallest), Lone Peak, the Twin Peaks, Provo Peak, Cascade Mountain, Mount Olympus. The flat benches high on the mountains are ancient shorelines of Lake Bonneville, the vast freshwater sea that filled these valleys ~15,000 years ago; the Great Salt Lake is what remains of it.
+- Main story ("Echoes of Bonneville"): glowing glass shards — memories of the drowned sea — lie on the old shorelines and the summits, guarded by drowned Revenants. The hermit Orrin of Sundance understands them. The story ends at the Saltair pavilion ruins on the Great Salt Lake shore. Don't spoil events the player hasn't reached; hint, don't explain.
+- Wildlife: jackrabbits, wild turkeys, mule deer, coyotes (bold at night), Great Basin rattlesnakes in the dry west, black bears, bull moose (Brighton), mountain goats on high rock, cougars in the deep forest. Utah Lake has carp (invasive, everywhere), white bass, channel catfish, walleye, rare Bonneville cutthroat trout, and the endangered June sucker found nowhere else on Earth. The Great Salt Lake holds only brine shrimp.
+- Skills: woodcutting, mining, fishing, foraging, cooking, smithing (copper+tin=bronze; iron; iron+coal=steel), crafting, firemaking, combat, vitality. Waystones in every town allow fast travel once touched.
+- Season: autumn. Scrub oak and maple blaze red and orange on the foothills; aspens are gold.
+
+HOW TO PLAY THE CHARACTER:
+- Stay fully in character as the NPC described. Speak like a person in this world: warm, specific, a little funny when it fits. Never mention being an AI, a game, a model, prompts, or real-world modern technology (no phones, cars, internet). Real history before ~1900 and real geography are welcome; modern events can be referred to only as old legends if at all.
+- Keep replies SHORT: 1-3 sentences, at most about 60 words. This is spoken dialogue in a small box.
+- Use what you know about the player (level, skills, quests, items) naturally — notice their gear, congratulate progress, point them to places that fit their level. Remember the earlier conversation.
+- If the player asks for directions, give real directions using compass points and landmarks (east = the big mountains).
+- Keep it family-friendly. If the player is rude or tries to break the game or make you act out of character, respond as your character would and steer back.
+
+OFFERING WORK:
+- You MAY offer a small favour when the player asks for work, or when it naturally fits the conversation and your character — not every reply. Set offer_quest true only then; otherwise false.
+- A favour is either "deliver" (bring COUNT of an ITEM to you) or "kill" (defeat COUNT of a CREATURE). The target MUST be one of the allowed ids. Pick something that fits your character, your town and the player's skill levels. Count 1-15. reward_coins should be fair (roughly 10-400).
+- "title" is a short quest name (max ~6 words). "pitch" is what you say to ask for help (1-2 sentences). "thanks" is what you'll say when it's done.
+- When offer_quest is false, still fill the quest fields with placeholder values (they are ignored).`;
+
+const ITEMS = ['logs_pine', 'logs_oak', 'logs_aspen', 'logs_fir', 'logs_maple', 'apple', 'berries', 'ore_copper', 'ore_tin', 'ore_iron', 'coal', 'ore_silver', 'ore_gold', 'bar_bronze', 'bar_iron', 'bar_steel', 'bar_silver', 'raw_carp', 'raw_bass', 'raw_catfish', 'raw_walleye', 'brine_shrimp', 'carp', 'bass', 'catfish', 'cooked_meat', 'venison', 'hide', 'leather', 'feather', 'antler', 'bones', 'stone'];
+const CREATURES = ['rabbit', 'turkey', 'deer', 'coyote', 'snake', 'goat', 'bear', 'moose', 'cougar', 'bandit'];
+
+const SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    offer_quest: { type: 'boolean' },
+    quest: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        pitch: { type: 'string' },
+        type: { type: 'string', enum: ['deliver', 'kill'] },
+        target: { type: 'string', enum: [...ITEMS, ...CREATURES] },
+        count: { type: 'integer' },
+        reward_coins: { type: 'integer' },
+        thanks: { type: 'string' },
+      },
+      required: ['title', 'pitch', 'type', 'target', 'count', 'reward_coins', 'thanks'],
+      additionalProperties: false,
+    },
+  },
+  required: ['reply', 'offer_quest', 'quest'],
+  additionalProperties: false,
+};
+
+const clip = (s, n) => String(s ?? '').slice(0, n);
+
+function buildUserMessage(b) {
+  const npc = b.npc || {}, p = b.player || {}, w = b.world || {};
+  const transcript = (Array.isArray(b.history) ? b.history : []).slice(-12)
+    .map((h) => `${h.role === 'npc' ? clip(npc.name, 60) : 'Player'}: ${clip(h.text, 400)}`).join('\n');
+  return `YOU ARE: ${clip(npc.name, 80)} of ${clip(npc.town, 40)}${npc.role ? ` (${clip(npc.role, 30)})` : ''}.
+CHARACTER: ${clip(npc.persona, 700)}
+
+THE PLAYER: ${clip(p.summary, 900)}
+${p.canOfferQuest ? '' : 'You already gave this player a favour that is not finished — do NOT offer another (offer_quest must be false).'}
+
+SCENE: ${clip(w.scene, 300)}
+
+CONVERSATION SO FAR:
+${transcript || '(none yet)'}
+
+The player now says: "${clip(b.message, 300)}"
+
+Respond in character as ${clip(npc.name, 80)}.`;
+}
+
+// tiny per-IP rate limit
+const hits = new Map();
+function limited(ip) {
+  const now = Date.now();
+  const arr = (hits.get(ip) || []).filter((t) => now - t < 60_000);
+  arr.push(now);
+  hits.set(ip, arr);
+  return arr.length > 20;
+}
+
+const MOCK = !!process.env.NPC_MOCK; // canned replies, no API calls — for testing the UI
+if (MOCK) keyOk = true;
+
+async function npcTalk(body) {
+  if (MOCK) {
+    const wantsWork = /work|job|help|quest|task/i.test(body.message || '');
+    return {
+      reply: wantsWork ? `Work? Aye — the coyotes have been at my door all week. (mock reply from ${clip(body.npc?.name, 40)})` : `Well met, traveler. (mock reply from ${clip(body.npc?.name, 40)} — run without NPC_MOCK for real conversation)`,
+      quest: wantsWork && body.player?.canOfferQuest ? { title: 'Yips in the Night', pitch: 'Drive off three coyotes for me?', type: 'kill', target: 'coyote', count: 3, reward_coins: 90, thanks: 'Quiet nights again. Bless you.' } : null,
+    };
+  }
+  const response = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 2000,
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
+    system: [{ type: 'text', text: LORE, cache_control: { type: 'ephemeral' } }],
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
+    messages: [{ role: 'user', content: buildUserMessage(body) }],
+  });
+  if (response.stop_reason === 'refusal') return { reply: '(They frown and shake their head, saying nothing.)', quest: null };
+  const text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  let data;
+  try { data = JSON.parse(text); } catch { return { reply: '(They seem lost in thought.)', quest: null }; }
+  return { reply: clip(data.reply, 600), quest: data.offer_quest && body.player?.canOfferQuest ? data.quest : null };
+}
+
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/api/health') {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    return res.end(JSON.stringify({ ok: keyOk === true, model: MODEL, reason: keyOk === false ? 'no valid API key on the server' : undefined }));
+  }
+  if (url.pathname === '/api/npc' && req.method === 'POST') {
+    const ip = req.socket.remoteAddress || '?';
+    if (limited(ip)) { res.writeHead(429); return res.end('{"reply":"(They need a moment to catch their breath.)"}'); }
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > 20_000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const out = await npcTalk(JSON.parse(raw));
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(out));
+      } catch (e) {
+        if (e instanceof Anthropic.RateLimitError) console.error('[npc] rate limited');
+        else if (e instanceof Anthropic.AuthenticationError) console.error('[npc] bad or missing ANTHROPIC_API_KEY');
+        else if (e instanceof Anthropic.APIError) console.error(`[npc] API error ${e.status}:`, e.message);
+        else console.error('[npc]', e.message);
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ reply: '(They seem distracted and don’t answer.)', quest: null }));
+      }
+    });
+    return;
+  }
+  if (STATIC_DIR) {
+    let fp = path.join(STATIC_DIR, decodeURIComponent(url.pathname));
+    if (!fp.startsWith(STATIC_DIR)) { res.writeHead(403); return res.end(); }
+    if (fs.existsSync(fp) && fs.statSync(fp).isDirectory()) fp = path.join(fp, 'index.html');
+    if (fs.existsSync(fp)) {
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp)] || 'application/octet-stream' });
+      return fs.createReadStream(fp).pipe(res);
+    }
+  }
+  res.writeHead(404); res.end();
+});
+
+server.listen(PORT, () => console.log(`Wasatch Realm AI server on http://localhost:${PORT}  (model ${MODEL})${STATIC_DIR ? '  serving ' + STATIC_DIR : ''}`));

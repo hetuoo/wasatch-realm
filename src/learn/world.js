@@ -260,6 +260,15 @@ export class LearnWorld {
           g.hud.chat(`New page in your Codex: "${p.title}". (+20 coins)`, 'quest');
           g.hud.showBanner('📜 Codex page found', p.title);
         }
+        // every answer proven from the text on the first tap = Careful Reader star in the Codex
+        if (res.proofable && res.proofs === res.proofable && !res.rushed) {
+          this.L.s.careful ||= [];
+          if (!this.L.s.careful.includes(p.id)) {
+            this.L.s.careful.push(p.id);
+            g.player.add('coins', 10);
+            g.hud.chat(`⭐ Careful Reader! You proved every answer in "${p.title}" from the text. (+10 coins)`, 'good');
+          }
+        }
         emit('lore', { id: p.id });
       },
     });

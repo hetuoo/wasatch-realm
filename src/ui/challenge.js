@@ -2,6 +2,7 @@ import { renderVisual } from '../learn/visuals.js';
 import { tts } from '../learn/tts.js';
 import { SUBJECTS } from '../learn/curriculum.js';
 import { emit } from '../game/events.js';
+import { Reading, passageOf } from './reading.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PRAISE = ['You got it!', 'Nice work!', 'Exactly right!', 'Great thinking!', 'Spot on!', 'Brilliant!', 'That’s it!', 'Well done!'];
@@ -28,7 +29,8 @@ export class ChallengeUI {
     this.onDone = onDone;
     this.allowLater = allowLater;
     this.ctx = ctx;
-    this.results = { correct: 0, total: items.length, xp: 0, firstTry: 0 };
+    this.results = { correct: 0, total: items.length, xp: 0, firstTry: 0, proofs: 0, proofable: 0, rushed: 0 };
+    this.readId = null; this.rd = null;
     this.open = true;
     this.g.controller.enabled = false;
     this.g.actions?.cancel(true);
@@ -42,6 +44,8 @@ export class ChallengeUI {
     clearTimeout(this.stallT);
     clearTimeout(this.autoT);
     tts.stop();
+    if (this.rd) this.rd.tok++;
+    this.g.voice?.stop();
     this.open = false;
     this.el.style.display = 'none';
     this.g.controller.enabled = true;
@@ -55,6 +59,8 @@ export class ChallengeUI {
     // (that way fast placement and level changes apply within one errand)
     if (typeof this.items[this.i] === 'function') this.items[this.i] = this.items[this.i]();
     const it = this.items[this.i];
+    // passages are read first, page by page, before any question appears
+    if (passageOf(it) && this.readId !== it.visual.id) return this.readPhase(it);
     this.cur = { it, attempts: 0, hints: 0, t0: performance.now(), solved: false, entry: '', coins: [] };
     const subj = SUBJECTS[it.subject];
     const dots = this.items.length > 1 ? `<div class="dots">${this.items.map((_, k) => `<i class="${k < this.i ? 'done' : k === this.i ? 'cur' : ''}"></i>`).join('')}</div>` : '';
@@ -87,11 +93,13 @@ export class ChallengeUI {
     const later = this.el.querySelector('.later');
     if (later) later.onclick = () => this.close(false);
     this.renderAnswer();
-    if (this.g.profile?.settings?.readAloud !== false) setTimeout(() => this.read(false), 250);
+    if (passageOf(it)) this.passageSetup();
+    else if (this.g.profile?.settings?.readAloud !== false) setTimeout(() => this.read(false), 250);
     this.armStall();
   }
 
   read(manual) {
+    if (this.cur.p) { this.g.voice.stop(); this.askQuestion(true); return; }
     const it = this.cur.it;
     let text = it.say || it.prompt;
     if (it.visual?.type === 'passage' && manual && this.g.profile?.settings?.readPassages) text = it.visual.title + '. ' + it.visual.text + ' ... ' + text;
@@ -153,6 +161,11 @@ export class ChallengeUI {
   onKey(e) {
     if (!this.open) return;
     if (e.target && e.target.tagName === 'INPUT') return;
+    if (this.cur?.reading) {
+      if (e.code === 'Enter' || e.code === 'Space') { this.turnPage(); e.preventDefault(); }
+      if (e.code === 'Escape' && this.allowLater) this.close(false);
+      return;
+    }
     const a = this.cur?.it.answer;
     if (this.cur?.solved) { if (e.code === 'Enter' || e.code === 'Space') { this.el.querySelector('.next')?.click(); e.preventDefault(); } return; }
     if (e.code === 'Escape' && this.allowLater) { this.close(false); return; }
@@ -175,9 +188,22 @@ export class ChallengeUI {
   // ------------------------------------------------------------------ answering
   submit(val) {
     const c = this.cur;
-    if (c.solved) return;
+    if (c.solved || c.locked) return;
+    if (c.p) return this.pickChoice(val);
     c.attempts++;
     if (this.isRight(val)) return this.solved();
+    // tapping answers fast one after another = guessing: pause, and hear the question again
+    const now = performance.now();
+    const spam = c.lastWrong && now - c.lastWrong < 2500;
+    c.lastWrong = now;
+    if (spam) {
+      c.locked = true;
+      const box = this.el.querySelector('.answer');
+      box.classList.add('locked');
+      setTimeout(() => { if (this.cur === c) { c.locked = false; box.classList.remove('locked'); } }, 3000);
+      this.say('Whoa, slow down! 🐢 Guessing won’t help. Let’s read it again.', 'warn');
+      tts.speak('Whoa, slow down! Let’s read it again. ' + (c.it.say || c.it.prompt));
+    }
     // wrong: gentle, then climb the hint ladder automatically
     this.g.hud.sfx('miss');
     const card = this.el.querySelector('.ch-card');
@@ -196,6 +222,7 @@ export class ChallengeUI {
   hint(manual) {
     const c = this.cur;
     if (c.solved) return;
+    if (c.p) { if (!c.locked) this.lookBack(true); return; }
     const step = Math.min(c.hints, 2);
     c.hints = Math.min(c.hints + 1, 3);
     const text = c.it.hints[step];
@@ -235,19 +262,23 @@ export class ChallengeUI {
     clearTimeout(this.stallT);
     const ms = performance.now() - c.t0;
     const firstTry = c.attempts === 1;
-    const out = this.learner.record(c.it, { firstTry, hints: c.hints, attempts: c.attempts, ms, ctx: this.ctx });
+    const out = this.learner.record(c.it, { firstTry, hints: c.hints, attempts: c.attempts, ms, ctx: this.ctx, rushed: !!c.rushed, proof: c.useProof ? (c.proved ? 1 : 0) : undefined });
+    if (c.rushed) this.results.rushed++;
+    if (c.proved) { this.results.proofs++; this.g.player.add('coins', 2); }
     this.results.correct++;
     if (firstTry) this.results.firstTry++;
     this.results.xp += out.xp;
     const a = c.it.answer;
     if (a.type === 'choice') this.el.querySelectorAll('.choices button').forEach((b) => { b.disabled = true; if (+b.dataset.k === a.correct) b.classList.add('right'); });
     else this.el.querySelector('.disp, .tray')?.classList.add('right');
-    const praise = firstTry && !c.hints ? PRAISE[(Math.random() * PRAISE.length) | 0] : 'You figured it out!';
+    const praise = c.proved ? '🔍 You proved it!' : firstTry && !c.hints ? PRAISE[(Math.random() * PRAISE.length) | 0] : 'You figured it out!';
     const subj = SUBJECTS[c.it.subject];
     const extra = c.it.explain && (!firstTry || c.hints) ? `<div class="why">${esc(c.it.explain)}</div>` : c.it.explain ? `<div class="why small">${esc(c.it.explain)}</div>` : '';
     const fb = this.el.querySelector('.feedback');
     fb.className = 'feedback good';
-    fb.innerHTML = `<b>${praise}</b> <span class="xp">+${out.xp} ${subj.icon}</span>${out.leveled ? `<div class="lvlup">⬆ Ready for harder ones!</div>` : ''}${extra}`;
+    const note = c.proved ? '<div class="proofok">You found the proof in the text on your first try. +2 coins</div>'
+      : c.rushed && firstTry ? '<div class="why small">Right! Next time take a moment to think first. Careful readers check the text. 🐢</div>' : '';
+    fb.innerHTML = `<b>${praise}</b> <span class="xp">+${out.xp} ${subj.icon}</span>${note}${out.leveled ? `<div class="lvlup">⬆ Ready for harder ones!</div>` : ''}${extra}`;
     this.g.hud.sfx('get');
     tts.speak(praise);
     if (out.pathUp) this.g.onPathLevel?.(c.it.subject, out.pathUp);
@@ -263,3 +294,5 @@ export class ChallengeUI {
     card.classList.add('celebrate');
   }
 }
+
+Object.assign(ChallengeUI.prototype, Reading);

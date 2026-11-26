@@ -26,8 +26,22 @@ export class Voice {
   stop() {
     this.token++;
     try { this.audio.pause(); } catch {}
+    this._end?.(false); this._end = null;
     tts.stop();
     this.speaking = null;
+  }
+
+  // Browser speech that always finishes: resolves { ok, ms }. ok=false if it ended suspiciously fast (no real voice) or timed out.
+  browserSpeak(clean, opts = {}) {
+    const expect = clean.length * 70;
+    const t0 = performance.now();
+    return new Promise((resolve) => {
+      let doneFlag = false;
+      const fin = (ok) => { if (doneFlag) return; doneFlag = true; clearTimeout(to); const ms = performance.now() - t0; resolve({ ok: ok && ms > expect * 0.3, ms }); };
+      const to = setTimeout(() => { tts.stop(); fin(false); }, expect * 2.5 + 3000);
+      if (!tts.available) return fin(false);
+      tts.speakBrowser(clean, { ...opts, onEnd: () => fin(true) });
+    });
   }
 
   sentences(text) {
@@ -61,8 +75,9 @@ export class Voice {
       if (tok !== this.token) return resolve(false);
       const a = this.audio;
       a.src = url; a.volume = this.volume;
-      a.onended = () => resolve(true);
-      a.onerror = () => resolve(false);
+      this._end = resolve;
+      a.onended = () => { this._end = null; resolve(true); };
+      a.onerror = () => { this._end = null; resolve(false); };
       a.play().catch(() => resolve(false));
     });
   }
@@ -89,7 +104,7 @@ export class Voice {
         if (tok !== this.token) return;
         if (i + 1 < parts.length) next = this.fetchLive(parts[i + 1], v);
         if (!url) { // server hiccup: finish this line with the browser voice
-          await new Promise((r) => tts.speakBrowser(parts.slice(i).join(' '), { pitch: v.pitch, onEnd: r }));
+          await this.browserSpeak(parts.slice(i).join(' '), { pitch: v.pitch });
           return done();
         }
         const ok = await this.play(url, tok);
@@ -98,7 +113,42 @@ export class Voice {
       return done();
     }
     // 3. browser voice
-    await new Promise((r) => tts.speakBrowser(clean, { pitch: v.pitch, rate: tts.rate * v.speed, onEnd: r }));
+    await this.browserSpeak(clean, { pitch: v.pitch, rate: tts.rate * v.speed });
     done();
+  }
+
+  // ---------------------------------------------------------------- read-along
+  urlFor(text, speaker) {
+    const v = voiceFor(speaker), clean = tts.clean(text);
+    const baked = this.manifest[lineKey(v.voice, v.speed, clean)];
+    if (baked) return Promise.resolve(`./voices/${baked}`);
+    return this.live ? this.fetchLive(clean, v) : Promise.resolve(null);
+  }
+  prefetch(text, speaker = 'reader') { if (this.enabled) this.urlFor(text, speaker); }
+
+  // Read ONE sentence and report progress 0..1 while it plays (drives word-by-word highlighting).
+  // Resolves 'done' when it was really heard to the end, 'stopped' if interrupted, 'silent' if no voice could play.
+  async readAlong(text, speaker = 'reader', onProgress) {
+    if (!this.enabled) return 'silent';
+    this.stop();
+    const tok = ++this.token;
+    const v = voiceFor(speaker), clean = tts.clean(text);
+    this.speaking = speaker;
+    const url = await this.urlFor(text, speaker);
+    if (tok !== this.token) return 'stopped';
+    let ok;
+    if (url) {
+      let raf = 0;
+      const tick = () => { const a = this.audio; if (a.duration) onProgress?.(Math.min(1, a.currentTime / a.duration)); raf = requestAnimationFrame(tick); };
+      raf = requestAnimationFrame(tick);
+      ok = await this.play(url, tok);
+      cancelAnimationFrame(raf);
+    } else {
+      ok = (await this.browserSpeak(clean, { pitch: v.pitch, rate: tts.rate * 0.88, onBoundary: (ci) => onProgress?.(ci / clean.length) })).ok;
+    }
+    if (tok !== this.token) return 'stopped';
+    this.speaking = null;
+    onProgress?.(1);
+    return ok ? 'done' : 'silent';
   }
 }

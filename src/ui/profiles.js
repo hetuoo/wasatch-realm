@@ -38,7 +38,7 @@ export class Profiles {
     const young = age <= 9;
     const p = {
       id: Math.random().toString(36).slice(2, 10), name: name.slice(0, 20) || 'Adventurer', age, grade, outfit, created: Date.now(),
-      settings: { readAloud: young, readPassages: false, gentle: young, dailyPerSubject: 4, aiChat: true, voices: true, guide: 'gentle', breakMinutes: 20 },
+      settings: { readAloud: young, readMode: young ? 'along' : 'self', proof: true, gentle: young, dailyPerSubject: 4, aiChat: true, voices: true, guide: 'gentle', breakMinutes: 20 },
     };
     this.list.push(p); this.persist();
     return p;
@@ -144,7 +144,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       const status = !r.started ? '<span class="st new">Not started</span>' : r.struggling ? '<span class="st warn">Needs help</span>' : r.level >= r.levels - 1 && r.mastered.includes(r.level) ? '<span class="st done">Mastered</span>' : '<span class="st go">Practicing</span>';
       return `<tr><td>${SUBJECTS[s].icon}</td><td><b>${esc(r.name)}</b><br><small>${esc(r.desc)}</small></td><td>${r.level + 1}/${r.levels}</td><td><small>${r.std.join(', ')}</small></td><td>${r.acc == null ? '—' : pct(r.acc)}</td><td>${r.n}</td><td>${status}</td></tr>`;
     })).join('');
-    const log = L.s.log.slice(-15).reverse().map((l) => `<tr><td>${new Date(l.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>${esc(SKILLS[l.sk]?.name || l.sk)} (L${l.lv + 1})</td><td>${l.ok ? '✔ first try' : `✖ ${l.a} tries`}</td><td>${l.h ? l.h + ' hint' + (l.h > 1 ? 's' : '') : ''}</td><td>${Math.round(l.ms / 1000)}s</td><td><small>${esc(l.c)}</small></td></tr>`).join('');
+    const log = L.s.log.slice(-15).reverse().map((l) => `<tr><td>${new Date(l.t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td><td>${esc(SKILLS[l.sk]?.name || l.sk)} (L${l.lv + 1})</td><td>${l.ok ? '✔ first try' : `✖ ${l.a} tries`}${l.pf === 1 ? ' 🔍 proved' : l.pf === 0 ? ' · proof needed help' : ''}${l.r ? ' ⚡ rushed' : ''}</td><td>${l.h ? l.h + ' hint' + (l.h > 1 ? 's' : '') : ''}</td><td>${Math.round(l.ms / 1000)}s</td><td><small>${esc(l.c)}</small></td></tr>`).join('');
     const S = p.settings;
     el.innerHTML = `<div class="dash">
       <div class="dhead"><h2>👪 Parent dashboard</h2>
@@ -157,13 +157,22 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         <h3>Skills</h3>
         <table class="dtable"><tr><th></th><th>Skill (current level)</th><th>Level</th><th>Utah standards</th><th>Recent accuracy</th><th>Answered</th><th>Status</th></tr>${rows}</table>
         <h3>Recent answers</h3>
+        ${(() => {
+          const pf = L.s.log.filter((l) => l.pf != null), rushed = L.s.log.filter((l) => l.r).length, n = L.s.log.length;
+          if (!pf.length && !rushed) return '';
+          const proved = pf.filter((l) => l.pf === 1).length;
+          return `<p class="dfoot" style="margin:4px 0 8px"><b>Close reading:</b> ${pf.length ? `proved ${proved} of ${pf.length} reading answers from the text on the first tap (${Math.round((proved / pf.length) * 100)}%)` : 'no proof questions yet'}.
+            ${rushed ? `${rushed} of ${n} answers were rushed (picked within 1.5 s); those don't count toward mastery.` : 'No rushed answers.'}
+            ${(L.s.careful || []).length ? `⭐ Careful Reader on ${(L.s.careful || []).length} passage${(L.s.careful || []).length > 1 ? 's' : ''}.` : ''}</p>`;
+        })()}
         <table class="dtable log"><tr><th>When</th><th>Skill</th><th>Result</th><th>Hints</th><th>Time</th><th>Where</th></tr>${log || '<tr><td colspan="6">Nothing yet.</td></tr>'}</table>
         <h3>Settings for ${esc(p.name)}</h3>
         <div class="dset">
           <label>School grade <select id="ds-grade">${[0, 1, 2, 3, 4, 5, 6].map((g) => `<option value="${g}" ${g === p.grade ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label>
           <label>Daily goal per subject <select id="ds-goal">${[2, 3, 4, 6, 8, 10].map((n) => `<option ${n === S.dailyPerSubject ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
           <label><input type="checkbox" id="ds-read" ${S.readAloud ? 'checked' : ''}> Read questions aloud</label>
-          <label><input type="checkbox" id="ds-pass" ${S.readPassages ? 'checked' : ''}> Read passages aloud too (turn off to practice reading)</label>
+          <label>Reading passages <select id="ds-rmode"><option value="along" ${(S.readMode || (S.readAloud === false ? 'self' : 'along')) === 'along' ? 'selected' : ''}>Listen &amp; read along (words light up)</option><option value="self" ${(S.readMode || (S.readAloud === false ? 'self' : 'along')) === 'self' ? 'selected' : ''}>Read it myself (words read on tap)</option></select></label>
+          <label><input type="checkbox" id="ds-proof" ${S.proof !== false ? 'checked' : ''}> "Prove it": tap the sentence that shows the answer</label>
           <label><input type="checkbox" id="ds-gentle" ${S.gentle ? 'checked' : ''}> Gentle adventure (fewer animals attack, less damage)</label>
           <label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations (characters and Skye)</label>
           <label><input type="checkbox" id="ds-voices" ${S.voices !== false ? 'checked' : ''}> Character voices</label>
@@ -192,7 +201,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
     const saveSet = () => {
       p.grade = +el.querySelector('#ds-grade').value;
       Object.assign(p.settings, {
-        dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readPassages: el.querySelector('#ds-pass').checked,
+        dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readMode: el.querySelector('#ds-rmode').value, proof: el.querySelector('#ds-proof').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
         voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value,
         studyMode: el.querySelector('#ds-study').value, unlockTrail: el.querySelector('#ds-utrail').checked, unlockMinutes: +el.querySelector('#ds-umin').value,

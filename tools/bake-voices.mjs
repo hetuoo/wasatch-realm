@@ -10,6 +10,9 @@ import { SKYE_LINES } from '../src/learn/guide.js';
 import { ROLE_TIPS } from '../src/game/dialogue.js';
 import { voiceFor, lineKey, VILLAGER_F, VILLAGER_M } from '../src/learn/cast.js';
 import { tts } from '../src/learn/tts.js';
+import { PASSAGES } from '../src/learn/data/passages.js';
+import { structure } from '../src/learn/evidence.js';
+import { PROOF_LINE } from '../src/ui/reading.js';
 
 const OUT = path.resolve('public/voices');
 const TTS = process.env.TTS_URL || 'http://127.0.0.1:8788';
@@ -35,6 +38,14 @@ for (const n of NPCS) {
   add(n.id, 'Anything else?');
   for (const t of ROLE_TIPS[n.role] || []) add(n.id, t);
 }
+// read-along passages (one file per sentence, so words can light up), their questions and every answer choice
+for (const p of PASSAGES) {
+  for (const st of structure(p).sentences) add('reader', st.text);
+  for (const q of p.qs) { add('skye', q.q); add('skye', q.a); for (const w of q.w) add('skye', w); }
+}
+for (const t of [PROOF_LINE, 'Your answer is right! But that sentence doesn’t prove it. Find the sentence that does.', 'The proof is in this glowing part. Read it again.',
+  'You found the right part of the story! Read it again carefully. Does it match your answer?', 'Think about the WHOLE story, not just one part. Here is how each part begins.',
+  'Let’s look back. The answer is in this part of the story.', 'Read this sentence very carefully.', '🔍 You proved it!']) add('skye', t);
 for (const voice of [...VILLAGER_F, ...VILLAGER_M]) for (const t of VILLAGER_LINES) lines.push({ v: { voice, speed: 1.0 }, text: tts.clean(t) });
 const todo = lines.filter((l) => !manifest[lineKey(l.v.voice, l.v.speed, l.text)]);
 console.log(`${lines.length} lines, ${todo.length} still to record`);

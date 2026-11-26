@@ -31,7 +31,7 @@ export const tts = {
     if (this.route) return this.route(text, opts);
     return this.speakBrowser(text, opts);
   },
-  speakBrowser(text, { interrupt = true, pitch = 1.05, rate, onEnd } = {}) {
+  speakBrowser(text, { interrupt = true, pitch = 1.05, rate, onEnd, onBoundary } = {}) {
     if (!this.enabled || !this.available || !text) { onEnd?.(); return; }
     try {
       if (interrupt) speechSynthesis.cancel();
@@ -40,6 +40,7 @@ export const tts = {
       if (this.voice) u.voice = this.voice;
       u.rate = rate || this.rate; u.pitch = pitch;
       if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
+      if (onBoundary) u.onboundary = (e) => onBoundary(e.charIndex);
       speechSynthesis.speak(u);
     } catch { onEnd?.(); }
   },

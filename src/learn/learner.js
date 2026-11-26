@@ -104,7 +104,7 @@ export class Learner {
   // res: { firstTry: bool, attempts, hints, ms, ctx }
   record(item, res) {
     const st = this.sk(item.skill);
-    const clean = res.firstTry && !res.hints;
+    const clean = res.firstTry && !res.hints && !res.rushed;   // a rushed (guessed) answer doesn't build mastery
     const now = Date.now();
     st.n++; st.last = now;
     if (res.firstTry) st.ok++;
@@ -151,7 +151,7 @@ export class Learner {
     d.n++;
     d.ms += res.ms || 0;
 
-    this.s.log.push({ t: now, sk: item.skill, lv: item.level, ok: res.firstTry ? 1 : 0, h: res.hints || 0, a: res.attempts || 1, ms: Math.round(res.ms || 0), c: res.ctx || '', rv: item.review ? 1 : 0 });
+    this.s.log.push({ t: now, sk: item.skill, lv: item.level, ok: res.firstTry ? 1 : 0, h: res.hints || 0, a: res.attempts || 1, ms: Math.round(res.ms || 0), c: res.ctx || '', rv: item.review ? 1 : 0, ...(res.rushed ? { r: 1 } : {}), ...(res.proof != null ? { pf: res.proof } : {}) });
     if (this.s.log.length > 4000) this.s.log.splice(0, this.s.log.length - 4000);
     emit('learn', { item, res, out, subject: subj });
     return out;

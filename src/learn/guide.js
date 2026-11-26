@@ -432,6 +432,8 @@ export class Guide {
   }
 
   greet() {
+    // never talk over a Lore Stone reading, a quiz card, an NPC or a menu: wait until the kid is free
+    if (this.g.challenge.open || this.g.dialogue.npc || this.g.ui.modalOpen) { clearTimeout(this.greetT); this.greetT = setTimeout(() => this.greet(), 2000); return; }
     const st = this.study();
     const fresh = !this.L.s.log.length && !this.g.quests.isDone('first_steps');
     const n = this.next();

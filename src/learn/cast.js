@@ -2,6 +2,7 @@
 // Kokoro voice ids: af_* / am_* = American female / male, bf_* / bm_* = British.
 export const CAST = {
   skye: { voice: 'af_heart', speed: 1.06, pitch: 1.35 },
+  reader: { voice: 'af_heart', speed: 0.9, pitch: 1.05 },   // read-along narrator: Skye, a little slower
   wren: { voice: 'af_bella', speed: 1.05, pitch: 1.1 },
   ingrid: { voice: 'bf_emma', speed: 0.98, pitch: 1.0 },
   ostrander: { voice: 'am_onyx', speed: 0.95, pitch: 0.8 },

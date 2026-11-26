@@ -158,7 +158,7 @@ export function passageItem(p, qi, r) {
     prompt: q.q, visual: { type: 'passage', title: p.title, text: p.text, id: p.id },
     answer: choice(r, { text: q.a }, q.w.map((t) => ({ text: t })), 4, (o) => o.text),
     hints: [`Look back at the passage. The answer is in there.`, q.t === 'main' ? `What is the WHOLE passage about, not just one part?` : q.t === 'why' || q.t === 'cause' ? `Find the part that tells the reason. Words like "because" and "so" help.` : q.t === 'order' ? `Find the words first, next, then, finally.` : `Read the part about ${q.q.split(' ').slice(-3).join(' ').replace('?', '')} again.`, `The answer is: ${q.a}.`],
-    qtype: q.t,
+    qtype: q.t, qi,
   };
 }
 const comp = [0, 1, 2, 3, 4].map((lv) => (r) => {

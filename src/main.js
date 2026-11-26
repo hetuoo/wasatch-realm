@@ -21,6 +21,12 @@ import { Travel } from './game/travel.js';
 import { HUD } from './ui/hud.js';
 import { UI } from './ui/panels.js';
 import { Overlay } from './ui/overlay.js';
+import { ChallengeUI } from './ui/challenge.js';
+import { Profiles, SAVE_PREFIX, renderPicker, renderNewProfile, renderDashboard, pinGate } from './ui/profiles.js';
+import { Learner } from './learn/learner.js';
+import { LearnWorld } from './learn/world.js';
+import { SUBJECTS } from './learn/curriculum.js';
+import { tts } from './learn/tts.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -30,9 +36,6 @@ const step = async (pct, text) => {
   await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 };
 
-const SAVE_KEY = 'wasatch-realm-save-v2';
-const readSave = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || null; } catch { return null; } };
-const writeSave = (s) => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* private mode */ } };
 
 async function boot() {
   let lowGfx = false;
@@ -69,6 +72,7 @@ async function boot() {
   };
   const g = { scene, camera, renderer, terrain, colliders, shared, started: false, dead: false, params };
   window.game = g;
+  g.towns = TOWNS;
 
   await step(15, 'Founding towns…');
   planTowns(terrain);
@@ -127,6 +131,11 @@ async function boot() {
   g.ui = new UI(g);
   g.overlay = new Overlay(g);
   g.rules = rules; g.events = events;
+  g.SUBJECTS = SUBJECTS;
+  g.challenge = new ChallengeUI(g);
+  g.world = new LearnWorld(g);
+  g.onPathLevel = (s, l) => g.world.onPathLevel(s, l);
+  g.learner = new Learner({ id: 'none', grade: 2, settings: {} });
   g.controller.onCancelAction = () => g.actions.cancel();
   g.controller.onAttack = () => g.combat.swing();
   if (matchMedia('(pointer: coarse)').matches || params.has('touch')) g.controller.enableTouch();
@@ -143,29 +152,48 @@ async function boot() {
   g.npcs = new NPCManager(g);
   await step(88, 'Writing stories…');
   g.npcs.build();
+  g.world.buildStones();
 
-  // load save / new game
-  const save = params.has('fresh') ? null : readSave();
+  // ---- profiles: each child has their own adventure and learning record ----
+  const profiles = new Profiles();
+  g.profiles = profiles;
   g.controller.yaw = Math.atan2(provo.x - spawn.x, provo.z - spawn.z);
-  let pos = spawn;
-  if (save) {
-    g.player.load(save.player);
-    g.quests.load(save.quests);
-    g.dialogue.history = save.hist || {};
-    if (save.pos) pos = save.pos;
-    if (save.yaw != null) g.controller.yaw = save.yaw;
-    if (save.hour != null) g.sky.hour = save.hour;
-    $('name').value = g.player.name;
-    $('newgame').style.display = 'inline-block';
-  } else g.player.starterKit();
-  const townParam = params.get('town');
-  if (townParam) {
-    const tw = TOWNS.find((t) => t.name.toLowerCase().replace(/\s/g, '') === townParam.toLowerCase().replace(/\s/g, ''));
-    if (tw) pos = { x: tw.x + 2, z: tw.z + tw.r * 0.4 };
-  }
-  if (params.get('hour')) g.sky.hour = parseFloat(params.get('hour'));
-  g.controller.teleport(pos.x, pos.z);
-  g.hud.renderQuickPack();
+  g.controller.teleport(spawn.x, spawn.z);
+  const darker = (c) => { const r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255; return ((r * 0.7) << 16) | ((gg * 0.7) << 8) | (b * 0.7); };
+
+  const applyProfile = (p) => {
+    g.profile = p;
+    const save = profiles.readSave(p.id);
+    g.learner = new Learner(p);
+    g.learner.load(save?.learner);
+    // rebuild the adventurer in this child's colours
+    const o = p.outfit || {};
+    scene.remove(g.character.root);
+    g.character = new Character({ ...(o.tunic != null ? { tunic: o.tunic, tunicDark: darker(o.tunic) } : {}), ...(o.hair != null ? { hair: o.hair } : {}), ...(o.skin != null ? { skin: o.skin } : {}), ...(o.hat ? { hat: o.hat } : {}) }, { showCape: false });
+    scene.add(g.character.root);
+    g.controller.char = g.character;
+    let pos = spawn;
+    if (save?.player) {
+      g.player.load(save.player);
+      g.quests.load(save.quests);
+      g.dialogue.history = save.hist || {};
+      if (save.pos) pos = save.pos;
+      if (save.yaw != null) g.controller.yaw = save.yaw;
+      if (save.hour != null) g.sky.hour = save.hour;
+    } else g.player.starterKit();
+    g.player.name = p.name;
+    if (g.player.flags.pet) g.world.givePet(g.player.flags.pet);
+    const townParam = params.get('town');
+    if (townParam) {
+      const tw = TOWNS.find((t) => t.name.toLowerCase().replace(/\s/g, '') === townParam.toLowerCase().replace(/\s/g, ''));
+      if (tw) pos = { x: tw.x + 2, z: tw.z + tw.r * 0.4 };
+    }
+    if (params.get('hour')) g.sky.hour = parseFloat(params.get('hour'));
+    g.controller.teleport(pos.x, pos.z);
+    g.hud.renderQuickPack();
+    g.hud._trailKey = null;
+    return !!save?.player;
+  };
   g.ai.check().then((ok) => { if (ok && g.started) g.hud.chat('Some folk seem eager to chat — try "Say something…" when talking to people.', 'dim'); });
 
   // ---- knocked out / respawn ----
@@ -202,21 +230,23 @@ async function boot() {
     if (g.dead || g.actions.busy || g.ui.modalOpen || g.hud.mapOpen) { if (!g.actions.busy) g.hud.setPrompt(null); return; }
     const p = g.controller.pos, out = [];
     g.npcs.candidates(p.x, p.z, out);
+    g.world.candidates(p.x, p.z, out);
     g.quests.candidates(p.x, p.z, out);
     g.crafting.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
-    if (!out.length) { g.hud.setPrompt(null); return; }
+    const st = g.world.studyNear;
+    const study = st ? `<small class="study"><b>Q</b> 🔍 ${g.world.studied(st.id) ? 'Study again' : 'Study'}: ${st.name}${g.world.studied(st.id) ? '' : ' ✨'}</small>` : '';
+    if (!out.length) { g.hud.setPrompt(study ? study : null); return; }
     out.sort((a, b) => a.d - b.d);
     const best = out[0];
-    g.hud.setPrompt(`<b>E</b> ${best.label}${best.sub ? `<small>${best.sub}</small>` : ''}`);
+    g.hud.setPrompt(`<b>E</b> ${best.label}${best.sub ? `<small>${best.sub}</small>` : ''}${study}`);
     if (pressed) best.run();
   };
 
   // ---- menu / pause ----
   const menu = $('menu'), play = $('play');
+  let returning = false;
   const startGame = () => {
-    const nm = $('name').value.trim().slice(0, 20);
-    if (nm) g.player.name = nm;
     menu.classList.add('hidden');
     $('hud').classList.add('on');
     g.controller.enabled = true;
@@ -224,21 +254,39 @@ async function boot() {
     g.hud.startAmbient();
     if (!g.started) {
       g.started = true;
-      g.hud.chat(`Welcome to the Wasatch Realm, ${g.player.name}.`, 'good');
-      if (!save) {
+      g.hud.chat(`Welcome ${returning ? 'back' : 'to the Wasatch Realm'}, ${g.player.name}.`, 'good');
+      if (!returning) {
         g.hud.chat('Talk to Wren (the ❗ nearby) to get started. Press E to talk.', 'quest');
         g.hud.chat('Controls: I pack · K skills · J quests · M map · click/F to fight.', 'dim');
       }
       setTimeout(() => { const r = g.hud.regionAt(g.controller.pos.x, g.controller.pos.z, g.controller.pos.y); g.hud.showBanner(r.name, r.sub); }, 300);
     }
   };
-  play.disabled = false; play.textContent = save ? 'Continue' : 'Play';
-  play.onclick = startGame;
-  $('newgame').onclick = () => {
-    if (!confirm('Start over? Your current progress will be erased.')) return;
-    try { localStorage.removeItem(SAVE_KEY); } catch {}
-    location.search = '';
+  const pick = $('profiles');
+  const showPicker = () => {
+    play.style.display = 'none';
+    renderPicker(pick, profiles, {
+      onPick: (p) => { returning = applyProfile(p); startGame(); },
+      onNew: () => renderNewProfile(pick, {
+        onCancel: showPicker,
+        onCreate: (data) => { const p = profiles.create(data); returning = applyProfile(p); startGame(); },
+      }),
+    });
   };
+  play.disabled = false; play.textContent = 'Resume';
+  play.onclick = startGame;
+  $('switch').onclick = () => { save_(); location.reload(); };
+  $('parents').onclick = async () => {
+    const box = $('parentbox');
+    box.style.display = 'grid';
+    const ok = await pinGate(profiles, box);
+    if (!ok) { box.style.display = 'none'; return; }
+    renderDashboard(box, profiles, {
+      onClose: () => { box.style.display = 'none'; if (!g.started) showPicker(); },
+      onChanged: (p, reload) => { if (g.profile && p.id === g.profile.id) { Object.assign(g.profile, p); if (reload) location.reload(); } },
+    });
+  };
+  showPicker();
   $('lowgfx').onchange = (e) => {
     try { localStorage.setItem('wasatch-lowgfx', e.target.checked ? '1' : '0'); } catch {}
     location.reload();
@@ -260,22 +308,32 @@ async function boot() {
     if (!document.pointerLockElement && g.started && !g.ui.inMenus && !g.hud.mapOpen && !g.dead && !params.has('auto')) {
       setTimeout(() => {
         if (document.pointerLockElement || g.ui.inMenus || g.hud.mapOpen) return;
-        menu.classList.remove('hidden'); play.textContent = 'Resume';
+        menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block';
       }, 60);
     }
   });
-  if (params.has('auto')) startGame();
+  if (params.has('auto')) {
+    let p = profiles.list.find((x) => x.name === 'Tester');
+    if (p && params.has('fresh')) { profiles.remove(p.id); p = null; }
+    p ||= profiles.create({ name: 'Tester', age: 8, grade: +(params.get('grade') || 2), outfit: {} });
+    returning = applyProfile(p);
+    startGame();
+  }
 
   // ---- main loop ----
   const clock = new THREE.Clock();
   let saveTimer = 0, lampTimer = 0, frames = 0, fpsT = 0;
   const lampLights = [];
   for (let i = 0; i < 6; i++) { const l = new THREE.PointLight(0xffb85a, 0, 22, 1.6); scene.add(l); lampLights.push(l); }
-  const save_ = () => writeSave({
-    v: 2, pos: { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
-    player: g.player.toJSON(), quests: g.quests.toJSON(),
-    hist: Object.fromEntries(Object.entries(g.dialogue.history).map(([k, v]) => [k, v.slice(-8)])),
-  });
+  function save_() {
+    if (!g.profile || !g.started) return;
+    profiles.writeSave(g.profile.id, {
+      v: 3, pos: { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
+      player: g.player.toJSON(), quests: g.quests.toJSON(), learner: g.learner.toJSON(),
+      hist: Object.fromEntries(Object.entries(g.dialogue.history).map(([k, v]) => [k, v.slice(-8)])),
+    });
+  }
+  g.save = save_;
   addEventListener('beforeunload', () => { if (g.started) save_(); });
 
   function frame() {
@@ -287,11 +345,12 @@ async function boot() {
     g.actions.update(dt);
     g.gathering.update(dt);
     g.combat.update(dt);
-    g.creatures.update(dt);
+    if (!g.challenge.open) g.creatures.update(dt);
     g.npcs.update(dt);
     g.quests.update(dt, t);
     g.crafting.update(dt, t);
     g.dialogue.update();
+    g.world.update(dt, t);
     interact();
     g.particles.update(dt);
     const p = g.controller.pos;

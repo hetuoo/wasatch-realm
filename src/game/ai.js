@@ -32,6 +32,27 @@ export class AIClient {
     ].join(' ');
   }
 
+  kid() {
+    const p = this.g.profile;
+    return p ? { age: p.age, grade: p.grade, name: p.name } : null;
+  }
+
+  // Re-explain a problem in different words without giving away the answer (hint ladder step for the AI tutor)
+  async tutor(item, profile) {
+    try {
+      const ctl = new AbortController();
+      setTimeout(() => ctl.abort(), 20000);
+      const a = item.answer;
+      const answer = a.type === 'choice' ? a.choices[a.correct].text : String(a.value) + (a.unit ? ' ' + a.unit : '');
+      const r = await fetch('./api/tutor', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, signal: ctl.signal,
+        body: JSON.stringify({ prompt: item.prompt, passage: item.visual?.type === 'passage' ? item.visual.text : null, answer, skill: item.levelDesc, hints: item.hints.slice(0, 2), kid: this.kid() }),
+      });
+      const j = await r.json();
+      return j.text || null;
+    } catch { return null; }
+  }
+
   async talk(npc, message, history) {
     const g = this.g;
     const canOfferQuest = !Object.values(g.quests.dynamic).some((d) => d.giver === npc.def.id && !g.quests.isDone(d.id));
@@ -39,7 +60,7 @@ export class AIClient {
       npc: { id: npc.def.id, name: npc.def.name, town: npc.def.town, role: npc.def.role, persona: npc.def.persona },
       player: { summary: this.playerSummary(npc), canOfferQuest },
       world: { scene: `${g.sky.clockText()} in ${npc.def.town}${g.sky.isNight ? ', night' : ''}. Region: ${g.hud.lastRegion}.` },
-      history, message,
+      history, message, kid: this.kid(),
     };
     try {
       const ctl = new AbortController();

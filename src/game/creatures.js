@@ -352,7 +352,9 @@ export class Creatures {
       c.flash = Math.max(0, c.flash - dt * 4);
       c.lunge = Math.max(0, c.lunge - dt * 3);
       c.timer -= dt;
-      const hostile = playerAlive && (d.behavior === 'aggressive' || d.behavior === 'boss' || c.provoked);
+      // gentle mode (for young players): wild animals only fight back; quest foes and bandits still fight
+      const gentle = g.profile?.settings?.gentle && !d.boss && !c.camp && !c.tag;
+      const hostile = playerAlive && ((d.behavior === 'aggressive' && !gentle) || d.behavior === 'boss' || c.provoked);
       const homeDist = Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z);
       let target = null, speed = 0;
 
@@ -472,7 +474,7 @@ export class Creatures {
   // ---------------- combat ----------------
   creatureHits(c) {
     const g = this.g;
-    if (!c.alive || g.dead) return;
+    if (!c.alive || g.dead || g.challenge?.open) return;
     const p = g.controller.pos;
     const reach = (c.def.reach || 1.4) + c.def.radius + 0.9;
     if (Math.hypot(c.pos.x - p.x, c.pos.z - p.z) > reach) return;
@@ -480,7 +482,8 @@ export class Creatures {
     const hit = clamp(0.65 - P.defense * 0.02 + (c.def.lvl - P.skills.combatLevel) * 0.012, 0.12, 0.9);
     if (Math.random() > hit) { g.overlay.hitsplat(p.x, p.y + 2, p.z, 0, 'player'); return; }
     const [lo, hi] = c.def.dmg;
-    const dmg = Math.max(1, lo + Math.floor(Math.random() * (hi - lo + 1)) - Math.floor(P.defense / 6));
+    let dmg = Math.max(1, lo + Math.floor(Math.random() * (hi - lo + 1)) - Math.floor(P.defense / 6));
+    if (g.profile?.settings?.gentle) dmg = Math.max(1, Math.round(dmg * 0.5));
     g.combat.damagePlayer(dmg, c);
   }
 
@@ -503,6 +506,7 @@ export class Creatures {
     const hitChance = clamp(0.72 + (lvl - c.def.lvl) * 0.02 + P.attack * 0.005, 0.25, 0.95);
     const maxHit = Math.floor(2 + P.attack * 0.6 + P.skills.level('combat') * 0.35);
     let dmg = Math.random() < hitChance ? 1 + Math.floor(Math.random() * maxHit) : 0;
+    if (dmg && g.world) dmg = Math.round(dmg * g.world.damageBonus(c.defId));
     dmg = Math.min(dmg, c.hp);
     c.hp -= dmg;
     c.flash = dmg > 0 ? 1 : 0;

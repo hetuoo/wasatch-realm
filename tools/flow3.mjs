@@ -38,7 +38,7 @@ for (let i = 0; i < 40; i++) {
 await shot('h3_fight');
 console.log('mq2 step', await ev(() => game.quests.state.mq2.step), 'shards', await ev(() => game.player.count('shard')), 'hp', await ev(() => game.player.hp));
 // death + respawn
-await ev(() => { const g = game; g.player.skills.xp.vitality = 1154; g.player.hp = 2; const p = g.controller.pos; window.__b = g.creatures.spawn('cougar', p.x + 3, p.z + 2); });
+await ev(() => { const g = game; g.profile.settings.gentle = false; g.player.skills.xp.vitality = 1154; g.player.hp = 2; const p = g.controller.pos; window.__b = g.creatures.spawn('cougar', p.x + 3, p.z + 2); });
 await wait(5000);
 await shot('h4_ko');
 console.log('dead?', await ev(() => game.dead));

@@ -95,6 +95,7 @@ THE PLAYER: ${clip(p.summary, 900)}
 ${p.canOfferQuest ? '' : 'You already gave this player a favour that is not finished — do NOT offer another (offer_quest must be false).'}
 
 SCENE: ${clip(w.scene, 300)}
+${b.kid ? `IMPORTANT: The player is a child, about ${+b.kid.age || 8} years old (school grade ${+b.kid.grade || 2}). Use short, simple sentences and words a ${+b.kid.age || 8}-year-old reads easily. Be warm and encouraging. Never ask for personal information (real name, address, school, age, photos) and never suggest meeting anyone. Keep everything gentle and age-appropriate. If they mention something sad or unsafe in real life, kindly suggest they talk to a grown-up they trust.` : ''}
 
 CONVERSATION SO FAR:
 ${transcript || '(none yet)'}
@@ -141,6 +142,33 @@ async function npcTalk(body) {
   return { reply: clip(data.reply, 600), quest: data.offer_quest && body.player?.canOfferQuest ? data.quest : null };
 }
 
+const TUTOR_SYSTEM = `You are Owl, a gentle tutor inside a children's adventure game. A child just missed a practice question twice.
+Explain the idea in a NEW way (different from the hints they already saw), in 1-3 short sentences a young child can read.
+Use a concrete picture: objects to count, a story, a step-by-step nudge. Encourage them.
+NEVER state the final answer, and never list the answer among options. Never mention being an AI. Output only the explanation text.`;
+
+async function tutor(b) {
+  if (MOCK) return { text: 'Try breaking it into smaller steps. Picture real things you can count, and go one step at a time. You can do this!' };
+  const k = b.kid || {};
+  const msg = `Child: about ${+k.age || 8} years old, grade ${+k.grade || 2}.
+Skill: ${clip(b.skill, 120)}
+Question: ${clip(b.prompt, 500)}
+${b.passage ? `Reading passage:\n${clip(b.passage, 1500)}\n` : ''}Hints already shown: ${(Array.isArray(b.hints) ? b.hints : []).map((h) => clip(h, 200)).join(' | ')}
+Correct answer (DO NOT REVEAL IT): ${clip(b.answer, 100)}`;
+  const response = await client.beta.messages.create({
+    model: MODEL, max_tokens: 1500, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    system: [{ type: 'text', text: TUTOR_SYSTEM, cache_control: { type: 'ephemeral' } }],
+    output_config: { effort: 'low' },
+    messages: [{ role: 'user', content: msg }],
+  });
+  if (response.stop_reason === 'refusal') return { text: null };
+  let text = response.content.filter((x) => x.type === 'text').map((x) => x.text).join('').trim();
+  // guard: never let the answer slip through
+  const ans = String(b.answer || '').trim().toLowerCase();
+  if (ans && ans.length > 0 && text.toLowerCase().includes(ans) && ans.length > 2) text = 'Let\u2019s slow down and take it one small step at a time. Look at each part of the question again. You can do it!';
+  return { text: clip(text, 500) };
+}
+
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 const server = http.createServer(async (req, res) => {
@@ -166,6 +194,22 @@ const server = http.createServer(async (req, res) => {
         else console.error('[npc]', e.message);
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(JSON.stringify({ reply: '(They seem distracted and don’t answer.)', quest: null }));
+      }
+    });
+    return;
+  }
+  if (url.pathname === '/api/tutor' && req.method === 'POST') {
+    const ip = req.socket.remoteAddress || '?';
+    if (limited(ip)) { res.writeHead(429); return res.end('{}'); }
+    let raw = '';
+    req.on('data', (c) => { raw += c; if (raw.length > 20_000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const out = await tutor(JSON.parse(raw));
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(out));
+      } catch (e) {
+        console.error('[tutor]', e.message);
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"text":null}');
       }
     });
     return;

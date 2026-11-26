@@ -649,12 +649,12 @@ export class TownBuilder {
     // crafting stations + waystone around the square
     town.stations = [];
     const kinds = {
-      city: ['waystone', 'bank', 'furnace', 'anvil', 'range', 'bench'],
-      town: ['waystone', 'bank', 'furnace', 'anvil', 'range', 'bench'],
-      village: ['waystone', 'range', 'bench'],
-      mining: ['waystone', 'bank', 'furnace', 'anvil'],
-      lodge: ['waystone', 'bank', 'range', 'bench'],
-      dock: ['waystone', 'bank', 'range'],
+      city: ['waystone', 'board', 'bank', 'furnace', 'anvil', 'range', 'bench'],
+      town: ['waystone', 'board', 'bank', 'furnace', 'anvil', 'range', 'bench'],
+      village: ['waystone', 'board', 'range', 'bench'],
+      mining: ['waystone', 'board', 'bank', 'furnace', 'anvil'],
+      lodge: ['waystone', 'board', 'bank', 'range', 'bench'],
+      dock: ['waystone', 'board', 'bank', 'range'],
       ghost: ['waystone'],
     }[town.type];
     for (const kind of kinds) {
@@ -780,6 +780,16 @@ export class TownBuilder {
         b.add(BOX, at(mat(0, 0.75, 0.52, 0, 0.25, 0.3, 0.05)), C(0xe8c050));
         this.colliders.addBox(x, z, 1.6, 1.0, ry, 1.2);
         break;
+      case 'board': {
+        for (const sx of [-1, 1]) b.add(BOX, at(mat(sx * 1.1, 1.3, 0, 0, 0.22, 2.6, 0.22)), WOOD_D);
+        b.add(BOX, at(mat(0, 1.75, 0, 0, 2.5, 1.4, 0.12)), C(0x9a6b42));
+        b.add(prismGeo(2.9, 0.5, 0.6), at(mat(0, 2.6, 0)), C(0x8a4b32));
+        const papers = [[-0.7, 1.95, 0xfff3d0], [0.1, 2.05, 0xf8e8c0], [0.75, 1.8, 0xfff8e0], [-0.35, 1.45, 0xf0e0b8], [0.55, 1.4, 0xfff3d0]];
+        for (const [px, py, c] of papers) b.add(BOX, at(mat(px, py, 0.08, 0, 0.5, 0.55, 0.02, 0, (px * 7) % 0.3)), C(c));
+        b.add(BOX, at(mat(0, 2.38, 0.09, 0, 0.9, 0.18, 0.02)), C(0xc8463a));
+        this.colliders.addBox(x, z, 2.6, 0.5, ry, 2.6);
+        break;
+      }
       case 'waystone': {
         b.add(new THREE.CylinderGeometry(1.4, 1.6, 0.4, 8), at(mat(0, 0.1, 0)), STONE);
         b.add(new THREE.CylinderGeometry(0.45, 0.7, 4.2, 4), at(mat(0, 2.3, 0, Math.PI / 4)), C(0x8a8f99), 0.05);

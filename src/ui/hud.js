@@ -28,6 +28,41 @@ export class HUD {
     on('levelup', (d) => this.levelUp(d.skill, d.level));
     on('inventory', () => this.renderQuickPack());
     this.el('worldmap-canvas').addEventListener('click', (e) => this.mapClick(e));
+    this.trailEl = this.el('trail');
+    this.compassEl = this.el('compass');
+  }
+
+  // ---------------- learning HUD: daily trail + wayfinder compass ----------------
+  renderTrail() {
+    const L = this.g?.learner;
+    if (!L) return;
+    const tr = L.trail();
+    const key = tr.map((t) => t.done).join(',') + L.day().chest;
+    if (key === this._trailKey) return;
+    this._trailKey = key;
+    const SUBJ = this.g.SUBJECTS;
+    this.trailEl.innerHTML = `<span class="tl">Today\u2019s Trail</span>` + tr.map((t) => {
+      const f = t.done / t.goal;
+      return `<span class="tr ${f >= 1 ? 'done' : ''}" style="--subj:${SUBJ[t.subject].color};--f:${f}" title="${SUBJ[t.subject].path}: ${t.done}/${t.goal}"><i>${SUBJ[t.subject].icon}</i></span>`;
+    }).join('') + (L.day().chest ? '<span class="tr chest">🌟</span>' : '');
+  }
+  updateCompass(yaw) {
+    if (!this.g.player.flags.compass) { this.compassEl.style.display = 'none'; return; }
+    this.compassEl.style.display = 'block';
+    // facing direction in degrees clockwise from north (north = -z)
+    const fwdX = Math.sin(yaw), fwdZ = Math.cos(yaw);
+    let deg = (Math.atan2(fwdX, -fwdZ) * 180) / Math.PI;
+    deg = (deg + 360) % 360;
+    const marks = [['N', 0], ['NE', 45], ['E', 90], ['SE', 135], ['S', 180], ['SW', 225], ['W', 270], ['NW', 315]];
+    let html = '';
+    for (const [l, d] of marks) for (const off of [-360, 0, 360]) {
+      const rel = d + off - deg;
+      if (Math.abs(rel) > 70) continue;
+      html += `<b class="${l.length === 1 ? 'big' : ''}" style="left:${50 + rel * 0.7}%">${l}</b>`;
+    }
+    const near = marks.reduce((a, m) => { const dd = Math.abs(((m[1] - deg + 540) % 360) - 180); return dd < a[1] ? [m[0], dd] : a; }, ['N', 999]);
+    const names = { N: 'north', NE: 'northeast', E: 'east', SE: 'southeast', S: 'south', SW: 'southwest', W: 'west', NW: 'northwest' };
+    this.compassEl.innerHTML = `<div class="cs">${html}<i class="needle"></i></div><div class="cn">facing ${names[near[0]]}</div>`;
   }
 
   // ---------------- bars, tracker, popups ----------------
@@ -147,7 +182,7 @@ export class HUD {
     }
     this.drawMinimap(ctrl);
     if (this.mapOpen) this.drawWorldMap(ctrl);
-    if (this.g) { this.updateBars(); this.updateTracker(); this.updateAmbient(dt); }
+    if (this.g) { this.updateBars(); this.updateTracker(); this.updateAmbient(dt); this.renderTrail(); this.updateCompass(ctrl.yaw); }
   }
 
   regionAt(x, z, y) {
@@ -330,6 +365,25 @@ export class HUD {
       boxes.push(box);
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(30,20,10,.85)';
       ctx.strokeText(tw.name, x, y - 9); ctx.fillText(tw.name, x, y - 9);
+    }
+    if (this.g && this.g.player.flags.mapGrid) {
+      const L = 'ABCDEFGH';
+      ctx.save();
+      ctx.strokeStyle = 'rgba(40,25,10,.35)'; ctx.lineWidth = 1;
+      ctx.font = 'bold 14px Nunito, sans-serif'; ctx.fillStyle = '#3a2a16'; ctx.textAlign = 'center';
+      for (let i = 0; i <= 8; i++) {
+        const x = (i / 8) * S, y = (i / 8) * S;
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, S); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke();
+        if (i < 8) {
+          ctx.fillStyle = 'rgba(255,246,220,.85)'; ctx.fillRect(x + S / 16 - 10, 2, 20, 18); ctx.fillRect(2, y + S / 16 - 10, 20, 18);
+          ctx.fillStyle = '#3a2a16'; ctx.fillText(L[i], x + S / 16, 16); ctx.fillText(i + 1, 12, y + S / 16 + 5);
+        }
+      }
+      ctx.restore();
+      const [px0, py0] = this.toMap(ctrl.pos.x, ctrl.pos.z, S);
+      const sq = L[Math.min(7, Math.floor((px0 / S) * 8))] + (Math.min(7, Math.floor((py0 / S) * 8)) + 1);
+      this.el('wm-sub').textContent = `— you are in square ${sq} · press M to close`;
     }
     if (this.g) {
       // attuned waystones

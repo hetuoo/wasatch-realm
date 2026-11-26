@@ -37,6 +37,7 @@ export class Dialogue {
     emit('talk', { npc: npc.def.id });
     const steps = g.quests.stepsFor(npc.def.id);
     const ready = steps.find((s) => s.ready);
+    if (ready && ready.step.type === 'learn') return this.playLines(ready.step.say || [ready.step.intro || 'I could use your help with something.'], () => this.runLearnStep(ready));
     if (ready) return this.playLines(ready.step.say || ['...'], () => {
       g.quests.runTalkStep(ready.quest.id);
       this.menu(true);
@@ -60,6 +61,19 @@ export class Dialogue {
       this.say(line, [{ label: i < lines.length ? 'Continue ▸' : 'Continue ▸', fn: next, key: 'Space' }]);
     };
     next();
+  }
+
+  runLearnStep(ready) {
+    const g = this.g, st = ready.step, n = this.npc;
+    const items = st.skills ? g.world.itemsFor(st.skills, st.count || 3) : g.world.itemsFor(st.subject, st.count || 3);
+    this.close();
+    g.challenge.start({
+      items, source: n.def.name, sourceIcon: '💬', ctx: 'quest:' + ready.quest.id,
+      onDone: () => {
+        g.quests.runTalkStep(ready.quest.id);
+        if (st.after) g.hud.chat(`${n.def.name.split(' ')[0]}: "${st.after}"`, 'quest');
+      },
+    });
   }
 
   menu(afterQuest) {
@@ -86,7 +100,8 @@ export class Dialogue {
       const tips = ROLE_TIPS[def.role];
       this.say(tips[Math.floor(Math.random() * tips.length)], [{ label: 'Back', fn: () => this.menu() }]);
     } });
-    if (g.ai.enabled) opts.push({ label: '💬 Say something…', cls: 'ai', fn: () => this.freeTalk() });
+    if (g.world && g.world.puzzleLeft(n) > 0) opts.push({ label: '🎲 Got a puzzle for me?', cls: 'puzzle', fn: () => g.world.npcPuzzle(n) });
+    if (g.ai.enabled && g.profile?.settings?.aiChat !== false) opts.push({ label: '💬 Say something…', cls: 'ai', fn: () => this.freeTalk() });
     opts.push({ label: 'Goodbye', fn: () => this.close(), key: 'Escape' });
     const lines = def.lines || ['Hello.'];
     const text = afterQuest ? 'Anything else?' : lines[Math.floor(Math.random() * lines.length)];

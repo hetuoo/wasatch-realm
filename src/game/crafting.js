@@ -52,6 +52,7 @@ export const STATION_INFO = {
   bench: { name: 'Workbench', anim: 'craft', held: null, verb: 'Craft' },
   bank: { name: 'Bank chest', verb: 'Open' },
   waystone: { name: 'Waystone', verb: 'Touch' },
+  board: { name: 'Notice board', verb: 'Read' },
 };
 
 export const recipesFor = (station) =>
@@ -109,6 +110,8 @@ export class Crafting {
       if (s.type === 'waystone') {
         const attuned = this.g.player.waystones.has(s.town.name);
         out.push({ d: d - 1, label: attuned ? `Travel from ${s.town.name} waystone` : `Attune to ${s.town.name} waystone`, run: () => this.g.travel.useWaystone(s) });
+      } else if (s.type === 'board') {
+        out.push({ d: d - 1, label: `Read the ${s.town.name} notice board 📌`, run: () => this.g.world.openBoard(s.town) });
       } else if (s.type === 'bank') {
         out.push({ d: d - 1, label: 'Open bank chest', run: () => this.g.ui.openBank() });
       } else {

@@ -64,7 +64,7 @@ export class Controller {
     if (this.touch) return;
     try {
       const p = this.dom.requestPointerLock?.({ unadjustedMovement: true });
-      if (p && p.catch) p.catch(() => this.dom.requestPointerLock?.());
+      if (p && p.catch) p.catch(() => { try { this.dom.requestPointerLock?.()?.catch?.(() => {}); } catch {} });
     } catch { this.dom.requestPointerLock?.(); }
   }
 
@@ -114,7 +114,7 @@ export class Controller {
       b.addEventListener('touchstart', (e) => { e.preventDefault(); this.keys.add(code); dispatchEvent(new KeyboardEvent('keydown', { code })); });
       b.addEventListener('touchend', (e) => { e.preventDefault(); this.keys.delete(code); });
     };
-    hold('tb-jump', 'Space'); hold('tb-act', 'KeyE'); hold('tb-map', 'KeyM'); hold('tb-atk', 'KeyF'); hold('tb-pack', 'KeyI');
+    hold('tb-jump', 'Space'); hold('tb-act', 'KeyE'); hold('tb-map', 'KeyM'); hold('tb-atk', 'KeyF'); hold('tb-pack', 'KeyI'); hold('tb-study', 'KeyQ');
   }
 
   teleport(x, z) {

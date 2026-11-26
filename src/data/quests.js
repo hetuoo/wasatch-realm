@@ -31,10 +31,105 @@ export const QUESTS = [
         'Look at you — wood, fire, ore AND metal. You’re practically a local.',
         'Here: a fishing rod for Utah Lake, some coin, and a word of advice.',
         'Talk to people. Everybody in this valley needs something, and they pay in coin and stories.',
-        'And when you’re ready for something bigger — Archivist Ingrid in Provo has been muttering about the mountains. Go see her.',
+        'Talk to me again — there\u2019s more to being an adventurer than chopping trees. And Archivist Ingrid in Provo has been muttering about the mountains.',
       ] },
     ],
     rewards: { coins: 60, items: { rod: 1, bread: 3 }, xp: { woodcutting: 120, mining: 100, firemaking: 80, smithing: 60 } },
+  },
+
+  // =====================================================================================
+  // THE FOUR PATHS (the learning layer, woven into story). `learn` steps pose adaptive
+  // problems through the NPC; the child's own level decides how hard they are.
+  // =====================================================================================
+  {
+    id: 'wf1', title: 'The Wayfinder’s Way', giver: 'wren', tier: 'Path of Wayfinding', path: 'social', requires: ['first_steps'],
+    offer: [
+      'Here’s a secret, trailmate: real adventurers walk four paths, not one.',
+      'Reckoning for numbers, Lore for reading, Naturecraft for living things, and Wayfinding for maps and the story of the land.',
+      'I’m a Wayfinder. If you can read a compass rose, I’ll give you the compass I carried as a kid.',
+    ],
+    accept: 'Let’s start right here.',
+    steps: [
+      { type: 'learn', npc: 'wren', skills: ['ss.maps'], count: 3, intro: 'Look at my compass rose. Show me what you know.', text: 'Show Wren you can read a compass rose', after: 'Now go north to Orem. North is UP on the map.' },
+      { type: 'visit', place: 'town_orem', r: 30, text: 'Travel NORTH to Orem (north is up on your map)' },
+      { type: 'lore', count: 1, text: 'Read a Lore Stone or history marker (they glow ✨)' },
+      { type: 'talk', npc: 'wren', text: 'Return to Wren outside Provo', say: ['You found your way and read the land’s own story. That’s Wayfinding!', 'Here: my old brass compass. Look at the top of your screen — it always shows which way you face.', 'Check the notice boards in every town, too. Folks always need help, and it’s good practice.'] },
+    ],
+    rewards: { coins: 40, flags: { compass: true }, unlock: 'Compass at the top of your screen' },
+  },
+  {
+    id: 'wf2', title: 'Map Maker', giver: 'wren', tier: 'Path of Wayfinding', path: 'social', requires: ['wf1'],
+    offer: ['Ready for real map work? A good Wayfinder knows Utah’s land and its symbols, and helps anyone who asks.'],
+    accept: 'Questions first, then go help somebody from a notice board.',
+    steps: [
+      { type: 'learn', npc: 'wren', skills: ['ss.utah', 'ss.maps'], count: 4, intro: 'Tell me about the land we stand on.', text: 'Answer Wren’s questions about Utah' },
+      { type: 'errand', count: 1, text: 'Finish an errand from any notice board 📌' },
+      { type: 'talk', npc: 'wren', text: 'Return to Wren', say: ['Word travels fast — they say you did good work!', 'Your world map now has a grid with letters and numbers. Call out squares like "C4" to find anything.'] },
+    ],
+    rewards: { coins: 60, flags: { mapGrid: true }, unlock: 'World map grid (A–H, 1–8)' },
+  },
+  {
+    id: 'rk1', title: 'The Counting House', giver: 'hollis', tier: 'Path of Reckoning', path: 'math',
+    offer: ['Ah, a customer! Or... an apprentice? My ledgers are a mess and my eyes aren’t what they were.', 'Help me count the till and I’ll teach you the trader’s greatest trick: haggling.'],
+    accept: 'Splendid! Coins first.',
+    steps: [
+      { type: 'learn', npc: 'hollis', skills: ['m.money'], count: 3, intro: 'Let’s count today’s coins.', text: 'Help Hollis count coins' },
+      { type: 'learn', npc: 'pell', skills: ['m.addsub', 'm.place'], count: 3, intro: 'Hollis sent you? Good. These deposit slips need adding up.', text: 'Check the deposit slips with Banker Pell in Provo' },
+      { type: 'talk', npc: 'hollis', text: 'Return to Hollis', say: ['Pell says you’re sharp! Here’s the trick: in any shop, try "Haggle". Solve the trader’s puzzle and you’ll get a fifth off.', 'And a tip from an old merchant: coins in the bank earn interest every day. Savers win in the end.'] },
+    ],
+    rewards: { coins: 50, flags: { haggle: true }, unlock: 'Haggling in shops' },
+  },
+  {
+    id: 'rk2', title: 'Brann’s Big Order', giver: 'brann', tier: 'Path of Reckoning', path: 'math', requires: ['rk1'],
+    offer: ['The miners of Alta ordered ten pickaxes, and the Citadel wants swords, and I’ve lost count of all of it!', 'You’ve got a head for numbers. Help me plan the order?'],
+    accept: 'Grab a stool by the anvil.',
+    steps: [
+      { type: 'learn', npc: 'brann', skills: ['m.multdiv', 'm.patterns'], count: 3, intro: 'Groups of bars, rows of swords... help me count them.', text: 'Plan the forge order with Brann' },
+      { type: 'learn', npc: 'brann', skills: ['m.measure', 'm.shapes'], count: 3, intro: 'Now the measuring. Handles, blades, the shed floor...', text: 'Measure everything with Brann' },
+    ],
+    rewards: { coins: 40, items: { bar_bronze: 4 }, xp: { smithing: 150 } },
+  },
+  {
+    id: 'lo1', title: 'The Faded Letter', giver: 'ingrid', tier: 'Path of Lore', path: 'reading',
+    offer: ['The archive has letters so old the ink has faded to ghosts. My eyes need a rest.', 'Read with me? And while you wander, look for the old Lore Stones. They hold stories nobody has read in years.'],
+    accept: 'Here, this one is from a girl who climbed the mountain.',
+    steps: [
+      { type: 'learn', npc: 'ingrid', skills: ['r.comp'], count: 2, intro: 'Read it carefully, then tell me what it says.', text: 'Read the faded letters with Ingrid' },
+      { type: 'lore', count: 2, text: 'Read 2 Lore Stones or history markers' },
+      { type: 'talk', npc: 'ingrid', text: 'Return to Ingrid', say: ['Two more pages in your Codex! Every stone tells a true piece of this land’s story.', 'Open your Paths page to see your Codex. Collect them all, and you’ll know Utah better than most scholars.'] },
+    ],
+    rewards: { coins: 50, items: { scone: 2 } },
+  },
+  {
+    id: 'lo2', title: 'The Word Weaver', giver: 'ingrid', tier: 'Path of Lore', path: 'reading', requires: ['lo1'],
+    offer: ['Words are built like walls: little pieces stacked together. un-, re-, -ful, -less...', 'Help me sort a box of old word-tiles?'],
+    accept: 'Mind the dust.',
+    steps: [
+      { type: 'learn', npc: 'ingrid', skills: ['r.words', 'r.phonics'], count: 4, intro: 'Let’s build some words.', text: 'Sort the word-tiles with Ingrid' },
+      { type: 'learn', npc: 'ingrid', skills: ['r.vocab'], count: 3, intro: 'And now, what do these tricky words mean?', text: 'Work out tricky words with Ingrid' },
+    ],
+    rewards: { coins: 60 },
+  },
+  {
+    id: 'nc1', title: 'Field Notes', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science',
+    offer: ['Oh! Hello! Are you an adventurer? Then you’ll see more animals than anyone.', 'Will you help me with my field journal? Walk up to an animal or a plant and press Q to study it.', 'Do it three times and I’ll introduce you to a friend who needs a home...'],
+    accept: 'Jackrabbits and deer are easy to find in the fields. Pine trees too!',
+    steps: [
+      { type: 'study', count: 3, text: 'Study 3 animals or plants (press Q near them) 🔍' },
+      { type: 'learn', npc: 'juniper', skills: ['s.living', 's.life'], count: 2, intro: 'Tell me what you learned out there!', text: 'Tell Juniper what you learned' },
+    ],
+    rewards: { coins: 30, pet: true, unlock: 'A pet companion!' },
+  },
+  {
+    id: 'nc2', title: 'Land and Water', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science', requires: ['nc1'],
+    offer: ['See the flat ledges high on the mountain? Water made those. And canyons too. Water is the greatest sculptor there is.', 'Let’s learn how the land changes, then go see it for yourself.'],
+    accept: 'Questions first!',
+    steps: [
+      { type: 'learn', npc: 'juniper', skills: ['s.earth'], count: 3, intro: 'How does land change?', text: 'Learn about the land with Juniper' },
+      { type: 'visit', place: 'provo_bench', r: 25, text: 'Climb to the old Bonneville shoreline above Provo' },
+      { type: 'talk', npc: 'juniper', text: 'Return to Juniper', say: ['You stood on an ancient beach, fifteen thousand years old! Waves made that ledge, slowly, slowly.', 'Slow changes like that, and fast ones like landslides, shape everything around us.'] },
+    ],
+    rewards: { coins: 60, items: { trail_stew: 2 } },
   },
 
   // =====================================================================================
@@ -373,4 +468,5 @@ export const PLACES = {
   saltair: { kind: 'saltair' },
   saltair_water: { kind: 'saltair', offset: [-22, -6] },
   thistle_dig: { kind: 'town', name: 'Thistle', offset: [6, 4] },
+  town_orem: { kind: 'town', name: 'Orem', offset: [0, 0] },
 };

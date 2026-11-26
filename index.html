@@ -27,6 +27,8 @@
     </div>
     <div id="minimap-wrap"><canvas id="minimap" width="190" height="190"></canvas></div>
     <div id="tracker"></div>
+    <div id="trail"></div>
+    <div id="compass"></div>
     <div id="xpdrops"></div>
     <div id="banner"></div>
     <div id="qtoast"></div>
@@ -38,7 +40,7 @@
     <div id="hints">
       <span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span>
       <span><b>E</b> interact</span><span><b>Click/F</b> attack</span><span><b>I</b> pack</span><span><b>K</b> skills</span>
-      <span><b>J</b> quests</span><span><b>M</b> map</span><span><b>Esc</b> menu</span>
+      <span><b>J</b> quests</span><span><b>P</b> paths</span><span><b>Q</b> study</span><span><b>M</b> map</span><span><b>Esc</b> menu</span>
     </div>
   </div>
   <div id="dmgflash"></div>
@@ -46,7 +48,7 @@
   <div id="panel">
     <div class="tabs">
       <button data-tab="pack" title="Pack (I)">🎒</button><button data-tab="gear" title="Gear (G)">🛡️</button>
-      <button data-tab="skills" title="Skills (K)">📊</button><button data-tab="quests" title="Quests (J)">📜</button>
+      <button data-tab="skills" title="Skills (K)">📊</button><button data-tab="paths" title="Paths (P)">🎓</button><button data-tab="quests" title="Quests (J)">📜</button>
       <button id="panel-close" title="Close (Tab)">✕</button>
     </div>
     <div id="panel-body"></div>
@@ -63,6 +65,7 @@
     <button class="tb" id="tb-atk">⚔</button>
     <button class="tb small" id="tb-map">🗺</button>
     <button class="tb small" id="tb-pack">🎒</button>
+    <button class="tb small" id="tb-study">🔍</button>
   </div>
 
   <div id="worldmap">
@@ -70,6 +73,8 @@
     <canvas id="worldmap-canvas"></canvas>
   </div>
 
+  <div id="challenge"></div>
+  <div id="parentbox"></div>
   <div id="death"><div><div class="h">You were knocked out</div><div class="s">The world spins… someone carries you back to town.</div></div></div>
   <div id="fade"></div>
 
@@ -78,13 +83,15 @@
       <h1>Wasatch Realm</h1>
       <p class="tag">Real mountains. Real valleys. Old towns, deep forests, silver in the hills — and something stirring in the Great Salt Lake.</p>
       <div id="loading"><div class="track"><div class="bar"></div></div><div class="step">Loading…</div></div>
-      <input id="name" maxlength="20" placeholder="Your name, adventurer" autocomplete="off" />
-      <div class="btnrow"><button id="play" disabled>Loading…</button><button id="newgame" style="display:none">New game</button></div>
+      <div id="profiles"></div>
+      <div class="btnrow"><button id="play" disabled>Loading…</button></div>
+      <div class="btnrow small"><button id="switch" class="ghost">👥 Switch player</button><button id="parents" class="ghost">👪 Parents</button></div>
       <div class="controls">
         <div><b>WASD</b> Move</div><div><b>Mouse</b> Look (click to lock)</div>
         <div><b>Shift</b> Sprint</div><div><b>Space</b> Jump / swim up</div>
         <div><b>E</b> Talk · gather · use</div><div><b>Click / F</b> Attack</div>
-        <div><b>I · G · K · J</b> Pack · Gear · Skills · Quests</div><div><b>M</b> World map</div>
+        <div><b>I · G · K · J · P</b> Pack · Gear · Skills · Quests · Paths</div><div><b>M</b> World map</div>
+        <div><b>Q</b> Study an animal or plant</div><div><b>🔊</b> Questions can be read aloud</div>
       </div>
       <div class="opts">
         <label>Mouse <input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1" /></label>

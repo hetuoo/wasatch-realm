@@ -2,6 +2,11 @@ import { item, ITEMS, isFood, isEquip } from '../game/items.js';
 import { SKILLS, xpForLevel } from '../game/skills.js';
 import { recipesFor, STATION_INFO, shopFor, sellPrice } from '../game/crafting.js';
 import { on, emit } from '../game/events.js';
+import { SUBJECTS, SUBJECT_IDS, SKILLS as LSKILLS, skillsOf } from '../learn/curriculum.js';
+import { rankOf } from '../learn/world.js';
+import { PASSAGES } from '../learn/data/passages.js';
+import { FIELD_NOTES } from '../learn/data/science.js';
+import { PETS } from '../learn/pets.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,9 +31,10 @@ export class UI {
     on('equip', () => this.refresh());
     on('xp', () => { if (this.panelOpen && this.tab === 'skills') this.refresh(); });
     on('quest', () => { if (this.panelOpen && this.tab === 'quests') this.refresh(); });
+    on('learn', () => { if (this.panelOpen && this.tab === 'paths') this.refresh(); });
   }
 
-  get modalOpen() { return !!this.modal || !!this.g.dialogue?.npc; }
+  get modalOpen() { return !!this.modal || !!this.g.dialogue?.npc || !!this.g.challenge?.open; }
   get inMenus() { return this.modalOpen || this.panelOpen; }
 
   onKey(e) {
@@ -36,7 +42,7 @@ export class UI {
       if (e.code === 'Escape') e.target.blur();
       return;
     }
-    if (!this.g.started) return;
+    if (!this.g.started || this.g.challenge?.open) return;
     if (this.g.dialogue.npc) {
       const n = parseInt(e.key, 10);
       const btns = [...this.dlg.querySelectorAll('.opts button')];
@@ -46,7 +52,7 @@ export class UI {
       return;
     }
     if (e.code === 'Escape' && this.modal) { this.closeModal(); e.preventDefault(); return; }
-    const map = { KeyI: 'pack', KeyB: 'pack', KeyG: 'gear', KeyK: 'skills', KeyJ: 'quests', KeyL: 'quests' };
+    const map = { KeyI: 'pack', KeyB: 'pack', KeyG: 'gear', KeyK: 'skills', KeyJ: 'quests', KeyL: 'quests', KeyP: 'paths' };
     if (map[e.code]) { this.panelOpen && this.tab === map[e.code] ? this.closePanel() : this.openPanel(map[e.code]); }
     if (e.code === 'Tab') { this.panelOpen ? this.closePanel() : this.openPanel(this.tab); e.preventDefault(); }
   }
@@ -113,6 +119,23 @@ export class UI {
         };
         el.onmouseleave = () => this.hideTip();
       });
+    } else if (this.tab === 'paths') {
+      const L = this.g.learner;
+      const trail = L.trail();
+      const stars = (id) => { const st = L.sk(id), n = LSKILLS[id].levels.length; return Array.from({ length: n }, (_, i) => `<i class="${st.mastered[i] ? 'on' : i === st.lvl ? 'cur' : ''}">★</i>`).join(''); };
+      this.body.innerHTML = `
+        <div class="scholar">🎓 Scholar level <b>${L.scholarLevel}</b>${P.flags.pet ? ` · ${PETS[P.flags.pet].icon} ${PETS[P.flags.pet].name}` : ''}</div>
+        <div class="trailbox"><b>Today\u2019s Trail</b>${trail.map((t) => `<span class="tchip ${t.done >= t.goal ? 'done' : ''}" style="--subj:${SUBJECTS[t.subject].color}">${SUBJECTS[t.subject].icon} ${t.done}/${t.goal}</span>`).join('')}${L.day().chest ? '<span class="tchip done">🌟 chest!</span>' : ''}</div>
+        ${SUBJECT_IDS.map((s) => {
+          const S = SUBJECTS[s], lvl = L.pathLevel(s);
+          return `<div class="pathcard" style="--subj:${S.color}">
+            <div class="ph"><span class="pi">${S.icon}</span><div><b>${S.path}</b> <span class="lv">${lvl}</span><br><small>${rankOf(lvl)} · ${esc(S.blurb)}</small></div></div>
+            <div class="pbar"><i style="width:${Math.round(L.pathProgress(s) * 100)}%"></i></div>
+            <div class="pskills">${skillsOf(s).map((id) => `<div class="psk" title="${esc(LSKILLS[id].levels[L.sk(id).lvl].desc)}"><span>${LSKILLS[id].icon} ${esc(LSKILLS[id].name)}</span><span class="stars">${stars(id)}</span></div>`).join('')}</div>
+          </div>`;
+        }).join('')}
+        <div class="codex"><b>📜 Codex</b> ${L.s.codex.length}/${PASSAGES.length} pages<br>${PASSAGES.filter((p) => L.s.codex.includes(p.id)).map((p) => `<span class="pg">${esc(p.title)}</span>`).join('') || '<small>Find Lore Stones and history markers to fill your Codex.</small>'}</div>
+        <div class="codex"><b>🔍 Field Journal</b> ${Object.keys(L.s.journal).length}/${Object.keys(FIELD_NOTES).length}<br>${Object.keys(L.s.journal).map((k) => `<span class="pg" title="${esc(FIELD_NOTES[k]?.fact || '')}">${esc(FIELD_NOTES[k]?.name || k)}</span>`).join('') || '<small>Press Q near an animal or plant to study it.</small>'}</div>`;
     } else if (this.tab === 'quests') {
       const J = this.g.quests.journal();
       const total = this.g.quests.all().filter((q) => !q.dynamic).length;
@@ -251,6 +274,7 @@ export class UI {
   }
 
   openShop(town, keeper) {
+    if (this.shopKeeper !== keeper) this.haggled = false;
     this.shopTown = town; this.shopKeeper = keeper;
     this.openModal('shop', '');
     this.renderShop();
@@ -263,8 +287,15 @@ export class UI {
       <div class="mbody two">
         <div><h4>Buy</h4>${stock.map((id, i) => `<div class="recipe ${P.coins >= item(id).value ? '' : 'off'}"><span class="ic">${item(id).icon}</span><div class="rinfo"><b>${esc(item(id).name)}</b><br><small>🪙 ${item(id).value}</small></div><div class="rbtns"><button data-b="${i}" data-n="1">Buy</button>${item(id).heal || ['coal', 'raw_carp'].includes(id) ? `<button data-b="${i}" data-n="5">×5</button>` : ''}</div></div>`).join('')}</div>
         <div><h4>Sell</h4>${sellable.length ? sellable.map((s) => `<div class="recipe"><span class="ic">${item(s.id).icon}</span><div class="rinfo"><b>${esc(item(s.id).name)}</b> ×${s.n}<br><small>🪙 ${sellPrice(s.id)} each</small></div><div class="rbtns"><button data-s="${s.id}" data-n="1">1</button><button data-s="${s.id}" data-n="999">All</button></div></div>`).join('') : '<div class="empty">Nothing to sell.</div>'}</div>
-      </div><div class="mfoot">🪙 ${P.coins.toLocaleString()} coins · shops buy at half value</div>`;
+      </div><div class="mfoot">🪙 ${P.coins.toLocaleString()} coins · shops buy at half value${P.flags.discount ? ' · <b>🎉 20% off your next item!</b>' : P.flags.haggle && !this.haggled ? ' · <button id="haggle">🪙 Haggle</button>' : ''}</div>`;
     this.modalEl.querySelector('.x').onclick = () => this.closeModal();
+    const hb = this.modalEl.querySelector('#haggle');
+    if (hb) hb.onclick = () => {
+      this.haggled = true;
+      const town = this.shopTown, keeper = this.shopKeeper;
+      this.closeModal();
+      g.world.haggle(keeper, (ok) => { g.hud.chat(ok ? `${keeper.split(' ').pop()}: "Ha! Sharp as a tack. 20% off your next item."` : `${keeper.split(' ').pop()}: "Close! No discount today, but come back tomorrow."`, ok ? 'good' : 'dim'); this.openShop(town, keeper); });
+    };
     this.modalEl.querySelectorAll('button[data-b]').forEach((b) => (b.onclick = () => {
       const id = stock[+b.dataset.b];
       for (let k = 0; k < +b.dataset.n; k++) {
@@ -284,8 +315,10 @@ export class UI {
   }
 
   openBank() {
+    const interest = this.g.world?.bankInterest() || 0;
     this.openModal('bank', '');
     this.renderBank();
+    if (interest > 0) { this.g.hud.chat(`Your savings earned ${interest} coins of interest while you were away!`, 'good'); this.g.hud.sfx('coins'); }
   }
   renderBank() {
     const P = this.g.player;
@@ -294,7 +327,11 @@ export class UI {
       <div class="mbody two">
         <div><h4>Your pack <small>(click to deposit)</small></h4><div class="grid pack">${P.slots.map((s, i) => this.slotHTML(s, i)).join('')}</div>
           <button class="wide" id="depall">Deposit everything</button></div>
-        <div><h4>Bank <small>(click to withdraw)</small></h4><div class="grid bank">${bankIds.map((id) => `<div class="slot" data-w="${id}"><span class="ic">${item(id).icon}</span><span class="n">${P.bank[id]}</span></div>`).join('') || '<div class="empty">Empty</div>'}</div></div>
+        <div><h4>Bank <small>(click to withdraw)</small></h4>
+          <div class="coinbank">🪙 Pack: <b>${P.coins}</b> · Saved: <b>${P.bank.coins || 0}</b><br>
+          <button data-cd="10">Save 10</button><button data-cd="all">Save all</button><button data-cw="10">Take 10</button><button data-cw="all">Take all</button>
+          <small>Saved coins earn 2% interest each day.</small></div>
+          <div class="grid bank">${bankIds.filter((id) => id !== 'coins').map((id) => `<div class="slot" data-w="${id}"><span class="ic">${item(id).icon}</span><span class="n">${P.bank[id]}</span></div>`).join('') || '<div class="empty">Empty</div>'}</div></div>
       </div><div class="mfoot">Shift-click to move all of a stack · Esc to close</div>`;
     this.modalEl.querySelector('.x').onclick = () => this.closeModal();
     this.modalEl.querySelectorAll('.pack .slot[data-i]').forEach((el) => {
@@ -307,7 +344,23 @@ export class UI {
       el.onmouseenter = () => this.showTip(el, this.itemTip(el.dataset.w));
       el.onmouseleave = () => this.hideTip();
     });
+    this.modalEl.querySelectorAll('button[data-cd]').forEach((b) => (b.onclick = () => { P.deposit('coins', b.dataset.cd === 'all' ? P.coins : 10); this.g.hud.sfx('coins'); this.renderBank(); }));
+    this.modalEl.querySelectorAll('button[data-cw]').forEach((b) => (b.onclick = () => { P.withdraw('coins', b.dataset.cw === 'all' ? (P.bank.coins || 0) : 10); this.g.hud.sfx('coins'); this.renderBank(); }));
     $('depall').onclick = () => { for (const s of [...P.slots]) if (s && !item(s.id).tool) P.deposit(s.id, s.n); this.renderBank(); };
+  }
+
+  choosePet() {
+    const g = this.g;
+    this.openModal('pet', `<div class="mhead">Choose a companion<button class="x">✕</button></div>
+      <div class="mbody pets">${Object.entries(PETS).map(([k, p]) => `<button data-p="${k}"><span>${p.icon}</span>${p.name}</button>`).join('')}</div>
+      <div class="mfoot">Juniper found them in the hills. They\u2019ll follow you everywhere.</div>`);
+    this.modalEl.querySelectorAll('button[data-p]').forEach((b) => (b.onclick = () => {
+      const k = b.dataset.p;
+      g.world.givePet(k);
+      this.closeModal();
+      g.hud.showBanner(`${PETS[k].icon} New companion!`, `Your ${PETS[k].name.toLowerCase()} will follow you everywhere`);
+      g.hud.sfx('fanfare');
+    }));
   }
 
   // ================================================================ dialogue box

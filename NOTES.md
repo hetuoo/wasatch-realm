@@ -19,8 +19,17 @@ Test URL params: `?auto=1` skip menu · `?fresh=1` ignore save · `?town=alta` s
 Headless tests (dev server on :5199): `node tools/flow.mjs <outdir>` (tutorial quest, crafting, combat),
 `tools/flow2.mjs` (fishing, AI chat, shop, waystones, night), `tools/flow3.mjs` (boss, death, perf), `tools/jitter.mjs` (camera stability).
 
+## Learning layer (school you don't notice)
+See **LEARNING.md** for the design. Code: `src/learn/` (curriculum, learner engine, generators, data banks, world hooks,
+visuals, read-aloud, pets) + `src/ui/challenge.js` (problem card) + `src/ui/profiles.js` (players + parent dashboard).
+Standards sources: `reference/utah-grade-2-3-standards.md`. Content check: `node tools/learn-test.mjs`.
+Headless tests: `tools/flow4.mjs` (puzzle, board, lore stone, study, Wren quest, paths, dashboard, picture gallery),
+`tools/flow5.mjs` (delivery errand + AI tutor; needs `npm run ai:mock` on :8787).
+Profiles: title screen → pick or create a player (each has its own save `wasatch-realm-save-v3:<id>`).
+Parents: 👪 button → 4-digit PIN → dashboard. `?auto=1&fresh=1` makes a throwaway "Tester" (age 8, grade 2; add `&grade=3`).
+
 ## Controls
-WASD · Shift sprint (stamina) · Space jump/swim · E interact · Click/F attack · I pack · G gear · K skills · J quests · M map · C cape · Shift+T skip an hour · Esc menu.
+WASD · Shift sprint (stamina) · Space jump/swim · E interact · Q study · Click/F attack · I pack · G gear · K skills · P paths · J quests · M map · C cape · Shift+T skip an hour · Esc menu.
 
 ## Systems (src/)
 | file | what |

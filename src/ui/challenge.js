@@ -1,0 +1,263 @@
+import { renderVisual } from '../learn/visuals.js';
+import { tts } from '../learn/tts.js';
+import { SUBJECTS } from '../learn/curriculum.js';
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const PRAISE = ['You got it!', 'Nice work!', 'Exactly right!', 'Great thinking!', 'Spot on!', 'Brilliant!', 'That’s it!', 'Well done!'];
+const NUDGE = ['Not quite. Let’s look again.', 'Close! Try once more.', 'Hmm, not that one.', 'Good try. Look carefully.'];
+const COIN_VAL = { quarter: 25, dime: 10, nickel: 5, penny: 1 };
+
+// The challenge card. Opens over the game, runs one or more items, records each
+// answer in the learner, and calls onDone({ correct, total, xp }) at the end.
+export class ChallengeUI {
+  constructor(game) {
+    this.g = game;
+    this.el = document.getElementById('challenge');
+    this.open = false;
+    addEventListener('keydown', (e) => this.onKey(e));
+  }
+
+  get learner() { return this.g.learner; }
+
+  start({ items, source, sourceIcon, intro, onDone, allowLater = true, ctx = '' }) {
+    this.items = items;
+    this.i = 0;
+    this.source = source || 'A question';
+    this.sourceIcon = sourceIcon || '📜';
+    this.onDone = onDone;
+    this.allowLater = allowLater;
+    this.ctx = ctx;
+    this.results = { correct: 0, total: items.length, xp: 0, firstTry: 0 };
+    this.open = true;
+    this.g.controller.enabled = false;
+    this.g.actions?.cancel(true);
+    document.exitPointerLock?.();
+    this.el.style.display = 'flex';
+    this.intro = intro;
+    this.showItem();
+  }
+
+  close(finished) {
+    clearTimeout(this.stallT);
+    clearTimeout(this.autoT);
+    tts.stop();
+    this.open = false;
+    this.el.style.display = 'none';
+    this.g.controller.enabled = true;
+    if (finished && this.onDone) this.onDone(this.results);
+    if (!finished && this.onCancel) this.onCancel();
+  }
+
+  showItem() {
+    // items can be functions so each problem is generated AFTER the previous answer
+    // (that way fast placement and level changes apply within one errand)
+    if (typeof this.items[this.i] === 'function') this.items[this.i] = this.items[this.i]();
+    const it = this.items[this.i];
+    this.cur = { it, attempts: 0, hints: 0, t0: performance.now(), solved: false, entry: '', coins: [] };
+    const subj = SUBJECTS[it.subject];
+    const dots = this.items.length > 1 ? `<div class="dots">${this.items.map((_, k) => `<i class="${k < this.i ? 'done' : k === this.i ? 'cur' : ''}"></i>`).join('')}</div>` : '';
+    const isPassage = it.visual?.type === 'passage';
+    this.el.innerHTML = `
+      <div class="ch-card ${isPassage ? 'wide' : ''}" style="--subj:${subj.color}">
+        <div class="ch-head">
+          <span class="src">${this.sourceIcon} ${esc(this.source)}</span>
+          <span class="path" title="${subj.school}">${subj.icon} ${subj.path}</span>
+          ${dots}
+          ${this.allowLater ? '<button class="later" title="Come back later">✕</button>' : ''}
+        </div>
+        ${this.intro && this.i === 0 ? `<div class="ch-intro">${esc(this.intro)}</div>` : ''}
+        <div class="ch-body ${isPassage ? 'split' : ''}">
+          <div class="ch-visual">${renderVisual(it.visual, false)}</div>
+          <div class="ch-q">
+            <div class="prompt">${esc(it.prompt).replace(/\n/g, '<br>')}</div>
+            <div class="answer"></div>
+            <div class="feedback"></div>
+          </div>
+        </div>
+        <div class="ch-foot">
+          <button class="say" title="Read it to me">🔊 Read to me</button>
+          <button class="hint" title="Get a hint">💡 Hint</button>
+          <span class="lvl">${esc(it.levelDesc || '')}</span>
+        </div>
+      </div>`;
+    this.el.querySelector('.say').onclick = () => this.read(true);
+    this.el.querySelector('.hint').onclick = () => this.hint(true);
+    const later = this.el.querySelector('.later');
+    if (later) later.onclick = () => this.close(false);
+    this.renderAnswer();
+    if (this.g.profile?.settings?.readAloud !== false) setTimeout(() => this.read(false), 250);
+    this.armStall();
+  }
+
+  read(manual) {
+    const it = this.cur.it;
+    let text = it.say || it.prompt;
+    if (it.visual?.type === 'passage' && manual && this.g.profile?.settings?.readPassages) text = it.visual.title + '. ' + it.visual.text + ' ... ' + text;
+    if (it.answer.type === 'choice' && !it.noReadChoices) text += ' ' + it.answer.choices.map((c) => c.text).join('. Or, ') + '?';
+    tts.speak(text);
+  }
+
+  armStall() {
+    clearTimeout(this.stallT);
+    this.stallT = setTimeout(() => {
+      if (!this.open || this.cur.solved) return;
+      const h = this.el.querySelector('.hint');
+      if (h) h.classList.add('pulse');
+      this.say('Want a hint? Tap the light bulb.', 'dim');
+    }, 40000);
+  }
+
+  say(text, cls = '') {
+    const fb = this.el.querySelector('.feedback');
+    if (fb) { fb.className = 'feedback ' + cls; fb.textContent = text; }
+  }
+
+  // ------------------------------------------------------------------ answer widgets
+  renderAnswer() {
+    const it = this.cur.it, a = it.answer, box = this.el.querySelector('.answer');
+    if (a.type === 'choice') {
+      box.innerHTML = `<div class="choices n${a.choices.length}">${a.choices.map((c, k) => `<button data-k="${k}"><kbd>${k + 1}</kbd>${esc(c.text)}</button>`).join('')}</div>`;
+      box.querySelectorAll('button').forEach((b) => (b.onclick = () => this.submit(+b.dataset.k)));
+    } else if (a.type === 'number') {
+      box.innerHTML = `<div class="numentry"><div class="disp">${a.prefix || ''}<span class="v">&nbsp;</span>${a.unit ? `<small>${esc(a.unit)}</small>` : ''}</div>
+        <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✔'].map((k) => `<button data-k="${k}" class="${k === '✔' ? 'ok' : ''}">${k}</button>`).join('')}</div></div>`;
+      box.querySelectorAll('.pad button').forEach((b) => (b.onclick = () => this.key(b.dataset.k)));
+    } else if (a.type === 'coins') {
+      box.innerHTML = `<div class="coinentry"><div class="tray"></div><div class="running"></div>
+        <div class="coinbtns">${Object.keys(COIN_VAL).map((c) => `<button data-c="${c}" class="coin ${c}"><span>${COIN_VAL[c]}¢</span>${c}</button>`).join('')}</div>
+        <div class="coinact"><button class="undo">↶ Undo</button><button class="clear">Clear</button><button class="ok">✔ Pay</button></div></div>`;
+      box.querySelectorAll('.coinbtns button').forEach((b) => (b.onclick = () => { this.cur.coins.push(b.dataset.c); this.drawCoins(); this.g.hud.sfx('coins'); }));
+      box.querySelector('.undo').onclick = () => { this.cur.coins.pop(); this.drawCoins(); };
+      box.querySelector('.clear').onclick = () => { this.cur.coins = []; this.drawCoins(); };
+      box.querySelector('.ok').onclick = () => this.submit(this.cur.coins.reduce((s, c) => s + COIN_VAL[c], 0));
+      this.drawCoins();
+    }
+  }
+  drawCoins() {
+    const tray = this.el.querySelector('.tray');
+    tray.innerHTML = this.cur.coins.map((c) => `<i class="coin ${c}">${COIN_VAL[c]}</i>`).join('') || '<span class="empty">Tap coins to add them</span>';
+    const run = this.el.querySelector('.running');
+    run.textContent = this.cur.hints >= 1 ? `So far: ${this.cur.coins.reduce((s, c) => s + COIN_VAL[c], 0)}¢` : '';
+  }
+  key(k) {
+    if (this.cur.solved) return;
+    const a = this.cur.it.answer;
+    if (a.type !== 'number') return;
+    if (k === '⌫') this.cur.entry = this.cur.entry.slice(0, -1);
+    else if (k === '✔') { if (this.cur.entry !== '') this.submit(+this.cur.entry); return; }
+    else if (this.cur.entry.length < 5) this.cur.entry += k;
+    this.el.querySelector('.disp .v').innerHTML = this.cur.entry || '&nbsp;';
+  }
+  onKey(e) {
+    if (!this.open) return;
+    if (e.target && e.target.tagName === 'INPUT') return;
+    const a = this.cur?.it.answer;
+    if (this.cur?.solved) { if (e.code === 'Enter' || e.code === 'Space') { this.el.querySelector('.next')?.click(); e.preventDefault(); } return; }
+    if (e.code === 'Escape' && this.allowLater) { this.close(false); return; }
+    if (!a) return;
+    if (a.type === 'choice') { const n = parseInt(e.key, 10); if (n >= 1 && n <= a.choices.length) { this.submit(n - 1); e.preventDefault(); } }
+    if (a.type === 'number') {
+      if (/^[0-9]$/.test(e.key)) this.key(e.key);
+      else if (e.code === 'Backspace') this.key('⌫');
+      else if (e.code === 'Enter') this.key('✔');
+      e.preventDefault();
+    }
+  }
+
+  isRight(val) {
+    const a = this.cur.it.answer;
+    if (a.type === 'choice') return val === a.correct;
+    return val === a.value;
+  }
+
+  // ------------------------------------------------------------------ answering
+  submit(val) {
+    const c = this.cur;
+    if (c.solved) return;
+    c.attempts++;
+    if (this.isRight(val)) return this.solved();
+    // wrong: gentle, then climb the hint ladder automatically
+    this.g.hud.sfx('miss');
+    const card = this.el.querySelector('.ch-card');
+    card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+    if (c.it.answer.type === 'choice') {
+      const b = this.el.querySelector(`.choices button[data-k="${val}"]`);
+      if (b) { b.classList.add('wrong'); b.disabled = true; }
+    } else if (c.it.answer.type === 'number') {
+      c.entry = ''; this.el.querySelector('.disp .v').innerHTML = '&nbsp;';
+    }
+    if (c.hints < c.attempts) this.hint(false);
+    else this.say(NUDGE[(Math.random() * NUDGE.length) | 0], 'warn');
+    if (c.attempts === 2) this.askTutor();
+  }
+
+  hint(manual) {
+    const c = this.cur;
+    if (c.solved) return;
+    const step = Math.min(c.hints, 2);
+    c.hints = Math.min(c.hints + 1, 3);
+    const text = c.it.hints[step];
+    this.el.querySelector('.hint')?.classList.remove('pulse');
+    if (step >= 1) {
+      // reveal the scaffold in the picture
+      const vis = this.el.querySelector('.ch-visual');
+      if (vis && c.it.visual && c.it.visual.type !== 'passage') vis.innerHTML = renderVisual(c.it.visual, true);
+      this.drawCoinsIf();
+    }
+    if (step >= 2) this.glowAnswer();
+    this.say((manual ? '' : NUDGE[(Math.random() * NUDGE.length) | 0] + ' ') + text, step >= 2 ? 'worked' : 'hint');
+    tts.speak(text);
+    this.armStall();
+  }
+  drawCoinsIf() { if (this.cur.it.answer.type === 'coins') this.drawCoins(); }
+
+  glowAnswer() {
+    const a = this.cur.it.answer;
+    if (a.type === 'choice') this.el.querySelector(`.choices button[data-k="${a.correct}"]`)?.classList.add('glow');
+    else if (a.type === 'number') this.el.querySelector('.disp')?.classList.add('glow');
+  }
+
+  async askTutor() {
+    // optional AI re-explanation (never reveals the answer); silently skipped without the server
+    if (!this.g.ai?.enabled) return;
+    const c = this.cur, it = c.it;
+    const res = await this.g.ai.tutor(it, this.g.profile);
+    if (!res || this.cur !== c || c.solved || !this.open) return;
+    const fb = this.el.querySelector('.feedback');
+    if (fb) { fb.className = 'feedback tutor'; fb.innerHTML = `<b>🦉 Owl the tutor:</b> ${esc(res)}`; tts.speak(res); }
+  }
+
+  solved() {
+    const c = this.cur;
+    c.solved = true;
+    clearTimeout(this.stallT);
+    const ms = performance.now() - c.t0;
+    const firstTry = c.attempts === 1;
+    const out = this.learner.record(c.it, { firstTry, hints: c.hints, attempts: c.attempts, ms, ctx: this.ctx });
+    this.results.correct++;
+    if (firstTry) this.results.firstTry++;
+    this.results.xp += out.xp;
+    const a = c.it.answer;
+    if (a.type === 'choice') this.el.querySelectorAll('.choices button').forEach((b) => { b.disabled = true; if (+b.dataset.k === a.correct) b.classList.add('right'); });
+    else this.el.querySelector('.disp, .tray')?.classList.add('right');
+    const praise = firstTry && !c.hints ? PRAISE[(Math.random() * PRAISE.length) | 0] : 'You figured it out!';
+    const subj = SUBJECTS[c.it.subject];
+    const extra = c.it.explain && (!firstTry || c.hints) ? `<div class="why">${esc(c.it.explain)}</div>` : c.it.explain ? `<div class="why small">${esc(c.it.explain)}</div>` : '';
+    const fb = this.el.querySelector('.feedback');
+    fb.className = 'feedback good';
+    fb.innerHTML = `<b>${praise}</b> <span class="xp">+${out.xp} ${subj.icon}</span>${out.leveled ? `<div class="lvlup">⬆ Ready for harder ones!</div>` : ''}${extra}`;
+    this.g.hud.sfx('get');
+    tts.speak(praise);
+    if (out.pathUp) this.g.onPathLevel?.(c.it.subject, out.pathUp);
+    const last = this.i >= this.items.length - 1;
+    const foot = this.el.querySelector('.ch-foot');
+    foot.innerHTML = `<button class="next">${last ? 'Done ✔' : 'Next ▸'}</button>`;
+    foot.querySelector('.next').onclick = () => {
+      if (last) this.close(true);
+      else { this.i++; this.showItem(); }
+    };
+    // a little sparkle on the card
+    const card = this.el.querySelector('.ch-card');
+    card.classList.add('celebrate');
+  }
+}

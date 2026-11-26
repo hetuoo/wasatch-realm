@@ -37,6 +37,12 @@ export const NPCS = [
     outfit: { tunic: 0x2a3a5a, tunicDark: 0x1a2a3a, hat: 'none', hairStyle: 'short', hair: 0xd8d8d8, pack: false },
     persona: 'Prim, dry banker who counts everything twice. Secretly loves adventure stories.', lines: ['Your valuables are safe with me. Safer than with you, frankly.'],
   },
+  {
+    id: 'juniper', name: 'Naturalist Juniper', town: 'Provo', spot: 'edge', role: 'naturalist',
+    outfit: { tunic: 0x5a8a3a, tunicDark: 0x3a6a2a, hat: 'explorer', hatColor: 0x6a8a4a, hair: 0x7a3a1a, hairStyle: 'long', pants: 0x5a4a3a, cape: 0x4a7a3a },
+    persona: 'A cheerful young naturalist who keeps a field journal of every plant and animal in the Wasatch. Notices tiny details, gets excited about bugs and birds, and loves explaining how living things survive. Gentle and patient.',
+    lines: ['Shh — hear that? A chickadee! Sorry. Hello!', 'Every living thing out here has a trick for surviving. Want to learn some?', 'Press Q near an animal or a plant to study it. Your field journal will thank you.'],
+  },
   // ------------------------------------------------------------------ Utah Valley
   {
     id: 'delphine', name: 'Cook Delphine', town: 'Orem', spot: 'range', role: 'cook',

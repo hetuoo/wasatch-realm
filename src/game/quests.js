@@ -19,6 +19,10 @@ export class Quests {
     on('gather', (d) => this.bump('gather', (s) => s.item === d.item));
     on('kill', (d) => this.onKill(d));
     on('craft', (d) => this.bump('craft', (s) => (s.items ? s.items.includes(d.item) : s.item === d.item)));
+    on('study', () => this.bump('study', () => true));
+    on('lore', () => this.bump('lore', () => true));
+    on('errand', () => this.bump('errand', () => true));
+    on('trail', () => this.bump('trail', () => true));
   }
 
   def(id) { return this.dynamic[id] || QUESTS.find((q) => q.id === id); }
@@ -38,8 +42,8 @@ export class Quests {
     const out = [];
     for (const id of this.active()) {
       const st = this.curStep(id);
-      if (st && (st.type === 'talk' || st.type === 'deliver') && st.npc === npcId) {
-        out.push({ quest: this.def(id), step: st, ready: st.type === 'talk' || this.g.player.has(st.item, st.count) });
+      if (st && (st.type === 'talk' || st.type === 'deliver' || st.type === 'learn') && st.npc === npcId) {
+        out.push({ quest: this.def(id), step: st, ready: st.type !== 'deliver' || this.g.player.has(st.item, st.count) });
       }
     }
     return out;
@@ -103,6 +107,9 @@ export class Quests {
     }
     for (const [sk, xp] of Object.entries(r.xp || {})) { P.skills.add(sk, xp); lines.push(`${xp} ${SKILLS[sk]?.name || sk} XP`); }
     if (r.title) { P.flags.title = r.title; lines.push(`Title: ${r.title}`); }
+    if (r.flags) Object.assign(P.flags, r.flags);
+    if (r.unlock) lines.push(r.unlock);
+    if (r.pet) setTimeout(() => this.g.ui.choosePet(), 1800);
     // tidy leftover quest items
     for (const sl of P.slots) if (sl && item(sl.id).quest && !this.stillNeeds(sl.id)) sl.n = 0;
     P.slots = P.slots.map((sl) => (sl && sl.n > 0 ? sl : null));
@@ -216,6 +223,8 @@ export class Quests {
         if (P.has(st.item)) this.advance(id);
       } else if (st.type === 'level') {
         if (P.skills.level(st.skill) >= st.lvl) this.advance(id);
+      } else if (st.type === 'pathlevel') {
+        if (g.learner && g.learner.pathLevel(st.subject) >= st.lvl) this.advance(id);
       } else if (st.type === 'pickup') {
         wantPickups.add(id + ':' + s.step);
         this.ensurePickup(id + ':' + s.step, this.place(st.place), st);
@@ -284,12 +293,20 @@ export class Quests {
     const q = this.def(id), st = this.curStep(id), s = this.state[id];
     if (!st) return null;
     let text = st.text || '';
-    if ((st.type === 'gather' || st.type === 'craft' || st.type === 'kill') && st.count > 1) text += ` (${s.progress}/${st.count})`;
+    if (['gather', 'craft', 'kill', 'study', 'lore', 'errand'].includes(st.type) && st.count > 1) text += ` (${s.progress}/${st.count})`;
     if (st.type === 'deliver') text += ` (${Math.min(this.g.player.count(st.item), st.count)}/${st.count})`;
     let timer = null;
     if (st.timeLimit) timer = Math.max(0, st.timeLimit - (performance.now() / 1000 - s.stepStart));
     let pos = null;
-    if (st.place) pos = this.place(st.place);
+    if (st.type === 'lore' && this.g.world) {
+      const p = this.g.controller.pos;
+      const s2 = this.g.world.stones.filter((x) => !this.g.learner.s.codex.includes(x.passage.id)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
+      if (s2) pos = { x: s2.x, z: s2.z, y: this.g.terrain.heightAt(s2.x, s2.z), r: 3 };
+    } else if (st.type === 'errand' && this.g.world) {
+      const p = this.g.controller.pos;
+      const b = this.g.crafting.stations.filter((x) => x.type === 'board').sort((a, c) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(c.x - p.x, c.z - p.z))[0];
+      if (b) pos = { x: b.x, z: b.z, y: this.g.terrain.heightAt(b.x, b.z), r: 3 };
+    } else if (st.place) pos = this.place(st.place);
     else if (st.spawn) pos = this.place(st.spawn);
     else if (st.npc) pos = this.g.npcs.positionOf(st.npc);
     return { id, title: q.title, text, pos, timer, main: !!q.main };

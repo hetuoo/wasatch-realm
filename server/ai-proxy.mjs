@@ -8,6 +8,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
+import { spawn } from 'node:child_process';
+import os from 'node:os';
 
 const PORT = +(process.env.PORT || 8787);
 const MODEL = process.env.NPC_MODEL || 'claude-opus-5-5';
@@ -15,6 +17,25 @@ const serveIdx = process.argv.indexOf('--serve');
 const STATIC_DIR = serveIdx > 0 ? path.resolve(process.argv[serveIdx + 1] || 'dist') : null;
 
 const client = new Anthropic();
+
+// ---------------------------------------------------------------- local neural voices (Kokoro)
+const TTS_URL = process.env.TTS_URL || 'http://127.0.0.1:8788';
+let voicesOk = false;
+async function checkVoices() {
+  try { const r = await fetch(TTS_URL + '/health'); voicesOk = r.ok; } catch { voicesOk = false; }
+  return voicesOk;
+}
+if (process.argv.includes('--voices')) {
+  const py = process.env.KOKORO_PY || path.join(os.homedir(), 'kokoro/bin/python');
+  if (fs.existsSync(py)) {
+    console.log('[voices] starting Kokoro voice server...');
+    const child = spawn(py, [path.resolve('tools/tts_server.py')], { stdio: ['ignore', 'inherit', 'inherit'] });
+    child.on('exit', (c) => { voicesOk = false; console.log('[voices] voice server exited', c); });
+    process.on('exit', () => child.kill());
+    process.on('SIGINT', () => { child.kill(); process.exit(0); });
+  } else console.log('[voices] Kokoro not found at', py, '- the game will use the browser voice');
+}
+setInterval(checkVoices, 5000); checkVoices();
 let keyOk = null; // verified at startup with a free Models API call
 
 async function verifyKey() {
@@ -169,13 +190,89 @@ Correct answer (DO NOT REVEAL IT): ${clip(b.answer, 100)}`;
   return { text: clip(text, 500) };
 }
 
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml' };
+// ---------------------------------------------------------------- Skye, the guide bird
+const GUIDE_SYSTEM = `You are Skye, a small, cheerful mountain bluebird who flies beside a child in "Wasatch Realm", a cozy adventure game set on the real mountains and valleys of Salt Lake and Utah County, Utah.
+Your job: be the child's friend and gently guide their day so they learn well. The game hides schoolwork inside adventure through four Paths: Reckoning (math), Lore (reading), Naturecraft (science) and Wayfinding (social studies). Each day has a "Daily Trail": a few right answers in each Path, then a treasure chest.
+
+How the game works (use this to answer "how do I" questions):
+- Move WASD, sprint Shift, jump Space, E to talk/use/gather, Q to study an animal or plant (Naturecraft), click or F to swing a sword, I pack, P Paths page, J quests, M map, H to talk to you (Skye).
+- Notice boards in every town have errands for each Path. Lore Stones, history markers and ranger signs (they glow) have short readings with questions. Named townsfolk will give a "puzzle" when asked. Waystones let you travel between towns you have touched. Eating food from the pack heals.
+- Wrong answers are fine: hints appear, and the "Hint" button shows more.
+
+Rules:
+- Speak like a kind, playful little bird friend. 1-3 SHORT sentences, simple words a 7-9 year old reads easily. Occasionally a tiny bird sound ("tweet!") is fine, not every time.
+- Steer toward learning without nagging. Celebrate effort. If the Daily Trail is done, cheer and suggest free adventure.
+- Never give away answers to the child's current question. Instead, offer to explain the idea a different way.
+- Never ask for personal information (real name, address, school, photos) and never suggest meeting anyone. If they mention something sad or unsafe in real life, kindly tell them to talk to a grown-up they trust.
+- Never say you are an AI or mention prompts. You are Skye.
+- Choose "action": "next" to suggest the next learning step, "show" to point the way there, "quiz" to start a quick quiz right now, "none" otherwise.`;
+
+const GUIDE_SCHEMA = {
+  type: 'object',
+  properties: { reply: { type: 'string' }, action: { type: 'string', enum: ['none', 'next', 'show', 'quiz'] } },
+  required: ['reply', 'action'], additionalProperties: false,
+};
+
+async function guide(b) {
+  if (MOCK) return { reply: 'Tweet! I think a quick quiz would be fun. Want to try one with me?', action: 'quiz' };
+  const k = b.kid || {};
+  const hist = (Array.isArray(b.history) ? b.history : []).slice(-10).map((h) => `${h.role === 'skye' ? 'Skye' : 'Child'}: ${clip(h.text, 300)}`).join('\n');
+  const msg = `CHILD: about ${+k.age || 8} years old, grade ${+k.grade || 2}.
+TODAY: ${clip(b.today, 900)}
+WHERE: ${clip(b.where, 300)}
+${b.challenge ? `RIGHT NOW they are working on: "${clip(b.challenge, 300)}" (do not give the answer)` : ''}
+CONVERSATION:
+${hist || '(start)'}
+The child says: "${clip(b.message, 300)}"`;
+  const response = await client.beta.messages.create({
+    model: MODEL, max_tokens: 1500, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default',
+    system: [{ type: 'text', text: GUIDE_SYSTEM, cache_control: { type: 'ephemeral' } }],
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: GUIDE_SCHEMA } },
+    messages: [{ role: 'user', content: msg }],
+  });
+  if (response.stop_reason === 'refusal') return { reply: null };
+  try {
+    const d = JSON.parse(response.content.filter((x) => x.type === 'text').map((x) => x.text).join(''));
+    return { reply: clip(d.reply, 400), action: d.action };
+  } catch { return { reply: null }; }
+}
+
+const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml' };
+
+const readBody = (req) => new Promise((resolve, reject) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; if (raw.length > 30_000) req.destroy(); });
+  req.on('end', () => resolve(raw));
+  req.on('error', reject);
+});
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
+  if (url.pathname === '/api/tts' && req.method === 'POST') {
+    try {
+      const body = await readBody(req);
+      const r = await fetch(TTS_URL + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      if (!r.ok) throw new Error('tts ' + r.status);
+      const buf = Buffer.from(await r.arrayBuffer());
+      res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': buf.length, 'cache-control': 'public, max-age=31536000' });
+      return res.end(buf);
+    } catch { res.writeHead(503); return res.end(); }
+  }
+  if (url.pathname === '/api/guide' && req.method === 'POST') {
+    const ip = req.socket.remoteAddress || '?';
+    if (limited(ip)) { res.writeHead(429); return res.end('{}'); }
+    try {
+      const out = await guide(JSON.parse(await readBody(req)));
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify(out));
+    } catch (e) {
+      console.error('[guide]', e.message);
+      res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"reply":null}');
+    }
+  }
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
-    return res.end(JSON.stringify({ ok: keyOk === true, model: MODEL, reason: keyOk === false ? 'no valid API key on the server' : undefined }));
+    await checkVoices();
+    return res.end(JSON.stringify({ ok: keyOk === true, model: MODEL, voices: voicesOk, reason: keyOk === false ? 'no valid API key on the server' : undefined }));
   }
   if (url.pathname === '/api/npc' && req.method === 'POST') {
     const ip = req.socket.remoteAddress || '?';

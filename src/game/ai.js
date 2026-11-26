@@ -13,6 +13,7 @@ export class AIClient {
       const j = await r.json();
       this.enabled = !!j.ok;
       this.model = j.model;
+      this.voices = !!j.voices;
     } catch { this.enabled = false; }
     return this.enabled;
   }

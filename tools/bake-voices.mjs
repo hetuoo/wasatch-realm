@@ -1,0 +1,70 @@
+// Pre-records every scripted line in its character's Kokoro voice -> public/voices/*.mp3 + manifest.json
+//   npm run bake-voices        (starts the voice server itself if needed; safe to re-run, skips done lines)
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { spawn, execFileSync } from 'node:child_process';
+import { QUESTS } from '../src/data/quests.js';
+import { NPCS, VILLAGER_LINES } from '../src/data/npcs.js';
+import { SKYE_LINES } from '../src/learn/guide.js';
+import { ROLE_TIPS } from '../src/game/dialogue.js';
+import { voiceFor, lineKey, VILLAGER_F, VILLAGER_M } from '../src/learn/cast.js';
+import { tts } from '../src/learn/tts.js';
+
+const OUT = path.resolve('public/voices');
+const TTS = process.env.TTS_URL || 'http://127.0.0.1:8788';
+fs.mkdirSync(OUT, { recursive: true });
+const manPath = path.join(OUT, 'manifest.json');
+const manifest = fs.existsSync(manPath) ? JSON.parse(fs.readFileSync(manPath, 'utf8')) : {};
+
+// ---- collect (speaker, text)
+const lines = [];
+const add = (speaker, text, def) => { if (text && typeof text === 'string') lines.push({ v: voiceFor(speaker, def), text: tts.clean(text.replace(/^\[[^\]]*\]\s*/, '')) }); };
+for (const arr of Object.values(SKYE_LINES)) for (const t of arr) add('skye', t);
+for (const q of QUESTS) {
+  for (const t of q.offer || []) add(q.giver, t);
+  add(q.giver, q.accept || 'Thank you.');
+  add(q.giver, 'Will you help?');
+  for (const st of q.steps) {
+    for (const t of st.say || []) add(st.npc || q.giver, t);
+    if (st.intro) add(st.npc, st.intro);
+  }
+}
+for (const n of NPCS) {
+  for (const t of n.lines || []) add(n.id, t);
+  add(n.id, 'Anything else?');
+  for (const t of ROLE_TIPS[n.role] || []) add(n.id, t);
+}
+for (const voice of [...VILLAGER_F, ...VILLAGER_M]) for (const t of VILLAGER_LINES) lines.push({ v: { voice, speed: 1.0 }, text: tts.clean(t) });
+const todo = lines.filter((l) => !manifest[lineKey(l.v.voice, l.v.speed, l.text)]);
+console.log(`${lines.length} lines, ${todo.length} still to record`);
+
+// ---- make sure the voice server is up
+async function up() { try { return (await fetch(TTS + '/health')).ok; } catch { return false; } }
+let child = null;
+if (!(await up())) {
+  const py = process.env.KOKORO_PY || path.join(os.homedir(), 'kokoro/bin/python');
+  console.log('starting voice server...');
+  child = spawn(py, ['tools/tts_server.py'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  for (let i = 0; i < 120 && !(await up()); i++) await new Promise((r) => setTimeout(r, 1000));
+}
+
+let n = 0;
+const t0 = Date.now();
+for (const l of todo) {
+  const key = lineKey(l.v.voice, l.v.speed, l.text);
+  try {
+    const r = await fetch(TTS + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: l.text, voice: l.v.voice, speed: l.v.speed }) });
+    if (!r.ok) throw new Error('status ' + r.status);
+    const wav = Buffer.from(await r.arrayBuffer());
+    const file = key + '.mp3';
+    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', 'pipe:0', '-ac', '1', '-codec:a', 'libmp3lame', '-q:a', '7', path.join(OUT, file)], { input: wav });
+    manifest[key] = file;
+    if (++n % 10 === 0) { fs.writeFileSync(manPath, JSON.stringify(manifest)); console.log(`${n}/${todo.length}  (${Math.round((Date.now() - t0) / 1000)}s)`); }
+  } catch (e) { console.log('skip', l.v.voice, l.text.slice(0, 40), e.message); }
+}
+fs.writeFileSync(manPath, JSON.stringify(manifest));
+const size = fs.readdirSync(OUT).reduce((a, f) => a + fs.statSync(path.join(OUT, f)).size, 0);
+console.log(`done: ${Object.keys(manifest).length} lines recorded, ${(size / 1e6).toFixed(1)} MB`);
+child?.kill();
+process.exit(0);

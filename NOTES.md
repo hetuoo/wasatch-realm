@@ -5,12 +5,15 @@ Gather, craft, fight, quest, talk to (optionally AI-driven) NPCs. Target: CrazyG
 
 ## Run
 ```
+npm start          # everything: game + AI server + Kokoro voices (http://localhost:5173)
 npm install
 npm run dev        # game at http://localhost:5173
 npm run ai         # (optional, 2nd terminal) AI NPC server on :8787 — needs ANTHROPIC_API_KEY
 npm run ai:mock    # AI server with canned replies (no key, no cost) — for testing the chat UI
 npm run build      # static bundle in dist/
 npm run serve      # AI server + serves dist/ (one process for hosting on a VPS)
+npm run server     # AI + voices only (Kokoro from ~/kokoro/bin/python; KOKORO_PY to override)
+npm run bake-voices  # pre-record all scripted lines into public/voices (re-run after editing dialogue)
 npm run dem        # re-download + re-bake elevation (only if you change the map bounds)
 ```
 Without the AI server the game works fully; the "Say something…" option just doesn't appear.

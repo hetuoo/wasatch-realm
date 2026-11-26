@@ -498,6 +498,7 @@ export class HUD {
         case 'eat': [0, 0.12, 0.24].forEach((t) => setTimeout(() => noise(0.07, 1200, 2, 0.25, 4), t * 1000)); break;
         case 'coins': [1600, 2100].forEach((f, i) => tone(f, i * 0.05, 0.15, 'sine', 0.06)); break;
         case 'talk': tone(320 + Math.random() * 80, 0, 0.06, 'sine', 0.035); break;
+        case 'chirp': tone(2600, 0, 0.08, 'sine', 0.05, 900); tone(3200, 0.1, 0.07, 'sine', 0.045, -600); break;
         case 'tick': tone(880, 0, 0.12, 'sine', 0.05); tone(1320, 0.06, 0.15, 'sine', 0.05); break;
         case 'quest': [523, 659, 784].forEach((f, i) => tone(f, i * 0.1, 0.35, 'triangle', 0.07)); break;
         case 'travel': tone(300, 0, 1.0, 'sine', 0.06, 900); noise(0.9, 2000, 0.5, 0.12, 1.2, 'highpass'); break;

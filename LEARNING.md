@@ -38,6 +38,26 @@ Path levels use the same 1–99 curve as the RPG skills; ranks at 1/5/10/15/20/3
 - **Shops**: Haggle (money problem → 20% off). **Bank**: saved coins earn 2%/day interest (2.4.1).
 - **Daily Trail**: a goal per subject per day (parent-set, default 4 right answers); finishing all four drops a chest.
 
+## Skye, the guide bird (`src/learn/guide.js`)
+A little mountain bluebird who rides at the child's shoulder and keeps the day on track.
+- **Daily plan:** finds the Path most behind on today's Trail, then the closest fun way to do it: an active Path quest,
+  an unread Lore Stone / history marker, an unstudied animal or plant, a townsperson whose job fits, a notice board,
+  or (if nothing is near) a quick 3-question quiz right where they stand.
+- **Leads the way:** "Show me the way" sets the waypoint and Skye flies ahead; "Here it is! Press E" on arrival.
+- **Paces the session:** greets with the plan, praises after every challenge (extra encouragement after tricky ones),
+  suggests the next step, calls a brain break after N minutes of learning (parent setting), cheers when the Trail is done
+  and then stops nudging. Idle nudges every 4 minutes (Gentle) or 2 minutes (Focused), never during fights, talks or menus.
+- **Answers questions (H or click her portrait):** built-in answers for what-next / where / how-am-I-doing / how-do-I…,
+  and Claude for everything else when the server is on (kid-safe persona; replies can trigger actions: next, show, quiz).
+  During a problem she is also the tutor who re-explains after two misses (never the answer).
+
+## Voices (`src/learn/voice.js`, `src/learn/cast.js`, `tools/tts_server.py`)
+Every character has a Kokoro neural voice (local, free, CPU). Each line tries, in order:
+1. a pre-recorded MP3 (`npm run bake-voices` records all scripted dialogue into `public/voices`, ~400 lines) — instant, works when hosted with no server,
+2. live Kokoro through `/api/tts` (generated problems, AI replies), a sentence at a time, cached on disk,
+3. the browser's built-in voice.
+Questions are read aloud by Skye. Parents can turn voices off per child.
+
 ## The adaptive engine (`src/learn/learner.js`)
 - 25 skills, 115 levels, each level tagged with grade + Utah codes (`curriculum.js`).
 - Placement: start slightly below grade; in a skill's first 6 problems each clean answer jumps a level.

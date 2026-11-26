@@ -286,7 +286,19 @@ export class Quests {
   }
 
   // ------------------------------------------------------------ objective for HUD
+  // position of a quest's current step (for waypoints and for Skye's suggestions)
+  objectiveFor(id) {
+    const st = this.curStep(id);
+    if (!st) return null;
+    if (st.place) return this.place(st.place);
+    if (st.spawn) return this.place(st.spawn);
+    if (st.npc) return this.g.npcs.positionOf(st.npc);
+    return null;
+  }
+
   objective() {
+    const gd = this.g.guide?.objective();
+    if (gd) return gd;
     let id = this.tracked && this.state[this.tracked]?.status === 'active' ? this.tracked : this.active()[0];
     if (!id) return null;
     this.tracked = id;

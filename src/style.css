@@ -490,3 +490,41 @@ button.go { font: 800 16px Nunito, sans-serif; padding: 9px 22px; border-radius:
   #trail { top: 250px; }
   #compass { width: 240px; }
 }
+
+/* ============================== Skye the guide ============================== */
+#skye { position: absolute; left: 16px; top: 176px; display: flex; align-items: flex-start; gap: 10px; pointer-events: none; }
+#skye .portrait { pointer-events: auto; position: relative; width: 60px; height: 60px; border-radius: 50%; border: 3px solid #e9f6ff; cursor: pointer;
+  background: radial-gradient(circle at 35% 30%, #bfe6ff, #3f8fe0); box-shadow: 0 4px 12px rgba(0,0,0,.35); font-size: 30px; display: grid; place-items: center; transition: transform .15s; }
+#skye .portrait:hover { transform: scale(1.08); }
+#skye .portrait i { position: absolute; right: -4px; bottom: -4px; font: 800 11px Nunito; font-style: normal; background: #ffe36b; color: #2b1d0e; border-radius: 6px; padding: 0 5px; }
+#skye.alert .portrait { animation: skyeAlert 1s ease-in-out infinite; }
+@keyframes skyeAlert { 50% { box-shadow: 0 0 0 6px rgba(159,216,255,.55), 0 4px 12px rgba(0,0,0,.35); transform: translateY(-3px); } }
+#skye.talking .portrait span { animation: skyeTalk .25s infinite alternate; display: inline-block; }
+@keyframes skyeTalk { to { transform: rotate(-8deg) scale(1.06); } }
+#skye-bubble { pointer-events: auto; max-width: 400px; opacity: 0; transform: translateX(-8px); transition: opacity .25s, transform .25s; visibility: hidden;
+  background: #fffaf0; color: #2b1d0e; border-radius: 16px; padding: 10px 14px; border: 3px solid #9fd8ff; box-shadow: 0 6px 18px rgba(0,0,0,.3); font-weight: 700; font-size: 16px; position: relative; }
+#skye-bubble.on { opacity: 1; transform: none; visibility: visible; }
+#skye-bubble::before { content: ''; position: absolute; left: -10px; top: 18px; border: 8px solid transparent; border-right-color: #9fd8ff; }
+#skye-bubble .bb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+#skye-bubble .bb button { font: 800 13px Nunito; padding: 6px 11px; border-radius: 10px; border: 2px solid #9fd8ff; background: #eaf6ff; color: #1f4f7a; cursor: pointer; }
+#skye-bubble .bb button:first-child { background: #3f8fe0; color: #fff; border-color: #2f6fc0; }
+#skye-chat { position: fixed; left: 16px; top: 176px; width: min(420px, calc(100vw - 32px)); z-index: 11; display: none; flex-direction: column;
+  background: #fffaf0; color: #2b1d0e; border-radius: 18px; border: 3px solid #9fd8ff; box-shadow: 0 10px 30px rgba(0,0,0,.45); overflow: hidden; }
+#skye-chat.on { display: flex; }
+#skye-chat .ch { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #3f8fe0; color: #fff; }
+#skye-chat .ch b { font-family: 'Lilita One', sans-serif; font-weight: 400; font-size: 20px; }
+#skye-chat .ch span { font-size: 11px; opacity: .9; flex: 1; }
+#skye-chat .ch .x { border: 0; background: rgba(255,255,255,.25); color: #fff; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; }
+#skye-chat .log { max-height: 280px; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+#skye-chat .m { padding: 7px 11px; border-radius: 12px; max-width: 88%; font-weight: 700; font-size: 15px; line-height: 1.35; }
+#skye-chat .m.skye { background: #e4f2ff; align-self: flex-start; }
+#skye-chat .m.kid { background: #fff0c8; align-self: flex-end; }
+#skye-chat .m.typing { opacity: .6; }
+#skye-chat .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 0 12px 8px; }
+#skye-chat .quick button { font: 800 13px Nunito; padding: 8px; border-radius: 10px; border: 2px solid #9fd8ff; background: #eaf6ff; cursor: pointer; color: #1f4f7a; }
+#skye-chat .ask { display: flex; gap: 6px; padding: 0 12px 12px; }
+#skye-chat .ask input { flex: 1; font: 700 15px Nunito; padding: 8px 10px; border-radius: 10px; border: 2px solid #9fd8ff; }
+#skye-chat .ask button { font: 800 14px Nunito; padding: 0 12px; border-radius: 10px; border: 0; background: #3f8fe0; color: #fff; cursor: pointer; }
+#skye-chat .ask .mic { background: #fff; border: 2px solid #9fd8ff; color: #1f4f7a; }
+#skye-chat .ask .mic.on { background: #ff6a5a; color: #fff; }
+@media (max-width: 640px) { #skye { top: 140px; } #skye-bubble { max-width: 70vw; font-size: 14px; } }

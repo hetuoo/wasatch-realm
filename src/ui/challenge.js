@@ -1,6 +1,7 @@
 import { renderVisual } from '../learn/visuals.js';
 import { tts } from '../learn/tts.js';
 import { SUBJECTS } from '../learn/curriculum.js';
+import { emit } from '../game/events.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PRAISE = ['You got it!', 'Nice work!', 'Exactly right!', 'Great thinking!', 'Spot on!', 'Brilliant!', 'That’s it!', 'Well done!'];
@@ -45,6 +46,7 @@ export class ChallengeUI {
     this.el.style.display = 'none';
     this.g.controller.enabled = true;
     if (finished && this.onDone) this.onDone(this.results);
+    if (finished) emit('challenge', { results: this.results, ctx: this.ctx });
     if (!finished && this.onCancel) this.onCancel();
   }
 
@@ -224,7 +226,7 @@ export class ChallengeUI {
     const res = await this.g.ai.tutor(it, this.g.profile);
     if (!res || this.cur !== c || c.solved || !this.open) return;
     const fb = this.el.querySelector('.feedback');
-    if (fb) { fb.className = 'feedback tutor'; fb.innerHTML = `<b>🦉 Owl the tutor:</b> ${esc(res)}`; tts.speak(res); }
+    if (fb) { fb.className = 'feedback tutor'; fb.innerHTML = `<b>🐦 Skye:</b> ${esc(res)}`; tts.speak(res); }
   }
 
   solved() {

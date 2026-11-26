@@ -38,7 +38,7 @@ export class Profiles {
     const young = age <= 9;
     const p = {
       id: Math.random().toString(36).slice(2, 10), name: name.slice(0, 20) || 'Adventurer', age, grade, outfit, created: Date.now(),
-      settings: { readAloud: young, readPassages: false, gentle: young, dailyPerSubject: 4, aiChat: true },
+      settings: { readAloud: young, readPassages: false, gentle: young, dailyPerSubject: 4, aiChat: true, voices: true, guide: 'gentle', breakMinutes: 20 },
     };
     this.list.push(p); this.persist();
     return p;
@@ -165,7 +165,10 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label><input type="checkbox" id="ds-read" ${S.readAloud ? 'checked' : ''}> Read questions aloud</label>
           <label><input type="checkbox" id="ds-pass" ${S.readPassages ? 'checked' : ''}> Read passages aloud too (turn off to practice reading)</label>
           <label><input type="checkbox" id="ds-gentle" ${S.gentle ? 'checked' : ''}> Gentle adventure (fewer animals attack, less damage)</label>
-          <label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations with characters</label>
+          <label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations (characters and Skye)</label>
+          <label><input type="checkbox" id="ds-voices" ${S.voices !== false ? 'checked' : ''}> Character voices</label>
+          <label>Skye\u2019s guidance <select id="ds-guide"><option value="gentle" ${S.guide !== 'focused' ? 'selected' : ''}>Gentle (nudges every few minutes)</option><option value="focused" ${S.guide === 'focused' ? 'selected' : ''}>Focused (keeps them on track)</option></select></label>
+          <label>Brain break after <select id="ds-break">${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === (S.breakMinutes || 20) ? 'selected' : ''}>${n} minutes</option>`).join('')}</select> of learning</label>
         </div>
         <div class="dbtns"><button id="ds-export">⬇ Export progress (JSON)</button><button id="ds-reset" class="danger">Reset ${esc(p.name)}’s learning</button><button id="ds-del" class="danger">Delete player</button><button id="ds-pin">Change PIN</button></div>
         <p class="dfoot">Everything is stored on this device only. Standards: Utah Core (Math 2016 file, ELA May 2023, SEEd June 2023, Social Studies Dec 2022). Grade bars count the skill levels tagged to that grade that have been mastered (3 right in a row, no hints).</p>
@@ -177,6 +180,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       Object.assign(p.settings, {
         dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readPassages: el.querySelector('#ds-pass').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
+        voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value,
       });
       profiles.update(p); onChanged?.(p);
     };

@@ -164,7 +164,7 @@ export class NPCManager {
       n.pos.y = Math.max(t.heightAt(n.pos.x, n.pos.z), g.colliders.platformHeight(n.pos.x, n.pos.z));
       n.char.root.position.copy(n.pos);
       n.char.root.rotation.y = n.facing;
-      if (talking) n.char.talking = 0.3;
+      if (talking || g.voice?.speaking === n.def.id) n.char.talking = 0.3;
       n.char.update(dt, { speed: n.speed, grounded: true, swimming: false, vy: 0 });
       // the player bumps into people rather than through them
       if (d < 0.9 && d > 0.001) {

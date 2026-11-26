@@ -27,6 +27,8 @@ import { Learner } from './learn/learner.js';
 import { LearnWorld } from './learn/world.js';
 import { SUBJECTS } from './learn/curriculum.js';
 import { tts } from './learn/tts.js';
+import { Voice } from './learn/voice.js';
+import { Guide } from './learn/guide.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -136,6 +138,9 @@ async function boot() {
   g.world = new LearnWorld(g);
   g.onPathLevel = (s, l) => g.world.onPathLevel(s, l);
   g.learner = new Learner({ id: 'none', grade: 2, settings: {} });
+  g.voice = new Voice(g);
+  await g.voice.init();
+  tts.route = (text) => g.voice.say(text, 'skye');
   g.controller.onCancelAction = () => g.actions.cancel();
   g.controller.onAttack = () => g.combat.swing();
   if (matchMedia('(pointer: coarse)').matches || params.has('touch')) g.controller.enableTouch();
@@ -153,6 +158,7 @@ async function boot() {
   await step(88, 'Writing stories…');
   g.npcs.build();
   g.world.buildStones();
+  g.guide = new Guide(g);
 
   // ---- profiles: each child has their own adventure and learning record ----
   const profiles = new Profiles();
@@ -194,7 +200,14 @@ async function boot() {
     g.hud._trailKey = null;
     return !!save?.player;
   };
-  g.ai.check().then((ok) => { if (ok && g.started) g.hud.chat('Some folk seem eager to chat — try "Say something…" when talking to people.', 'dim'); });
+  // the AI and the voice server may start after the page: keep checking quietly
+  const checkServer = async () => {
+    const ok = await g.ai.check();
+    g.voice.setLive(g.ai.voices);
+    if (ok && g.started && !g._aiSaid) { g._aiSaid = true; g.hud.chat('Some folk seem eager to chat — try "Say something…" when talking to people, or press H to ask Skye.', 'dim'); }
+  };
+  checkServer();
+  setInterval(checkServer, 20000);
 
   // ---- knocked out / respawn ----
   g.knockOut = () => {
@@ -260,6 +273,7 @@ async function boot() {
         g.hud.chat('Controls: I pack · K skills · J quests · M map · click/F to fight.', 'dim');
       }
       setTimeout(() => { const r = g.hud.regionAt(g.controller.pos.x, g.controller.pos.z, g.controller.pos.y); g.hud.showBanner(r.name, r.sub); }, 300);
+      setTimeout(() => g.guide.greet(), 3500);
     }
   };
   const pick = $('profiles');
@@ -351,6 +365,7 @@ async function boot() {
     g.crafting.update(dt, t);
     g.dialogue.update();
     g.world.update(dt, t);
+    g.guide.update(dt);
     interact();
     g.particles.update(dt);
     const p = g.controller.pos;

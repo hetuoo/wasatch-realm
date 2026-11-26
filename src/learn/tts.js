@@ -26,16 +26,22 @@ export const tts = {
       .replace(/a\.m\./g, 'A M').replace(/p\.m\./g, 'P M')
       .replace(/\s+/g, ' ').trim();
   },
-  speak(text, { interrupt = true } = {}) {
-    if (!this.enabled || !this.available || !text) return;
+  route: null, // set by the game: sends speech to the neural voice system
+  speak(text, opts = {}) {
+    if (this.route) return this.route(text, opts);
+    return this.speakBrowser(text, opts);
+  },
+  speakBrowser(text, { interrupt = true, pitch = 1.05, rate, onEnd } = {}) {
+    if (!this.enabled || !this.available || !text) { onEnd?.(); return; }
     try {
       if (interrupt) speechSynthesis.cancel();
       if (!this.voice) this.pickVoice();
       const u = new SpeechSynthesisUtterance(this.clean(text));
       if (this.voice) u.voice = this.voice;
-      u.rate = this.rate; u.pitch = 1.05;
+      u.rate = rate || this.rate; u.pitch = pitch;
+      if (onEnd) { u.onend = onEnd; u.onerror = onEnd; }
       speechSynthesis.speak(u);
-    } catch { /* no speech */ }
+    } catch { onEnd?.(); }
   },
   stop() { try { if (this.available) speechSynthesis.cancel(); } catch {} },
 };

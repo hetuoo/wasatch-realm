@@ -10,7 +10,11 @@
     "dem": "python3 tools/fetch_dem.py",
     "ai": "node server/ai-proxy.mjs",
     "ai:mock": "NPC_MOCK=1 node server/ai-proxy.mjs",
-    "serve": "node server/ai-proxy.mjs --serve dist"
+    "serve": "node server/ai-proxy.mjs --voices --serve dist",
+    "server": "node server/ai-proxy.mjs --voices",
+    "voices": "~/kokoro/bin/python tools/tts_server.py",
+    "bake-voices": "node tools/bake-voices.mjs",
+    "start": "node tools/start.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

@@ -3,7 +3,7 @@ import { SKILLS } from './skills.js';
 import { CREATURES } from './creatures.js';
 import { emit } from './events.js';
 
-const ROLE_TIPS = {
+export const ROLE_TIPS = {
   guide: ['Press I for your pack, K for skills, J for your quest journal, M for the map.', 'Waystones in every town let you travel instantly once you’ve touched them.', 'Click (or press F) to swing your sword. Eat food from your pack to heal.'],
   smith: ['Furnace: copper + tin = bronze. Iron ore alone = iron (Smithing 15). Iron + 2 coal = steel (Smithing 30).', 'Better tools chop and mine faster. Iron needs level 10, steel 25.'],
   cook: ['Cook on a range in town — you burn less than on a campfire.', 'The higher your Cooking level, the less you burn. Stews need a range.'],
@@ -26,6 +26,7 @@ export class Dialogue {
   }
 
   close() {
+    if (this.npc && this.g.voice.speaking === this.npc.def.id) this.g.voice.stop();
     this.npc = null;
     this.g.ui.hideDialogue();
   }
@@ -49,7 +50,8 @@ export class Dialogue {
     const n = this.npc;
     if (!n) return;
     this.g.ui.showDialogue({ name: n.def.name, sub: n.def.named ? n.def.town : `${n.def.town} villager`, text, options, ...extra });
-    this.g.hud.sfx('talk');
+    if (text !== '\u2026' && !String(text).startsWith('(')) this.g.voice.say(String(text).replace(/^\[[^\]]*\]\s*/, ''), n.def.id, { def: n.def });
+    else this.g.hud.sfx('talk');
   }
 
   playLines(lines, done) {

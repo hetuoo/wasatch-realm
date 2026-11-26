@@ -559,3 +559,14 @@ button.go { font: 800 16px Nunito, sans-serif; padding: 9px 22px; border-radius:
 @media (max-width: 640px) { #nextcard { top: 206px; width: 200px; } #studybar { font-size: 12px; } #studybar small { display: none; } }
 #nextcard { transition: opacity .25s; }
 #skye:has(#skye-bubble.on) ~ #nextcard { opacity: 0; pointer-events: none; }
+#skye-chat .keys { padding: 0 12px 6px; font-size: 11px; font-weight: 700; color: #6a7f95; }
+#skye-chat .keys kbd { font: 800 10px Nunito; background: #e4f2ff; border: 1px solid #9fd8ff; border-radius: 4px; padding: 0 4px; }
+#skye-chat { animation: none; }
+#skye-chat.on { animation: chatIn .18s ease-out; }
+@keyframes chatIn { from { opacity: 0; transform: translateY(-8px) scale(.97); } }
+/* while chatting, Skye's own portrait/bubble/Next card step aside (the chat covers that corner) */
+body:has(#skye-chat.on) #skye, body:has(#skye-chat.on) #nextcard { opacity: 0; pointer-events: none; }
+#lookhint { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); display: none; padding: 8px 16px; border-radius: 999px;
+  background: rgba(0,0,0,.55); color: #fff; font-weight: 800; font-size: 15px; pointer-events: none; }
+#lookhint.on { display: block; }
+#tb-skye { right: 28px; bottom: 270px; width: 54px; height: 54px; font-size: 24px; background: radial-gradient(circle at 35% 30%, #bfe6ff, #3f8fe0); border-color: #e9f6ff; }

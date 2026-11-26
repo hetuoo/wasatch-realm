@@ -35,7 +35,7 @@ export class UI {
   }
 
   get modalOpen() { return !!this.modal || !!this.g.dialogue?.npc || !!this.g.challenge?.open; }
-  get inMenus() { return this.modalOpen || this.panelOpen; }
+  get inMenus() { return this.modalOpen || this.panelOpen || !!this.g.guide?.chatOpen; }
 
   onKey(e) {
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {

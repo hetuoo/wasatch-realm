@@ -262,6 +262,7 @@ async function boot() {
   // ---- menu / pause ----
   const menu = $('menu'), play = $('play');
   let returning = false;
+  g.paused = () => !menu.classList.contains('hidden');
   const startGame = () => {
     menu.classList.add('hidden');
     $('hud').classList.add('on');
@@ -312,7 +313,7 @@ async function boot() {
   $('sens').oninput = (e) => { g.controller.sens = +e.target.value; try { localStorage.setItem('wasatch-sens', e.target.value); } catch {} };
   $('mute').onchange = (e) => { g.hud.muted = e.target.checked; };
   canvas.addEventListener('click', () => {
-    if (g.started && !g.controller.locked && !g.ui.modalOpen && !g.hud.mapOpen) { g.ui.closePanel(); g.controller.lock(); }
+    if (g.started && !g.controller.locked && !g.ui.modalOpen && !g.hud.mapOpen) { g.ui.closePanel(); if (g.guide.chatOpen) g.guide.toggleChat(false); else g.controller.lock(); }
   });
   addEventListener('keydown', (e) => {
     if (!g.started || (e.target && e.target.tagName === 'INPUT')) return;
@@ -322,7 +323,7 @@ async function boot() {
     if (e.code === 'Escape' && g.hud.mapOpen) g.hud.toggleMap(false);
   });
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement && g.started && !g.ui.inMenus && !g.hud.mapOpen && !g.dead && !params.has('auto')) {
+    if (!document.pointerLockElement && g.started && !g.ui.inMenus && !g.hud.mapOpen && !g.dead && (!params.has('auto') || params.has('menus'))) {
       setTimeout(() => {
         if (document.pointerLockElement || g.ui.inMenus || g.hud.mapOpen) return;
         menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block';

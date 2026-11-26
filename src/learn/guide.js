@@ -111,10 +111,13 @@ export class Guide {
     this.studyEl = document.getElementById('studybar');
     this.el.querySelector('.portrait').onclick = () => this.toggleChat();
     for (const ev of ['keydown', 'mousemove', 'mousedown', 'touchstart']) addEventListener(ev, () => (this.lastInput = Date.now()), { passive: true });
+    document.getElementById('tb-skye')?.addEventListener('click', () => this.toggleChat());
     addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT') return;
-      if (!this.g.started || this.g.challenge.open) return;
-      if (e.code === 'KeyH') this.toggleChat();
+      if (!this.g.started || this.g.challenge.open || this.g.paused?.() || e.repeat) return;
+      if (e.code === 'Escape' && this.chatOpen) { this.toggleChat(false); e.preventDefault(); return; }
+      if (e.code === 'KeyH') { this.toggleChat(); e.preventDefault(); return; }
+      if (this.chatOpen) return;
       if (e.code === 'KeyN') { e.shiftKey ? this.leadNext({ other: true }) : this.leadNext(); }
     });
     on('learn', (d) => { this.lastLearn = Date.now(); this.learnSince += d.res.ms || 0; });
@@ -446,21 +449,38 @@ export class Guide {
   }
 
   // ======================================================================= chat
+  get chatOpen() { return this.chatEl.classList.contains('on'); }
+
+  // The chat is a proper menu: opening it frees the mouse (without the pause menu), closing it
+  // (H, Esc, ✕, clicking the world, or an action like "lead me") goes straight back to looking around.
   toggleChat(open) {
-    const show = open ?? !this.chatEl.classList.contains('on');
+    const show = open ?? !this.chatOpen;
+    if (show === this.chatOpen) { if (show) this.focusInput(); return; }
     this.chatEl.classList.toggle('on', show);
-    if (!show) { if (!this.g.ui.inMenus) this.g.controller.lock(); return; }
-    document.exitPointerLock?.();
+    if (!show) {
+      if (document.activeElement && this.chatEl.contains(document.activeElement)) document.activeElement.blur();
+      this.g.ears?.stop();
+      if (!this.g.ui.inMenus && !this.g.hud.mapOpen) this.g.controller.lock();
+      return;
+    }
+    if (this.g.dialogue.npc) this.g.dialogue.close();
+    this.g.ui.closePanel?.();
     this.hide();
     this.renderChat();
-    setTimeout(() => this.chatEl.querySelector('input')?.focus(), 50);
+    document.exitPointerLock?.();
+    this.g.hud.sfx('chirp');
+    this.focusInput();
+  }
+  focusInput() {
+    if (matchMedia('(pointer: coarse)').matches) return;   // don't pop up a phone keyboard
+    setTimeout(() => this.chatOpen && this.chatEl.querySelector('input')?.focus(), 30);
   }
 
   renderChat(pending) {
     const ears = this.g.ears;
-    const log = this.hist.slice(-8).map((h) => `<div class="m ${h.role}">${h.role === 'skye' ? '🐦 ' : ''}${esc(h.text)}</div>`).join('') || `<div class="m skye">🐦 Hi ${esc(this.name)}! Ask me anything${ears?.available ? ' — or hold V and talk to me' : ''}.</div>`;
+    const log = this.hist.slice(-8).map((h) => `<div class="m ${h.role}">${h.role === 'skye' ? '🐦 ' : ''}${esc(h.text)}</div>`).join('') || `<div class="m skye">🐦 Hi ${esc(this.name)}! Ask me anything${ears?.available ? ' — or hold the 🎤 and talk to me' : ''}.</div>`;
     this.chatEl.innerHTML = `
-      <div class="ch"><b>🐦 Skye</b><span>${esc(this.trailText())}</span><button class="x">✕</button></div>
+      <div class="ch"><b>🐦 Skye</b><span>${esc(this.trailText())}</span><button class="x" title="Close (Esc)">✕</button></div>
       <div class="log">${log}${pending ? '<div class="m skye typing">🐦 …</div>' : ''}</div>
       <div class="quick">
         <button data-q="Take me to the next thing!" class="big">➜ Take me to the next thing!</button>
@@ -469,17 +489,23 @@ export class Guide {
         <button data-q="Quiz me!">Quiz me! ❓</button>
         <button data-q="Something else">Something else 🔄</button>
       </div>
-      <form class="ask"><input maxlength="200" placeholder="Ask Skye anything…" autocomplete="off">${ears?.available ? '<button type="button" class="mic" title="Hold to talk (or hold V)">🎤</button>' : ''}<button>Ask</button></form>`;
+      <div class="keys"><kbd>Esc</kbd> close · click the world to look around${ears?.available ? ' · hold <b>🎤</b> to talk' : ''}</div>
+      <form class="ask"><input maxlength="200" placeholder="Type a question for Skye…" autocomplete="off">${ears?.available ? '<button type="button" class="mic" title="Hold to talk (or hold V)">🎤</button>' : ''}<button>Ask</button></form>`;
     this.chatEl.querySelector('.x').onclick = () => this.toggleChat(false);
     this.chatEl.querySelectorAll('.quick button').forEach((b) => (b.onclick = () => this.ask(b.dataset.q)));
     const f = this.chatEl.querySelector('form');
     f.onsubmit = (e) => { e.preventDefault(); const v = f.querySelector('input').value.trim(); if (v) this.ask(v); };
+    const inp = f.querySelector('input');
+    inp.onkeydown = (e) => {
+      if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); this.toggleChat(false); }
+    };
     const mic = this.chatEl.querySelector('.mic');
     if (mic) {
       mic.onpointerdown = (e) => { e.preventDefault(); ears.start(); };
       mic.onpointerup = mic.onpointerleave = () => ears.stop();
     }
     const lg = this.chatEl.querySelector('.log'); lg.scrollTop = lg.scrollHeight;
+    if (this.chatOpen && !pending) this.focusInput();
   }
 
   async ask(q) {
@@ -587,6 +613,11 @@ export class Guide {
   }
 
   renderHUD() {
+    // after closing a menu without a click (e.g. Esc), the mouse is free: say how to get back to looking around
+    const g = this.g;
+    const free = !g.controller.locked && !g.ui.inMenus && !g.hud.mapOpen && !g.paused?.() && !g.dead && !document.body.classList.contains('touch') && !this.g.ears?.listening;
+    this.freeT = free ? (this.freeT || 0) + 1 : 0;
+    document.getElementById('lookhint')?.classList.toggle('on', this.freeT > 40);
     // Next card: always says what the best next step is
     if (this.t - this.nextT > 3 || !this.nextCache) { this.nextT = this.t; this.nextCache = this.next(); }
     const n = this.target ? this.target : this.nextCache;
@@ -671,13 +702,14 @@ export class Guide {
     const B = this.bird;
     B.root.position.copy(this.pos);
     const talking = g.voice.speaking === 'skye';
-    const look = talking || this.attention ? g.camera.position : (tp ? new THREE.Vector3(tp.x, this.pos.y, tp.z) : this.pos.clone().add(new THREE.Vector3(Math.sin(c.facing), 0, Math.cos(c.facing))));
+    const chatting = this.chatOpen;
+    const look = talking || this.attention || chatting ? g.camera.position : (tp ? new THREE.Vector3(tp.x, this.pos.y, tp.z) : this.pos.clone().add(new THREE.Vector3(Math.sin(c.facing), 0, Math.cos(c.facing))));
     const yaw = Math.atan2(look.x - this.pos.x, look.z - this.pos.z);
     B.root.rotation.y += Math.atan2(Math.sin(yaw - B.root.rotation.y), Math.cos(yaw - B.root.rotation.y)) * (1 - Math.exp(-dt * 6));
     const flap = talking ? 22 : tp ? 16 : 9;
     B.wings.forEach((w, i) => (w.rotation.z = (i ? -1 : 1) * Math.sin(this.t * flap) * 0.7));
     B.body.rotation.x = talking ? Math.sin(this.t * 14) * 0.08 : 0;
-    const glowTarget = this.attention || this.g.ears?.listening ? 0.35 + Math.sin(this.t * 5) * 0.15 : 0;
+    const glowTarget = this.attention || chatting || this.g.ears?.listening ? 0.35 + Math.sin(this.t * 5) * 0.15 : 0;
     B.glow.material.opacity += (glowTarget - B.glow.material.opacity) * (1 - Math.exp(-dt * 6));
     B.light.intensity = B.glow.material.opacity * 8 + (tp ? 2 : 0);
     // sparkle trail while leading

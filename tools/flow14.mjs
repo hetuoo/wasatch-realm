@@ -85,7 +85,7 @@ ok(await page.evaluate(() => document.getElementById('d-how').classList.contains
 await page.screenshot({ path: `${out}/07-howto.png` });
 // phone-size title
 await page.setViewportSize({ width: 390, height: 780 }); await wait(600);
-await page.click('[data-close]'); await wait(300);
+await page.click('.t-drawer.on [data-close]'); await wait(300);
 await page.screenshot({ path: `${out}/08-phone-title.png` });
 ok(!errs.length, 'no page errors' + (errs.length ? ': ' + errs.slice(0, 5).join(' | ') : ''));
 await browser.close();

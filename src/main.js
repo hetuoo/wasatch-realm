@@ -40,6 +40,7 @@ import { Ears } from './learn/ears.js';
 import { Post, defaultTier } from './world/post.js';
 import { addDetail } from './world/detail.js';
 import { Garage } from './game/vehicles.js';
+import { Net } from './net/mp.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -183,6 +184,7 @@ async function boot() {
   g.world.buildStones();
   g.guide = new Guide(g);
   g.spark = new Spark(g);
+  g.net = new Net(g);
   g.sparkUI = new SparkUI(g);
   g.pad = new Gamepad(g);
   g.garage = new Garage(g);
@@ -326,6 +328,7 @@ async function boot() {
     if (!g.started) {
       g.started = true;
       if (!g.adventure) g.spark.start();
+      g.goOnline();
       g.hud.chat(`Welcome ${returning ? 'back' : 'to the Wasatch Realm'}, ${g.player.name}.`, 'good');
       { const u = g.garage.usable(); if (u.length) g.hud.chat(`${u.map((r) => r.icon).join(' ')} Your ${u.length > 1 ? 'rides are' : u[0].name + ' is'} ready! R hops on · E gets off · Shift+R garage.`, 'good'); }
       if (!returning) {
@@ -387,6 +390,60 @@ async function boot() {
   // title bar: drawers for how-to-play and settings, full screen
   const drawer = (id) => { for (const d of document.querySelectorAll('.t-drawer')) d.classList.toggle('on', d.id === id && !d.classList.contains('on')); };
   $('b-how').onclick = () => drawer('d-how');
+  $('b-online').onclick = () => drawer('d-online');
+  // ---- online play: which world (remembered), password for this browser session only
+  const store = { get: (k, s = localStorage) => { try { return s.getItem(k); } catch { return null; } }, set: (k, v, s = localStorage) => { try { s.setItem(k, v); } catch {} } };
+  const radios = [...document.querySelectorAll('input[name=world]')], wpass = document.querySelector('.wpass');
+  const wantWorld = () => radios.find((r) => r.checked)?.value || 'solo';
+  const pick0 = params.get('world') || store.get('wasatch-world') || 'solo';
+  for (const r of radios) { r.checked = r.value === pick0; r.onchange = () => { store.set('wasatch-world', wantWorld()); wpass.style.display = wantWorld() === 'freeroam' ? '' : 'none'; if (g.started) g.goOnline(); }; }
+  wpass.value = params.get('pass') || store.get('wasatch-pass', sessionStorage) || '';
+  wpass.style.display = pick0 === 'freeroam' ? '' : 'none';
+  wpass.onchange = () => { store.set('wasatch-pass', wpass.value, sessionStorage); if (g.started && wantWorld() === 'freeroam') g.goOnline(); };
+  const badge = $('mp-badge');
+  const drawBadge = () => {
+    const n = g.net;
+    if (n.status === 'offline') { badge.className = ''; return; }
+    const W = n.world === 'freeroam' ? 'Free Roam' : 'School World';
+    badge.className = 'on';
+    badge.innerHTML = n.status === 'connecting' ? '<span>Connecting…</span>'
+      : `<b>${W}</b><span>${n.count()} online</span>${n.me && n.world === 'school' ? `<span>You are <b>${n.me.name}</b></span>` : ''}<span>T: say</span>${n.voiceAllowed ? `<button class="micb ${n.voiceOn ? 'live' : ''}">🎙 ${n.voiceOn ? 'Mic on' : 'Mic off'} (Z)</button>` : ''}`;
+    const mb = badge.querySelector('.micb'); if (mb) mb.onclick = () => n.setVoice(!n.voiceOn).then(drawBadge);
+  };
+  g.net.onStatus = drawBadge;
+  g.goOnline = async () => {
+    const w = wantWorld();
+    if (w === 'solo') { g.net.disconnect(); return; }
+    const look = g.profile?.outfit || {};
+    const r = await g.net.connect(w, { pass: wpass.value, name: g.player.name, look });
+    if (r.ok) g.hud.chat(w === 'school' ? `You joined the School World as ${r.name}. Press T to say hi!` : 'You joined Free Roam. Press T to talk, Z for your mic.', 'good');
+    else g.hud.chat(`Could not join online: ${r.why}`, 'warn');
+    drawBadge();
+  };
+  // ---- say menu (T): phrases + emotes; free roam can also type
+  const sayBox = $('mp-say');
+  const EMO = { wave: '👋 Wave', cheer: '🎉 Cheer', dance: '💃 Dance', point: '👉 Point', laugh: '😄 Laugh', heart: '❤️ Heart', thumbs: '👍 Nice', sit: '🪑 Sit' };
+  const PHR = ['Hi!', 'Follow me!', 'Wait for me!', 'Over here!', 'Let’s explore!', 'Good job!', 'Thank you!', 'Want to go fishing?', 'Let’s race!', 'Help!', 'I found something cool!', 'Bye!'];
+  const closeSay = () => { sayBox.classList.remove('on'); g.relock(); };
+  const openSay = () => {
+    const n = g.net, free = n.world === 'freeroam';
+    const phrases = (n.phrases || PHR).map((t) => [t, n.phrases ? n.phrases.indexOf(t) : -1]);
+    sayBox.innerHTML = `${free ? '<h4>Type</h4><input maxlength="120" placeholder="Say something… (Enter)">' : ''}<h4 style="margin-top:${free ? 10 : 0}px">Say</h4>
+      <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>
+      <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>`;
+    sayBox.classList.add('on');
+    document.exitPointerLock?.();
+    sayBox.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { if (+b.dataset.i >= 0) n.sayPhrase(+b.dataset.i); else n.sayText(b.dataset.t); closeSay(); }));
+    sayBox.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { n.emote(b.dataset.e); closeSay(); }));
+    const inp = sayBox.querySelector('input');
+    if (inp) { setTimeout(() => inp.focus(), 30); inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && inp.value.trim()) { n.sayText(inp.value); closeSay(); } if (e.key === 'Escape') closeSay(); }; }
+  };
+  addEventListener('keydown', (e) => {
+    if (!g.started || !g.net.online || e.repeat || (e.target && e.target.tagName === 'INPUT') || g.paused() || g.challenge.open) return;
+    if (e.code === 'KeyT' && !e.shiftKey) { e.preventDefault(); sayBox.classList.contains('on') ? closeSay() : openSay(); }
+    else if (e.code === 'Escape' && sayBox.classList.contains('on')) { e.stopImmediatePropagation(); closeSay(); }
+    else if (e.code === 'KeyZ' && g.net.voiceAllowed) g.net.setVoice(!g.net.voiceOn).then(drawBadge);
+  }, true);
   $('b-set').onclick = () => drawer('d-set');
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => drawer(null)));
   $('b-full').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {} };
@@ -420,7 +477,7 @@ async function boot() {
     }
   });
   if (params.has('auto')) {
-    const parent = params.has('parent'), tname = parent ? 'Tester Parent' : 'Tester';
+    const parent = params.has('parent'), tname = parent ? 'Tester Parent' : (params.get('name') || 'Tester');
     let p = profiles.list.find((x) => x.name === tname);
     if (p && params.has('fresh')) { profiles.remove(p.id); p = null; }
     p ||= parent ? profiles.create({ name: tname, role: 'parent', outfit: { tunic: 0x3f7fd0, hair: 0x2a1a10, hat: 'cap', beard: 'full', top: 'jacket' } })
@@ -459,6 +516,7 @@ async function boot() {
     g.combat.update(dt);
     if (!g.challenge.open) g.creatures.update(dt);
     g.npcs.update(dt);
+    g.net.update(dt);
     g.quests.update(dt, t);
     g.crafting.update(dt, t);
     g.dialogue.update();

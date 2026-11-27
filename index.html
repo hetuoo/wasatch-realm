@@ -20,7 +20,9 @@
   <canvas id="game"></canvas>
   <div id="overlay"></div>
 
+  <div id="mp-say"></div>
   <div id="hud">
+    <div id="mp-badge"></div>
     <div id="topleft">
       <div id="region">—</div>
       <div id="clock">9:00 AM</div>
@@ -108,12 +110,22 @@
       <div id="profiles"></div>
     </div>
     <nav class="t-bar">
+      <button id="b-online" data-say="Play online">🌐 <span>Play online</span></button>
       <button id="b-how" data-say="How to play">🎮 <span>How to play</span></button>
       <button id="b-set" data-say="Settings">⚙️ <span>Settings</span></button>
       <button id="parents" data-say="Parents">👪 <span>Parents</span></button>
       <button id="switch" data-say="Switch player">👥 <span>Switch player</span></button>
       <button id="b-full" data-say="Full screen">⛶ <span>Full screen</span></button>
     </nav>
+    <div class="t-drawer" id="d-online"><div class="t-dhead">🌐 Play online<button class="x" data-close>✕</button></div>
+      <div class="worlds">
+        <label class="world"><input type="radio" name="world" value="solo"><b>Solo</b><span>Just you. Plays offline too.</span></label>
+        <label class="world"><input type="radio" name="world" value="school"><b>School World</b><span>Open to everyone. You show up as a fun nickname, and players can only use friendly phrases and emotes. No voice.</span></label>
+        <label class="world"><input type="radio" name="world" value="freeroam"><b>Free Roam</b><span>Friends and family with the password. Your own name, typing, and voice chat with people near you.</span>
+          <input class="wpass" type="password" placeholder="Password" autocomplete="off"></label>
+      </div>
+      <p class="t-dnote">Your progress always stays in your own save. Online, other players just explore the same Utah with you.</p>
+    </div>
     <div class="t-drawer" id="d-how"><div class="t-dhead">🎮 How to play<button class="x" data-close>✕</button></div>
       <div class="controls">
         <div><b>WASD</b> Move</div><div><b>Mouse</b> Look (click to lock)</div>

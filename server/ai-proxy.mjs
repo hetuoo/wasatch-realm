@@ -421,4 +421,8 @@ const server = http.createServer(async (req, res) => {
   res.writeHead(404); res.end();
 });
 
+// online play: /mp WebSocket (school world for everyone, password free-roam world with proximity voice)
+const { attachMultiplayer } = await import('./mp.mjs');
+attachMultiplayer(server);
+
 server.listen(PORT, () => console.log(`Wasatch Realm AI server on http://localhost:${PORT}  (model ${MODEL})${STATIC_DIR ? '  serving ' + STATIC_DIR : ''}`));

@@ -1,0 +1,251 @@
+import * as THREE from 'three';
+import { Character } from '../player/character.js';
+import { toCharacter } from '../player/looks.js';
+
+// Online play. Two worlds (see server/mp.mjs):
+//   school    everyone; you appear as a nickname; emotes + preset phrases only.
+//   freeroam  password; your own name; free text + proximity voice (WebRTC, browser to browser).
+// Progress stays in your own save: other players are just people walking around the same Utah.
+
+const DELAY = 0.15;              // render other players this far in the past, so their motion is smooth
+const VOICE_RANGE = 45;          // units (about the width of a town square) - beyond this you can't hear them
+const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.google.com:19302' }];
+
+class Remote {
+  constructor(net, p) {
+    this.net = net; this.id = p.id; this.name = p.name;
+    this.buf = [];                      // [time, x, y, z, yaw, anim, ride]
+    this.pos = new THREE.Vector3(p.x, p.y, p.z); this.yaw = p.yaw || 0; this.anim = p.anim; this.speed = 0;
+    this.build(p.look);
+    const tag = document.createElement('div');
+    tag.className = 'mp-tag';
+    tag.innerHTML = `<span class="nm"></span><span class="bub"></span>`;
+    tag.querySelector('.nm').textContent = p.name;
+    net.tags.appendChild(tag);
+    this.tag = tag; this.bubT = 0;
+    this.voice = !!p.voice;
+  }
+  build(look) {
+    if (this.char) this.net.g.scene.remove(this.char.root);
+    this.char = new Character(toCharacter(look || {}), { showCape: false });
+    this.char.root.position.copy(this.pos);
+    this.net.g.scene.add(this.char.root);
+  }
+  push(t, s) { this.buf.push([t, ...s]); if (this.buf.length > 30) this.buf.shift(); }
+  say(text) { const b = this.tag.querySelector('.bub'); b.textContent = text; this.tag.classList.add('talk'); this.bubT = 5; }
+  emote(e) { this.char.emote?.(e); this.say({ wave: '👋', cheer: '🎉', dance: '💃', sit: '🪑', point: '👉', laugh: '😄', heart: '❤️', thumbs: '👍' }[e] || '✨'); this.bubT = 2.5; }
+  update(dt, now) {
+    // interpolate between the two snapshots around (now - DELAY)
+    const t = now - DELAY, b = this.buf;
+    let a = null, c = null;
+    for (let i = b.length - 1; i >= 0; i--) { if (b[i][0] <= t) { a = b[i]; c = b[i + 1] || b[i]; break; } }
+    if (!a && b.length) a = c = b[0];
+    if (a) {
+      const k = c === a ? 1 : Math.min(1, (t - a[0]) / Math.max(1e-3, c[0] - a[0]));
+      const nx = a[1] + (c[1] - a[1]) * k, ny = a[2] + (c[2] - a[2]) * k, nz = a[3] + (c[3] - a[3]) * k;
+      const d = Math.hypot(nx - this.pos.x, nz - this.pos.z);
+      this.speed += ((d > 30 ? 0 : d / Math.max(dt, 1e-3)) - this.speed) * Math.min(1, dt * 10);
+      this.pos.set(nx, ny, nz);
+      let dy = c[4] - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      this.yaw += dy * Math.min(1, dt * 12);
+      this.anim = c[5];
+    }
+    const r = this.char.root;
+    r.position.copy(this.pos); r.rotation.y = this.yaw;
+    this.char.update(dt, { speed: this.speed, grounded: true, swimming: this.anim === 'swim', vy: 0, sprint: this.speed > 9 });
+    if (this.bubT > 0 && (this.bubT -= dt) <= 0) this.tag.classList.remove('talk');
+  }
+  remove() { this.net.g.scene.remove(this.char.root); this.tag.remove(); }
+}
+
+export class Net {
+  constructor(g) {
+    this.g = g;
+    this.ws = null; this.world = null; this.me = null; this.remotes = new Map();
+    this.tags = document.createElement('div'); this.tags.id = 'mp-tags'; document.body.appendChild(this.tags);
+    this.sendT = 0; this.lastSent = null; this.t0 = performance.now();
+    this.peers = new Map();             // id -> { pc, audio, src, panner, gain }
+    this.mic = null; this.voiceOn = false; this.ac = null;
+    this.status = 'offline'; this.onStatus = () => {};
+    this.v = new THREE.Vector3();
+  }
+  now() { return (performance.now() - this.t0) / 1000; }
+  get online() { return this.ws?.readyState === 1 && !!this.me; }
+  count() { return this.remotes.size + (this.me ? 1 : 0); }
+
+  connect(world, { pass = '', name = '', look = {} } = {}) {
+    this.disconnect();
+    return new Promise((resolve) => {
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const ws = new WebSocket(`${proto}//${location.host}${location.pathname.replace(/[^/]*$/, '')}mp`);
+      this.ws = ws; this.setStatus('connecting');
+      const p = this.g.controller.pos;
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'join', world, pass, name, look, x: p.x, y: p.y, z: p.z }));
+      ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } this.handle(m, resolve); };
+      ws.onclose = () => { if (this.ws === ws) { this.clear(); this.setStatus('offline'); resolve?.({ ok: false, why: 'Could not reach the server.' }); } };
+      ws.onerror = () => {};
+    });
+  }
+  disconnect() {
+    this.setVoice(false);
+    if (this.ws) { const ws = this.ws; this.ws = null; try { ws.close(); } catch {} }
+    this.clear(); this.setStatus('offline');
+  }
+  clear() {
+    for (const r of this.remotes.values()) r.remove();
+    this.remotes.clear();
+    for (const id of [...this.peers.keys()]) this.dropPeer(id);
+    this.me = null; this.world = null;
+  }
+  setStatus(s) { this.status = s; this.onStatus(s); }
+  send(m) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
+
+  handle(m, resolve) {
+    const now = this.now();
+    switch (m.t) {
+      case 'denied': this.ws?.close(); resolve?.({ ok: false, why: m.why }); break;
+      case 'welcome':
+        this.me = { id: m.id, name: m.name }; this.world = m.world; this.phrases = m.phrases; this.emotes = m.emotes; this.voiceAllowed = m.voice;
+        for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride]); this.remotes.set(p.id, r); }
+        this.setStatus('online');
+        resolve?.({ ok: true, name: m.name, world: m.world });
+        break;
+      case 'join': if (!this.remotes.has(m.p.id)) { const r = new Remote(this, m.p); r.push(now, [m.p.x, m.p.y, m.p.z, m.p.yaw, m.p.anim, m.p.ride]); this.remotes.set(m.p.id, r); this.g.hud?.chat(`${m.p.name} joined the world.`, 'dim'); this.onStatus(this.status); } break;
+      case 'leave': { const r = this.remotes.get(m.id); if (r) { this.g.hud?.chat(`${r.name} left.`, 'dim'); r.remove(); this.remotes.delete(m.id); this.dropPeer(m.id); this.onStatus(this.status); } break; }
+      case 'snap': for (const s of m.p) { const r = this.remotes.get(s[0]); if (r) r.push(now, s.slice(1)); } break;
+      case 'look': this.remotes.get(m.id)?.build(m.look); break;
+      case 'emote': if (m.id === this.me?.id) this.g.character.emote?.(m.e); else this.remotes.get(m.id)?.emote(m.e); break;
+      case 'say': {
+        const who = m.id === this.me?.id ? 'You' : this.remotes.get(m.id)?.name;
+        if (m.id !== this.me?.id) this.remotes.get(m.id)?.say(m.text);
+        this.g.hud?.chat(`${who}: ${m.text}`, 'say');
+        break;
+      }
+      case 'voice': { const r = this.remotes.get(m.id); if (r) { r.voice = m.on; r.tag.classList.toggle('mic', m.on); } this.syncPeers(); break; }
+      case 'rtc': this.onRtc(m.from, m.d); break;
+    }
+  }
+
+  // ------------------------------------------------------------------ per frame
+  update(dt) {
+    if (!this.ws) return;
+    const now = this.now();
+    for (const r of this.remotes.values()) r.update(dt, now);
+    // send my state 10x a second
+    this.sendT -= dt;
+    if (this.online && this.sendT <= 0) {
+      this.sendT = 0.1;
+      const g = this.g, c = g.controller, ride = g.garage?.driving;
+      const P = ride?.pos || c.pos;
+      const tp = this.lastSent && Math.hypot(P.x - this.lastSent.x, P.z - this.lastSent.z) > 60;
+      this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, tp: tp || undefined });
+      this.lastSent = { x: P.x, z: P.z };
+    }
+    this.placeTags();
+    this.updateVoice();
+  }
+  placeTags() {
+    const cam = this.g.camera, W = innerWidth, H = innerHeight;
+    for (const r of this.remotes.values()) {
+      this.v.copy(r.pos); this.v.y += 2.5;
+      const d = this.v.distanceTo(cam.position);
+      this.v.project(cam);
+      const vis = this.v.z < 1 && d < 160 && Math.abs(this.v.x) < 1.1 && Math.abs(this.v.y) < 1.1;
+      r.tag.style.display = vis ? '' : 'none';
+      if (vis) r.tag.style.transform = `translate(${((this.v.x + 1) / 2) * W}px, ${((1 - this.v.y) / 2) * H}px) translate(-50%, -100%) scale(${Math.max(0.6, Math.min(1, 40 / d))})`;
+    }
+  }
+
+  // ------------------------------------------------------------------ talking (school: phrases; freeroam: text too)
+  sayPhrase(i) { this.send({ t: 'say', i }); }
+  sayText(text) { if (this.world === 'freeroam') this.send({ t: 'say', text }); }
+  emote(e) { this.send({ t: 'emote', e }); }
+  sendLook(look) { this.send({ t: 'look', look }); }
+
+  // ------------------------------------------------------------------ proximity voice (freeroam only)
+  async setVoice(on) {
+    if (on && (!this.voiceAllowed || this.world !== 'freeroam')) return false;
+    if (on && !this.mic) {
+      try { this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+      catch { this.g.hud?.chat('The microphone was blocked, so voice chat is off.', 'warn'); return false; }
+    }
+    if (!on && this.mic) { this.mic.getTracks().forEach((t) => t.stop()); this.mic = null; }
+    this.voiceOn = on;
+    this.send({ t: 'voice', on });
+    this.syncPeers();
+    return on;
+  }
+  audio() {
+    if (!this.ac) this.ac = new AudioContext();
+    if (this.ac.state === 'suspended') this.ac.resume();
+    return this.ac;
+  }
+  // a call exists between me and every other player who also has voice on; the lower id starts it
+  syncPeers() {
+    for (const r of this.remotes.values()) {
+      const want = this.voiceOn && r.voice;
+      if (want && !this.peers.has(r.id) && this.me.id < r.id) this.call(r.id);
+      if (!want && this.peers.has(r.id)) this.dropPeer(r.id);
+    }
+  }
+  peer(id) {
+    let P = this.peers.get(id);
+    if (P) return P;
+    const pc = new RTCPeerConnection({ iceServers: STUN });
+    P = { pc };
+    this.peers.set(id, P);
+    if (this.mic) for (const t of this.mic.getTracks()) pc.addTrack(t, this.mic);
+    pc.onicecandidate = (e) => e.candidate && this.send({ t: 'rtc', to: id, d: { ice: e.candidate } });
+    pc.ontrack = (e) => {
+      // Chrome only feeds a remote stream into WebAudio while a (muted) media element plays it
+      const el = new Audio(); el.muted = true; el.srcObject = e.streams[0]; el.play().catch(() => {});
+      const ac = this.audio();
+      const src = ac.createMediaStreamSource(e.streams[0]);
+      const panner = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: 4, maxDistance: VOICE_RANGE, rolloffFactor: 1 });
+      const gain = ac.createGain(); gain.gain.value = 1.4;
+      src.connect(gain).connect(panner).connect(ac.destination);
+      Object.assign(P, { el, src, panner, gain });
+    };
+    pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState)) this.dropPeer(id); };
+    return P;
+  }
+  async call(id) {
+    const { pc } = this.peer(id);
+    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    await pc.setLocalDescription(offer);
+    this.send({ t: 'rtc', to: id, d: { sdp: pc.localDescription } });
+  }
+  async onRtc(from, d) {
+    if (!d || !this.voiceOn) return;
+    const { pc } = this.peer(from);
+    try {
+      if (d.sdp) {
+        await pc.setRemoteDescription(d.sdp);
+        if (d.sdp.type === 'offer') { const a = await pc.createAnswer(); await pc.setLocalDescription(a); this.send({ t: 'rtc', to: from, d: { sdp: pc.localDescription } }); }
+      } else if (d.ice) await pc.addIceCandidate(d.ice);
+    } catch {}
+  }
+  dropPeer(id) {
+    const P = this.peers.get(id);
+    if (!P) return;
+    try { P.pc.close(); } catch {}
+    try { P.src?.disconnect(); P.el && (P.el.srcObject = null); } catch {}
+    this.peers.delete(id);
+  }
+  updateVoice() {
+    if (!this.peers.size || !this.ac) return;
+    const cam = this.g.camera, L = this.ac.listener, t = this.ac.currentTime;
+    const f = new THREE.Vector3(); cam.getWorldDirection(f);
+    if (L.positionX) {
+      L.positionX.setValueAtTime(cam.position.x, t); L.positionY.setValueAtTime(cam.position.y, t); L.positionZ.setValueAtTime(cam.position.z, t);
+      L.forwardX.setValueAtTime(f.x, t); L.forwardY.setValueAtTime(f.y, t); L.forwardZ.setValueAtTime(f.z, t);
+      L.upX.setValueAtTime(0, t); L.upY.setValueAtTime(1, t); L.upZ.setValueAtTime(0, t);
+    }
+    for (const [id, P] of this.peers) {
+      const r = this.remotes.get(id);
+      if (!r || !P.panner) continue;
+      P.panner.positionX.setValueAtTime(r.pos.x, t); P.panner.positionY.setValueAtTime(r.pos.y + 1.6, t); P.panner.positionZ.setValueAtTime(r.pos.z, t);
+      r.tag.classList.toggle('near', r.pos.distanceTo(this.g.controller.pos) < VOICE_RANGE);
+    }
+  }
+}

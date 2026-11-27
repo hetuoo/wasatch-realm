@@ -20,7 +20,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "three": "0.170.0"
+    "three": "0.170.0",
+    "ws": "8.18.0"
   },
   "devDependencies": {
     "vite": "5.4.11"

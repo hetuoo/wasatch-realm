@@ -57,7 +57,12 @@ export class Sky {
           float h2(vec2 p){ p = fract(p*vec2(0.1031, 0.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }
           float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
             return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
-          float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<5;i++){ s+=a*vn(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }
+          #ifdef LOW
+          #define OCT 3
+          #else
+          #define OCT 5
+          #endif
+          float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<OCT;i++){ s+=a*vn(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }
           void main(){
             vec3 d = normalize(vDir);
             float h = clamp(d.y, -0.2, 1.0);
@@ -84,8 +89,12 @@ export class Sky {
               vec2 cp = d.xz / (d.y + 0.1) * 1.9 + uWind * uTime;
               float n = fbm(cp);
               cov = smoothstep(0.64 - uCloud * 0.36, 0.8 - uCloud * 0.36, n) * smoothstep(0.0, 0.14, d.y);
+              #ifdef LOW
+              float lit = clamp(0.35 + (n - 0.45) * 2.5, 0.0, 1.0);   // phones: one noise lookup
+              #else
               float n2 = fbm(cp + uSunDir.xz * 0.25);
               float lit = clamp(0.6 + (n - n2) * 3.0, 0.0, 1.0);
+              #endif
               vec3 cc = mix(uCloudDark, uCloudLit, lit);
               cc += uSunCol * (pow(sd, 8.0) * 0.5 + low * pow(az, 2.0) * 0.4) * (1.0 - cov * 0.6);
               col = mix(col, cc, cov * 0.95);
@@ -117,6 +126,9 @@ export class Sky {
     this.buildRain();
 
   }
+
+  // Low graphics (phones): cheaper clouds
+  setLow() { this.dome.material.defines = { LOW: 1 }; this.dome.material.needsUpdate = true; }
 
   get isNight() { return this.hour < 6 || this.hour > 19.6; }
 

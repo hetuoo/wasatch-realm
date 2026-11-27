@@ -178,6 +178,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label><input type="checkbox" id="ds-voices" ${S.voices !== false ? 'checked' : ''}> Character voices</label>
           <label>Skye\u2019s guidance <select id="ds-guide"><option value="gentle" ${S.guide !== 'focused' ? 'selected' : ''}>Gentle (nudges every few minutes)</option><option value="focused" ${S.guide === 'focused' ? 'selected' : ''}>Focused (keeps them on track)</option></select></label>
           <label><input type="checkbox" id="ds-auto" ${S.autoNext !== false ? 'checked' : ''}> Skye moves on to the next thing by herself (3-second countdown, "Not now" pauses her)</label>
+          <label>Skye talks <select id="ds-talk"><option value="chatty" ${(S.skyeTalk || 'chatty') === 'chatty' ? 'selected' : ''}>a lot (points things out, fun facts)</option><option value="some" ${S.skyeTalk === 'some' ? 'selected' : ''}>sometimes</option><option value="quiet" ${S.skyeTalk === 'quiet' ? 'selected' : ''}>only when it matters (danger, new places)</option></select></label>
           <label>Streak counts <select id="ds-streak"><option value="all" ${S.streakDays !== 'weekdays' ? 'selected' : ''}>every day</option><option value="weekdays" ${S.streakDays === 'weekdays' ? 'selected' : ''}>school days only (weekends never break it)</option></select></label>
           <label>Brain break after <select id="ds-break">${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === (S.breakMinutes || 20) ? 'selected' : ''}>${n} minutes</option>`).join('')}</select> of learning</label>
         </div>
@@ -205,7 +206,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       Object.assign(p.settings, {
         dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readMode: el.querySelector('#ds-rmode').value, proof: el.querySelector('#ds-proof').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
-        voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value, autoNext: el.querySelector('#ds-auto').checked, streakDays: el.querySelector('#ds-streak').value,
+        voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value, autoNext: el.querySelector('#ds-auto').checked, skyeTalk: el.querySelector('#ds-talk').value, streakDays: el.querySelector('#ds-streak').value,
         studyMode: el.querySelector('#ds-study').value, unlockTrail: el.querySelector('#ds-utrail').checked, unlockMinutes: +el.querySelector('#ds-umin').value,
         schedule: { start: el.querySelector('#ds-from').value || '09:00', end: el.querySelector('#ds-to').value || '11:00', days: [...el.querySelectorAll('.ds-day')].filter((c) => c.checked).map((c) => +c.dataset.d) },
       });

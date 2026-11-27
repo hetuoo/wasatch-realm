@@ -51,6 +51,15 @@ A little mountain bluebird who rides at the child's shoulder. She always knows *
 - **Answers questions:** **H** to type, **hold V** to talk (local Whisper `small.en`, ~1.4 s on CPU). Built-in answers for lead/next/progress/how-to;
   Claude for everything else when the key works (actions: lead, other, fun, quiz, next).
 
+## Skye gets around (paths, pointing, talking)
+- **Leads around things, not through them:** a walkable path (A*) around buildings, town walls, water and cliffs, preferring
+  roads; she flies a few metres ahead along it and gold sparkles on the ground show the way. Wander off and she calls you back.
+- **Points things out:** she flies over, a ring glows under the thing, and she says what it is and which key to press:
+  Lore Stones, animals and plants to study, people with quests, the tree or rock your quest needs, fishing spots, the feather beam.
+- **Always talking (parents can turn it down):** danger and low health, "Welcome to Orem!", summits, dusk and dawn,
+  "we're almost there", and Utah facts from the Sticker Book while you explore. Every sentence is pre-recorded.
+- **Controller:** works with any standard gamepad, in the world and in every menu (see NOTES.md for the buttons).
+
 ## The engagement loop: Spark (`src/learn/spark.js`, `src/ui/spark-ui.js`, test `tools/flow10.mjs`)
 Duolingo-style "you're always being rewarded", pointed at **effort and learning**, with a reason to come back **tomorrow**
 rather than a reason to never stop. Rules we keep: nothing is bought, no ads, guessing earns nothing (rushed or hinted

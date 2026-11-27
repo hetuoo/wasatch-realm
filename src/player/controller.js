@@ -142,6 +142,7 @@ export class Controller {
     if (this.touchMove && this.enabled && this.touchMove.mag > 0.15) {
       ix = this.touchMove.x; iz = -this.touchMove.y; analog = Math.min(this.touchMove.mag, 1);
     }
+    if (this.padMove && this.enabled) { ix = this.padMove.x; iz = -this.padMove.y; analog = Math.min(this.padMove.mag, 1); }   // controller stick
     const moving = ix !== 0 || iz !== 0;
     this.wantsMove = moving;
     // camera-relative direction

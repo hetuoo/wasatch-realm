@@ -15,6 +15,7 @@ import { structure } from '../src/learn/evidence.js';
 import { PROOF_LINE } from '../src/ui/reading.js';
 import { CHAPTERS, STORY_LINES } from '../src/learn/data/story.js';
 import { STICKERS } from '../src/learn/data/stickers.js';
+import { allSkyeLines } from '../src/learn/data/skye-talk.js';
 
 const OUT = path.resolve('public/voices');
 const TTS = process.env.TTS_URL || 'http://127.0.0.1:8788';
@@ -57,6 +58,8 @@ for (const c of CHAPTERS) {
 for (const t of Object.values(STORY_LINES)) add('skye', t);
 for (const t of ['You finished today’s Trail! Tweet tweet hooray! The rest of the day is free adventure time!', 'You did it! You are a Keeper of the Song!']) add('skye', t);
 for (const st of STICKERS) if (st.fact) add('skye', st.fact);
+// every sentence Skye builds from a name/place/thing (guide + spotter), one sentence per file
+for (const [who, t] of allSkyeLines()) add(who, t);
 for (const voice of [...VILLAGER_F, ...VILLAGER_M]) for (const t of VILLAGER_LINES) lines.push({ v: { voice, speed: 1.0 }, text: tts.clean(t) });
 const todo = lines.filter((l) => !manifest[lineKey(l.v.voice, l.v.speed, l.text)]);
 console.log(`${lines.length} lines, ${todo.length} still to record`);

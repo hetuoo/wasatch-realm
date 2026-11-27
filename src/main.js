@@ -30,6 +30,7 @@ import { tts } from './learn/tts.js';
 import { Voice } from './learn/voice.js';
 import { Spark } from './learn/spark.js';
 import { SparkUI } from './ui/spark-ui.js';
+import { Gamepad } from './game/gamepad.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
 
@@ -164,6 +165,10 @@ async function boot() {
   g.guide = new Guide(g);
   g.spark = new Spark(g);
   g.sparkUI = new SparkUI(g);
+  g.pad = new Gamepad(g);
+  g.TOWNS = TOWNS;
+  // back to looking around after a screen closes (called from the click/key that closed it, so the browser allows it)
+  g.relock = () => { if (g.started && !g.ui.inMenus && !g.sparkUI.open && !g.hud.mapOpen && !g.challenge.open && !g.dead && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
 
   // ---- profiles: each child has their own adventure and learning record ----
@@ -326,6 +331,8 @@ async function boot() {
     if (e.code === 'KeyC') g.character.capePivot.visible = !g.character.capePivot.visible;
     if (e.code === 'KeyT' && e.shiftKey) { g.sky.hour = (g.sky.hour + 1) % 24; g.hud.chat(`Time passes… ${g.sky.clockText()}`, 'dim'); }
     if (e.code === 'Escape' && g.hud.mapOpen) g.hud.toggleMap(false);
+    // Esc / controller Start without a captured mouse: open the pause menu directly
+    else if (e.code === 'Escape' && !document.pointerLockElement && !g.ui.inMenus && !g.sparkUI.open && menu.classList.contains('hidden')) { menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block'; }
   });
   document.addEventListener('pointerlockchange', () => {
     if (!document.pointerLockElement && g.started && !g.ui.inMenus && !g.hud.mapOpen && !g.dead && (!params.has('auto') || params.has('menus'))) {
@@ -374,6 +381,7 @@ async function boot() {
     g.crafting.update(dt, t);
     g.dialogue.update();
     g.world.update(dt, t);
+    g.pad.update(dt);
     g.guide.update(dt);
     if (g.started) g.spark.update(dt, t);
     interact();

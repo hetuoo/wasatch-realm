@@ -53,6 +53,7 @@ export class ChallengeUI {
     if (finished && this.onDone) this.onDone(this.results);
     if (finished) emit('challenge', { results: this.results, ctx: this.ctx });
     if (!finished && this.onCancel) this.onCancel();
+    this.g.relock?.();
   }
 
   showItem() {

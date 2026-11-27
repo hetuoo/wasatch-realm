@@ -71,6 +71,7 @@ export class SparkUI {
     this.renderBar();
     after?.();
     m?.after?.();
+    if (!this.q.length && !this.cur) this.g.relock?.();
     setTimeout(() => this.pump(), 250);
   }
   onKey(e) {

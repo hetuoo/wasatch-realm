@@ -92,29 +92,37 @@ export class Voice {
     const clean = tts.clean(text);
     this.speaking = speaker;
     const done = () => { if (tok === this.token) this.speaking = null; onEnd?.(); };
-    // 1. pre-recorded
-    const baked = this.manifest[lineKey(v.voice, v.speed, clean)];
-    if (baked) { await this.play(`./voices/${baked}`, tok); return done(); }
-    // 2. live neural voice, a sentence at a time (next one is synthesized while this one plays)
-    if (this.live) {
-      const parts = this.sentences(clean);
-      let next = this.fetchLive(parts[0], v);
-      for (let i = 0; i < parts.length; i++) {
-        const url = await next;
+    // Play the line as runs of pre-recorded sentences (longest match first); anything not recorded
+    // (a child's name, a brand-new line) goes to the live neural voice, or the browser voice as a last resort.
+    for (const seg of this.plan(clean, v)) {
+      if (tok !== this.token) return;
+      if (seg.file) { await this.play(`./voices/${seg.file}`, tok); continue; }
+      if (this.live) {
+        const url = await this.fetchLive(seg.text, v);
         if (tok !== this.token) return;
-        if (i + 1 < parts.length) next = this.fetchLive(parts[i + 1], v);
-        if (!url) { // server hiccup: finish this line with the browser voice
-          await this.browserSpeak(parts.slice(i).join(' '), { pitch: v.pitch });
-          return done();
-        }
-        const ok = await this.play(url, tok);
-        if (!ok && tok !== this.token) return;
+        if (url) { await this.play(url, tok); continue; }
       }
-      return done();
+      await this.browserSpeak(seg.text, { pitch: v.pitch, rate: tts.rate * v.speed });
     }
-    // 3. browser voice
-    await this.browserSpeak(clean, { pitch: v.pitch, rate: tts.rate * v.speed });
     done();
+  }
+
+  baked(v, text) { return this.manifest[lineKey(v.voice, v.speed, text)]; }
+  // [{file} | {text}] covering the whole line, preferring the longest recorded runs of sentences
+  plan(clean, v) {
+    const whole = this.baked(v, clean);
+    if (whole) return [{ file: whole }];
+    const parts = (clean.match(/[^.!?…]+[.!?…]+["'”’)]*|[^.!?…]+$/g) || [clean]).map((x) => x.trim()).filter(Boolean);
+    const out = [];
+    for (let i = 0; i < parts.length;) {
+      let hit = null, j = parts.length;
+      for (; j > i; j--) { hit = this.baked(v, parts.slice(i, j).join(' ')); if (hit) break; }
+      if (hit) { out.push({ file: hit }); i = j; continue; }
+      const last = out[out.length - 1];
+      if (last?.text) last.text += ' ' + parts[i]; else out.push({ text: parts[i] });
+      i++;
+    }
+    return out;
   }
 
   // ---------------------------------------------------------------- read-along

@@ -799,3 +799,12 @@ body:has(#skye-chat.on) #skye, body:has(#skye-chat.on) #nextcard { opacity: 0; p
 #confetti i { position: absolute; width: 9px; height: 13px; border-radius: 2px; animation: conf linear forwards; }
 @keyframes conf { 0% { transform: translate(0,0) rotate(0); opacity: 1; } 30% { transform: translate(calc(var(--dx) * .6), var(--dy)) rotate(calc(var(--r) * .4)); } 100% { transform: translate(var(--dx), calc(var(--dy) + 700px)) rotate(var(--r)); opacity: 0; } }
 @media (max-width: 640px) { #sparkbar { top: 300px; width: 200px; } .lc-title { font-size: 32px; } .st-page .txt { font-size: 21px; } .lc-trail { grid-template-columns: repeat(2, 1fr); } }
+
+/* ============================== controller (gamepad) ============================== */
+.padfocus { outline: 4px solid #ffd23f !important; outline-offset: 3px; box-shadow: 0 0 0 7px rgba(255,210,63,.35) !important; position: relative; z-index: 2; }
+#skye-bubble kbd { font: 800 10px Nunito; margin-left: 6px; padding: 1px 5px; border-radius: 4px; background: rgba(0,0,0,.12); vertical-align: middle; }
+#skye-bubble kbd.kp { display: none; background: #ffd23f; color: #2b1d0e; border-radius: 50%; padding: 1px 5px; }
+body.padmode #skye-bubble kbd.kb { display: none; } body.padmode #skye-bubble kbd.kp { display: inline-block; }
+body.padmode #nextcard .go kbd { font-size: 0; } body.padmode #nextcard .go kbd::after { content: 'Y'; font-size: 11px; }
+body.padmode #sparkbar .book kbd { font-size: 0; } body.padmode #sparkbar .book kbd::after { content: 'LB'; font-size: 10px; }
+#hints .padhint { display: none; } body.padmode #hints > span:not(.padhint) { display: none; } body.padmode #hints .padhint { display: inline; }

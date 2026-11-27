@@ -1,0 +1,110 @@
+// Everything Skye says that has a name, place or thing in it, as templates.
+// Each SENTENCE holds at most one changing part from a finite list (a town, an animal, a quest step…), so
+// `tools/bake-voices.mjs` can pre-record every sentence (see allSkyeLines). At runtime the voice plays a line
+// sentence by sentence from those recordings, so Skye is always heard, even with no voice server running.
+// (The child's name can't be pre-recorded: lines that use it pass a name-free `spoken` version.)
+import { NPCS } from '../../data/npcs.js';
+import { QUESTS } from '../../data/quests.js';
+import { CREATURES } from '../../game/creatures.js';
+import { SPECIES } from '../../world/vegetation.js';
+import { TOWNS, PEAKS } from '../../world/towns.js';
+import { SUBJECTS, SUBJECT_IDS } from '../curriculum.js';
+import { PASSAGES } from './passages.js';
+import { FIELD_NOTES } from './science.js';
+import { STICKERS } from './stickers.js';
+import { item } from '../../game/items.js';
+
+import { shortName } from '../world.js';
+const lower = (s) => s.toLowerCase();
+const an = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
+const stoneKind = (subject) => (subject === 'social' ? 'history marker' : subject === 'science' ? 'ranger’s sign' : 'Lore Stone');
+export const nodeLabel = (src) => (src[0] === 'tree' ? lower(SPECIES[src[1]]?.name || 'tree') : `${src[1]} rock`);
+
+export const T = {
+  // ---- greetings (the name is shown, not spoken)
+  hi: 'Tweet tweet!',
+  iAmSkye: 'I’m Skye, your guide.',
+  welcomeBack: 'Welcome back, friend!',
+  stillToLearn: 'We still have a little learning to do today. Let’s go!',
+  allDone: 'You already finished today’s Trail. Free adventure time!',
+  // ---- leading
+  follow: 'Follow me!',
+  step: (text) => `${text}.`,
+  fishing: 'Let’s go fishing!',
+  foundNode: (label) => `I found ${an(label)} ${label}!`,
+  braveFood: 'Be brave, and bring food!',
+  seeOne: 'I see one!',
+  needItems: (n, itemName) => `We need ${n} ${lower(itemName)}.`,
+  farTrip: 'That’s far! Let’s fly there with the waystones.',
+  waystoneFrom: (town) => `First, touch the waystone in ${town}.`,
+  waystoneTo: (town) => `Then pick ${town} on the map.`,
+  restOfWay: 'Now follow me the rest of the way!',
+  mentor: (subject) => `${shortName(NPCS.find((n) => n.id === SUBJECTS[subject].mentor)?.name || 'Someone')} has a ${SUBJECTS[subject].path} adventure for you! Let’s go!`,
+  stone: (subject, title) => `There’s a glowing ${stoneKind(subject)} called ${title}.`,
+  letsRead: 'Let’s read it!',
+  studyCreature: (name) => `I see ${an(name)} ${lower(name)} nearby! Let’s study it.`,
+  studyPlant: (name) => `See that ${lower(name)}? Let’s study it!`,
+  puzzle: (npcName) => `${shortName(npcName)} loves puzzles. Let’s go say hi!`,
+  board: (town) => `Let’s check the notice board in ${town}!`,
+  boardPath: (subject) => `It always has ${SUBJECTS[subject].path} errands.`,
+  quiz: (subject) => `Let’s do a quick ${SUBJECTS[subject].path} quiz right here!`,
+  giver: (npcName) => `${shortName(npcName)} needs a hero! Let’s go see what’s up.`,
+  climb: (peak) => `Let’s climb ${peak}! The view from the top is amazing.`,
+  explore: (town) => `Have you been to ${town}? Let’s go explore!`,
+  fishIdea: 'Want to go fishing? I know a great spot!',
+  // ---- pointing things out
+  pointStone: (subject) => `Ooh, look! A ${stoneKind(subject)}! Walk up to it and press E to read it.`,
+  pointStudy: (name) => `Look, ${an(name)} ${lower(name)}! Press Q near it to study it.`,
+  pointQuest: (npcName) => `${shortName(npcName)} has a quest for you! Press E to talk.`,
+  pointNode: (label, verb) => `There’s ${an(label)} ${label}! Press E to ${verb} it.`,
+  pointFish: 'This looks like a great fishing spot! Press E at the water to fish.',
+  pointFeather: 'Do you see that beam of light? That’s a piece of my Song Feather!',
+  pointBoard: 'That’s a notice board! Townsfolk post errands there. Press E to read it.',
+  danger: (name) => `Careful! ${an(name) === 'an' ? 'An' : 'A'} ${lower(name)} is close by! Press F to fight, or run away!`,
+  hurt: 'You’re hurt! Open your pack with I and eat some food.',
+  town: (town) => `Welcome to ${town}!`,
+  summit: (peak) => `We made it to the top of ${peak}! Look how far you can see!`,
+  almost: 'We’re almost there!',
+  longWay: 'It’s a long way. Hold Shift to run faster!',
+  thisWay: 'This way! Follow the sparkles on the ground!',
+  dusk: 'It’s getting dark! Animals get braver at night, so stay close to town.',
+  dawn: 'Good morning! The sun is up. What a great day for an adventure!',
+  swim: 'Splash! You’re swimming. Let’s head back to the shore!',
+  didYouKnow: 'Did you know?',
+  meetWren: 'First, let’s meet my friend Wren! She’ll show you how adventurers live out here.',
+  bonusQuiz: 'Want a bonus quiz for extra coins?',
+  lightFire: 'Open your pack with I, then click on your logs to light a fire!',
+  studyAny: 'Walk near any animal or plant and press Q to study it!',
+  station: (name) => `Let’s go to the ${name}!`,
+  inTown: (town) => `It’s in ${town}.`,
+  caughtUp: 'We’re all caught up! Go explore anywhere you like.',
+  arriveNode: 'Here! Press E to gather it.',
+  arrivePlace: 'We’re here!',
+  arriveWaystone: 'Touch the waystone with E, then pick the town on the map!',
+  arriveCreature: 'There it is! Click or press F to fight. Be careful!',
+  idle: ['Press N and I’ll show you where to go next!', 'I love flying with you!', 'Want to see your stickers? Press B!', 'Let’s go find something fun to do!'],
+};
+
+const SENT = /[^.!?…]+[.!?…]+["'”’)]*|[^.!?…]+$/g;
+// Every pre-recordable sentence Skye can say (for tools/bake-voices.mjs): [speaker, text]
+export function allSkyeLines() {
+  const out = [];
+  const add = (t) => { if (typeof t === 'string') for (const p of t.match(SENT) || []) out.push(['skye', p.trim()]); };
+  for (const v of Object.values(T)) { if (typeof v === 'string') add(v); else if (Array.isArray(v)) v.forEach(add); }
+  for (const q of QUESTS) for (const st of q.steps) if (st.text) { add(T.step(st.text)); if (st.count && st.item) add(T.needItems(st.count, item(st.item).name)); }
+  for (const s of SUBJECT_IDS) { add(T.mentor(s)); add(T.boardPath(s)); add(T.quiz(s)); }
+  for (const p of PASSAGES) add(T.stone(p.subject, p.title));
+  for (const s of ['reading', 'social', 'science']) add(T.pointStone(s));
+  for (const [id, c] of Object.entries(CREATURES)) { if (FIELD_NOTES[id]) { add(T.studyCreature(c.name)); add(T.pointStudy(c.name)); } if (c.behavior === 'aggressive' || c.behavior === 'boss' || c.behavior === 'neutral') add(T.danger(c.name)); }
+  for (const [id, sp] of Object.entries(SPECIES)) { add(T.studyPlant(sp.name)); add(T.pointStudy(sp.name)); }
+  for (const id of Object.keys(FIELD_NOTES)) if (SPECIES[id]) add(T.pointStudy(SPECIES[id].name));
+  for (const n of NPCS) { add(T.puzzle(n.name)); add(T.giver(n.name)); add(T.pointQuest(n.name)); }
+  for (const n of ['furnace', 'anvil', 'cooking range', 'workbench', 'notice board']) add(T.station(n));
+  for (const tw of TOWNS) { add(T.inTown(tw.name)); add(T.board(tw.name)); add(T.waystoneFrom(tw.name)); add(T.waystoneTo(tw.name)); add(T.explore(tw.name)); add(T.town(tw.name)); }
+  for (const pk of PEAKS) { add(T.climb(pk.name)); add(T.summit(pk.name)); }
+  for (const src of [['tree', 'pine'], ['tree', 'oak'], ['tree', 'aspen'], ['tree', 'fir'], ['tree', 'maple'], ['tree', 'dead'], ['tree', 'fruit'], ['tree', 'bush'], ['rock', 'stone'], ['rock', 'copper'], ['rock', 'tin'], ['rock', 'iron'], ['rock', 'coal'], ['rock', 'silver'], ['rock', 'gold']]) {
+    const l = nodeLabel(src); add(T.foundNode(l)); add(T.pointNode(l, src[0] === 'tree' ? 'chop' : 'mine'));
+  }
+  for (const s of STICKERS) if (s.fact) add(s.fact);   // "Did you know?" + a fact
+  return out;
+}

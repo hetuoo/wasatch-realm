@@ -18,6 +18,9 @@ import { item } from '../game/items.js';
 import { on } from '../game/events.js';
 import { shortName } from './world.js';
 import { STORY_LINES } from './data/story.js';
+import { T, nodeLabel } from './data/skye-talk.js';
+import { STICKERS } from './data/stickers.js';
+import { Nav, project, pointAt } from './nav.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -149,7 +152,11 @@ export class Guide {
       if (e.code === 'Escape' && this.chatOpen) { this.toggleChat(false); e.preventDefault(); return; }
       if (e.code === 'KeyH') { this.toggleChat(); e.preventDefault(); return; }
       if (this.chatOpen) return;
-      if (e.code === 'KeyN') { e.shiftKey ? this.leadNext({ other: true }) : this.leadNext(); }
+      if ((e.code === 'Enter' || e.code === 'NumpadEnter') && this.bubbleButtons?.length) { this.pressBubble(0); e.preventDefault(); return; }
+      if (e.code === 'KeyN') {
+        if (this.cd && !e.shiftKey) { const n = this.cd.n; this.cd = null; this.go(n); return; }
+        e.shiftKey ? this.leadNext({ other: true }) : this.leadNext();
+      }
     });
     on('learn', (d) => { this.lastLearn = Date.now(); this.learnSince += d.res.ms || 0; });
     on('challenge', (d) => this.afterChallenge(d));
@@ -157,6 +164,22 @@ export class Guide {
     on('clue', () => { if (this.target?.why === 'clue') this.stopLeading(); this.momentum(1); });
     // gathering for a quest: when the tree/rock runs out, fly to the next one without being asked
     on('gather', () => { const t = this.target; if (t?.kind === 'node' && t.quest) setTimeout(() => { const n = this.next(); if (n?.kind === 'node' && n.quest === t.quest && this.target === t) { this.target = n; this.arrived = false; } }, 400); });
+    // ---- getting around: a real path around walls, with sparkles on the ground to follow
+    this.nav = new Nav(g);
+    g.guideTalk = { T };
+    this.path = null;      // { pts, full, tx, tz, t }
+    const dots = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3));
+    this.dots = new THREE.Points(dots, new THREE.PointsMaterial({ color: 0xffd23f, size: 0.6, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.dots.frustumCulled = false; this.dots.visible = false;
+    g.scene.add(this.dots);
+    // ---- pointing things out: she flies over, a ring glows under the thing, she says what it is
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 32), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
+    this.ring.rotation.x = -Math.PI / 2; this.ring.visible = false;
+    g.scene.add(this.ring);
+    this.pointing = null;  // { x, y, z, until, r }
+    this.spotted = new Map();  // what she already pointed out, and when
+    this.lastTalk = 0; this.spotT = 0; this.region = null;
+    on('quest', () => { this.path = null; });
     this.pend = null;   // when to think about moving on (seconds on this.t)
     this.cd = null;     // the 3-2-1 countdown on the Next card
   }
@@ -212,7 +235,7 @@ export class Guide {
     // 1. brand new: meet Wren and learn the basics
     if (!Q.isDone('first_steps')) {
       const wren = g.npcs.byId.wren;
-      if (!Q.state.first_steps) return { kind: 'npc', npc: wren, x: wren.pos.x, z: wren.pos.z, why: 'tutorial', text: 'Talk to Wren the Wayfinder (the ❗)', say: 'First, let’s meet my friend Wren! She’ll show you how adventurers live out here.' };
+      if (!Q.state.first_steps) return { kind: 'npc', npc: wren, x: wren.pos.x, z: wren.pos.z, why: 'tutorial', text: 'Talk to Wren the Wayfinder (the ❗)', say: T.meetWren };
       const t = this.questTarget('first_steps');
       if (t) return { ...t, why: 'tutorial' };
     }
@@ -241,7 +264,7 @@ export class Guide {
       const d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z);
       if (d < gd) { gd = d; giver = n; }
     }
-    if (giver) return { kind: 'npc', npc: giver, x: giver.pos.x, z: giver.pos.z, why: 'quest', text: `${giver.def.name} has a quest for you`, say: `${shortName(giver.def.name)} needs a hero! Let’s go see what’s up.` };
+    if (giver) return { kind: 'npc', npc: giver, x: giver.pos.x, z: giver.pos.z, why: 'quest', text: `${giver.def.name} has a quest for you`, say: T.giver(giver.def.name) };
     return this.funIdea();
   }
 
@@ -253,11 +276,11 @@ export class Guide {
     const g = this.g, p = g.controller.pos;
     const ideas = [];
     const spot = g.fishing.nearest(p.x, p.z, 600);
-    if (spot) ideas.push({ kind: 'place', x: spot.x, z: spot.z, why: 'fun', text: 'Go fishing at the lake 🎣', say: 'Want to go fishing? I know a great spot!' });
-    for (const pk of PEAKS) { const d = Math.hypot(pk.x - p.x, pk.z - p.z); if (d < 500) ideas.push({ kind: 'place', x: pk.x, z: pk.z, why: 'fun', text: `Climb to the top of ${pk.name} ⛰️`, say: `Let’s climb ${pk.name}! The view from the top is amazing.` }); }
+    if (spot) ideas.push({ kind: 'place', x: spot.x, z: spot.z, why: 'fun', text: 'Go fishing at the lake 🎣', say: T.fishIdea });
+    for (const pk of PEAKS) { const d = Math.hypot(pk.x - p.x, pk.z - p.z); if (d < 500) ideas.push({ kind: 'place', x: pk.x, z: pk.z, why: 'fun', text: `Climb to the top of ${pk.name} ⛰️`, say: T.climb(pk.name) }); }
     const town = TOWNS.filter((t) => !g.player.waystones.has(t.name) && t.type !== 'ghost').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
-    if (town) ideas.push({ kind: 'place', x: town.x, z: town.z, why: 'fun', text: `Explore ${town.name} and touch its waystone`, say: `Have you been to ${town.name}? Let’s go explore!` });
-    return ideas.length ? pick(ideas) : { kind: 'quiz', subject: this.weakestSubject(), why: 'learn', text: 'Bonus quiz with Skye', say: 'Want a bonus quiz for extra coins?' };
+    if (town) ideas.push({ kind: 'place', x: town.x, z: town.z, why: 'fun', text: `Explore ${town.name} and touch its waystone`, say: T.explore(town.name) });
+    return ideas.length ? pick(ideas) : { kind: 'quiz', subject: this.weakestSubject(), why: 'learn', text: 'Bonus quiz with Skye', say: T.bonusQuiz };
   }
 
   // Where does a quest's current step happen?
@@ -265,30 +288,30 @@ export class Guide {
     const g = this.g, Q = g.quests, st = Q.curStep(id), q = Q.def(id);
     if (!st) return null;
     const P = g.player, p = g.controller.pos;
-    const npcT = (npcId, text, say) => { const n = g.npcs.byId[npcId]; return n ? { kind: 'npc', npc: n, x: n.pos.x, z: n.pos.z, text, say: say || `${st.text}. Follow me!`, quest: id } : null; };
+    const npcT = (npcId, text, say) => { const n = g.npcs.byId[npcId]; return n ? { kind: 'npc', npc: n, x: n.pos.x, z: n.pos.z, text, say: say || `${T.step(st.text)} ${T.follow}`, quest: id } : null; };
     const gatherT = (itemId) => {
       const src = SOURCE[itemId];
       if (!src) return null;
-      if (src[0] === 'fish') { const s = g.fishing.spots.filter((x) => x.lake === src[1]).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; return s ? { kind: 'place', x: s.x, z: s.z, text: st.text, say: `Let’s go fishing! ${st.text}.`, quest: id } : null; }
+      if (src[0] === 'fish') { const s = g.fishing.spots.filter((x) => x.lake === src[1]).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; return s ? { kind: 'place', x: s.x, z: s.z, text: st.text, say: `${T.fishing} ${T.step(st.text)}`, quest: id } : null; }
       const n = this.nearestNode(src[0], src[1]);
-      return n ? { kind: 'node', x: n.x, z: n.z, text: st.text, say: `I found a ${src[0] === 'tree' ? SPECIES[src[1]].name.toLowerCase() : src[1] + ' rock'}! Follow me.`, quest: id } : null;
+      return n ? { kind: 'node', x: n.x, z: n.z, text: st.text, say: `${T.foundNode(nodeLabel(src))} ${T.follow}`, quest: id } : null;
     };
     switch (st.type) {
       case 'talk': case 'learn': return npcT(st.npc, st.text);
-      case 'deliver': return P.has(st.item, st.count) ? npcT(st.npc, st.text) : gatherT(st.item) || (CRAFT_AT(st.item) && this.stationT(CRAFT_AT(st.item), st.text, id)) || { kind: 'tip', text: st.text, say: `We need ${st.count} ${item(st.item).name.toLowerCase()}. ${st.text}.`, quest: id };
-      case 'gather': case 'have': return gatherT(st.item) || { kind: 'tip', text: st.text, say: st.text, quest: id };
+      case 'deliver': return P.has(st.item, st.count) ? npcT(st.npc, st.text) : gatherT(st.item) || (CRAFT_AT(st.item) && this.stationT(CRAFT_AT(st.item), st.text, id)) || { kind: 'tip', text: st.text, say: `${T.needItems(st.count, item(st.item).name)} ${T.step(st.text)}`, quest: id };
+      case 'gather': case 'have': return gatherT(st.item) || { kind: 'tip', text: st.text, say: T.step(st.text), quest: id };
       case 'craft':
-        if (st.item === 'fire') return { kind: 'tip', text: st.text, say: 'Open your pack with I, then click on your logs to light a fire!', quest: id };
+        if (st.item === 'fire') return { kind: 'tip', text: st.text, say: T.lightFire, quest: id };
         return this.stationT(CRAFT_AT(st.items ? st.items[0] : st.item), st.text, id);
       case 'kill': {
-        if (st.spawn) { const pl = Q.place(st.spawn); return { kind: 'place', x: pl.x, z: pl.z, text: st.text, say: `${st.text}. Be brave, and bring food!`, quest: id }; }
+        if (st.spawn) { const pl = Q.place(st.spawn); return { kind: 'place', x: pl.x, z: pl.z, text: st.text, say: `${T.step(st.text)} ${T.braveFood}`, quest: id }; }
         const want = st.creatures || [st.creature];
         const c = g.creatures.list.filter((c2) => c2.alive && want.includes(c2.defId)).sort((a, b) => Math.hypot(a.pos.x - p.x, a.pos.z - p.z) - Math.hypot(b.pos.x - p.x, b.pos.z - p.z))[0];
-        if (c && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 220) return { kind: 'creature', creature: c, x: c.pos.x, z: c.pos.z, text: st.text, say: `I see one! ${st.text}.`, quest: id };
+        if (c && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 220) return { kind: 'creature', creature: c, x: c.pos.x, z: c.pos.z, text: st.text, say: `${T.seeOne} ${T.step(st.text)}`, quest: id };
         return { kind: 'tip', text: st.text, say: HUNT_HINT[want[0]] || st.text, quest: id };
       }
-      case 'visit': case 'pickup': { const pl = Q.place(st.place); return { kind: 'place', x: pl.x, z: pl.z, text: st.text, say: `${st.text}. Follow me!`, quest: id }; }
-      case 'study': { const s = this.suggest('science', { only: 'study' }); return s ? { ...s, quest: id } : { kind: 'tip', text: st.text, say: 'Walk near any animal or plant and press Q to study it!', quest: id }; }
+      case 'visit': case 'pickup': { const pl = Q.place(st.place); return { kind: 'place', x: pl.x, z: pl.z, text: st.text, say: `${T.step(st.text)} ${T.follow}`, quest: id }; }
+      case 'study': { const s = this.suggest('science', { only: 'study' }); return s ? { ...s, quest: id } : { kind: 'tip', text: st.text, say: T.studyAny, quest: id }; }
       case 'lore': { const s = this.suggest('reading', { only: 'stone' }); return s ? { ...s, quest: id } : null; }
       case 'errand': return this.stationT('board', st.text, id);
       default: return null;
@@ -299,7 +322,7 @@ export class Guide {
     const p = this.g.controller.pos;
     const s = this.g.crafting.stations.filter((x) => x.type === type).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0];
     const names = { furnace: 'furnace', anvil: 'anvil', range: 'cooking range', bench: 'workbench', board: 'notice board' };
-    return s ? { kind: 'station', x: s.x, z: s.z, text, say: `The ${names[type]} in ${s.town.name} is the place! Follow me.`, quest } : null;
+    return s ? { kind: 'station', x: s.x, z: s.z, text, say: `${T.station(names[type])} ${T.inTown(s.town.name)} ${T.follow}`, quest } : null;
   }
 
   nearestNode(kind, type) {
@@ -330,24 +353,24 @@ export class Guide {
         if (t && t.x != null) c.push({ ...t, score: d(t.x, t.z) * 0.4 });
       }
       const mentor = g.npcs.byId[S.mentor];
-      if (mentor && g.quests.available(S.mentor).some((q) => q.path === subject)) c.push({ kind: 'npc', npc: mentor, x: mentor.pos.x, z: mentor.pos.z, score: d(mentor.pos.x, mentor.pos.z) * 0.5, text: `${mentor.def.name} has a ${S.path} quest`, say: `${shortName(mentor.def.name)} has a ${S.path} adventure for you! Let’s go!` });
+      if (mentor && g.quests.available(S.mentor).some((q) => q.path === subject)) c.push({ kind: 'npc', npc: mentor, x: mentor.pos.x, z: mentor.pos.z, score: d(mentor.pos.x, mentor.pos.z) * 0.5, text: `${mentor.def.name} has a ${S.path} quest`, say: T.mentor(subject) });
     }
     if (allow('stone') && (subject === 'reading' || subject === 'social')) {
       for (const s of g.world.stones) {
         if (this.L.s.codex.includes(s.passage.id) || (subject === 'social' && s.passage.subject !== 'social')) continue;
         const dd = d(s.x, s.z);
-        if (dd < 700) c.push({ kind: 'stone', score: dd, x: s.x, z: s.z, text: `Read the ${s.passage.subject === 'social' ? 'history marker' : 'Lore Stone'}: "${s.passage.title}"`, say: `There’s a glowing ${s.passage.subject === 'social' ? 'history marker' : 'Lore Stone'} called ${s.passage.title}. Let’s read it!` });
+        if (dd < 700) c.push({ kind: 'stone', score: dd, x: s.x, z: s.z, text: `Read the ${s.passage.subject === 'social' ? 'history marker' : 'Lore Stone'}: "${s.passage.title}"`, say: `${T.stone(s.passage.subject, s.passage.title)} ${T.letsRead}` });
       }
     }
     if (allow('study') && subject === 'science') {
       for (const cr of g.creatures.list) {
         if (!cr.alive || cr.def.boss || !FIELD_NOTES[cr.defId] || g.world.studied(cr.defId)) continue;
         const dd = d(cr.pos.x, cr.pos.z);
-        if (dd < 160) c.push({ kind: 'study', creature: cr, score: dd * 0.7, x: cr.pos.x, z: cr.pos.z, text: `Study the ${CREATURES[cr.defId].name.toLowerCase()} (press Q near it)`, say: `I see a ${CREATURES[cr.defId].name.toLowerCase()} nearby! Let’s study it.` });
+        if (dd < 160) c.push({ kind: 'study', creature: cr, score: dd * 0.7, x: cr.pos.x, z: cr.pos.z, text: `Study the ${CREATURES[cr.defId].name.toLowerCase()} (press Q near it)`, say: T.studyCreature(CREATURES[cr.defId].name) });
       }
       if (!c.some((x) => x.kind === 'study')) {
         const n = this.nearestUnstudiedPlant(p.x, p.z);
-        if (n) c.push({ kind: 'study', score: d(n.x, n.z), x: n.x, z: n.z, text: `Study the ${SPECIES[n.type].name.toLowerCase()} (press Q near it)`, say: `See that ${SPECIES[n.type].name.toLowerCase()}? Let’s study it!` });
+        if (n) c.push({ kind: 'study', score: d(n.x, n.z), x: n.x, z: n.z, text: `Study the ${SPECIES[n.type].name.toLowerCase()} (press Q near it)`, say: T.studyPlant(SPECIES[n.type].name) });
       }
     }
     if (allow('npc')) {
@@ -355,20 +378,20 @@ export class Guide {
       for (const n of g.npcs.list) {
         if (!n.def.named || !roles.includes(n.def.role) || g.world.puzzleLeft(n) <= 0) continue;
         const dd = d(n.pos.x, n.pos.z);
-        if (dd < 450) c.push({ kind: 'npc', npc: n, puzzle: true, score: dd * 1.2 + 30, x: n.pos.x, z: n.pos.z, text: `Ask ${n.def.name} for a puzzle 🎲`, say: `${shortName(n.def.name)} loves ${S.path} puzzles. Let’s go say hi!` });
+        if (dd < 450) c.push({ kind: 'npc', npc: n, puzzle: true, score: dd * 1.2 + 30, x: n.pos.x, z: n.pos.z, text: `Ask ${n.def.name} for a puzzle 🎲`, say: T.puzzle(n.def.name) });
       }
     }
     if (allow('board')) {
       for (const st of g.crafting.stations) {
         if (st.type !== 'board') continue;
         const dd = d(st.x, st.z);
-        if (dd < 700) c.push({ kind: 'station', score: dd * 1.3 + 40, x: st.x, z: st.z, text: `Read the ${st.town.name} notice board 📌`, say: `The notice board in ${st.town.name} always has ${S.path} errands. Let’s check it!` });
+        if (dd < 700) c.push({ kind: 'station', score: dd * 1.3 + 40, x: st.x, z: st.z, text: `Read the ${st.town.name} notice board 📌`, say: `${T.board(st.town.name)} ${T.boardPath(subject)}` });
       }
     }
     c.sort((a, b) => a.score - b.score);
     const best = c[0];
     if (opts.only) return best ? { ...best, subject, why: 'learn' } : null;
-    if (!best || best.score > 450) return { kind: 'quiz', subject, why: 'learn', text: `Quick ${S.path} quiz with Skye`, say: `Let’s do a quick ${S.path} quiz right here!` };
+    if (!best || best.score > 450) return { kind: 'quiz', subject, why: 'learn', text: `Quick ${S.path} quiz with Skye`, say: T.quiz(subject) };
     return { ...best, subject, why: 'learn' };
   }
 
@@ -387,12 +410,13 @@ export class Guide {
   // One action: work out the best next thing and go. Quizzes start right away; tips are explained.
   leadNext(opts = {}) {
     const n = this.next(opts);
-    if (!n) { this.say('We’re all caught up! Go explore anywhere you like.'); return; }
+    if (!n) { this.say(T.caughtUp); return; }
     this.go(n);
   }
   go(n) {
     this.lastSubject = n.subject;
     this.hide();
+    this.path = null; this.pointing = null;
     if (n.kind === 'quiz') { this.say(n.say, { hold: 3000 }); setTimeout(() => this.quiz(n.subject), 1600); return; }
     if (n.kind === 'story') { this.target = null; const i = this.g.spark?.chapterWaiting(); if (i >= 0) this.g.sparkUI.showStory(i); return; }
     if (n.kind === 'tip' || n.x == null) { this.target = null; this.say(n.say || n.text, { hold: 8000 }); return; }
@@ -404,7 +428,7 @@ export class Guide {
       const to = near(n.x, n.z), from = near(p.x, p.z);
       if (to && from && to !== from && this.g.player.waystones.has(to.town.name) && Math.hypot(to.x - n.x, to.z - n.z) < far * 0.5) {
         this.final = n;
-        this.target = { kind: 'waystone', x: from.x, z: from.z, text: `Travel by waystone to ${to.town.name}`, say: `That’s far! Let’s use the waystone in ${from.town.name} and fly to ${to.town.name}. Touch it, then pick ${to.town.name} on the map.` };
+        this.target = { kind: 'waystone', x: from.x, z: from.z, text: `Travel by waystone to ${to.town.name}`, say: `${T.farTrip} ${T.waystoneFrom(from.town.name)} ${T.waystoneTo(to.town.name)}` };
         this.arrived = false;
         this.say(this.target.say, { hold: 9000 });
         return;
@@ -415,7 +439,7 @@ export class Guide {
     this.arrived = false;
     this.say(n.say || pick(SKYE_LINES.lost), { hold: 6000 });
   }
-  stopLeading() { this.target = null; this.final = null; this.cd = null; }
+  stopLeading() { this.target = null; this.final = null; this.cd = null; this.path = null; }
   leadClue() { const c = this.g.spark?.currentClue(); if (c) this.go({ kind: 'place', why: 'clue', x: c.x, z: c.z, text: `🪶 Find ${c.name} near ${c.place}`, say: STORY_LINES.followFeather }); }
 
   // ======================================================================= momentum
@@ -441,17 +465,22 @@ export class Guide {
   }
 
   // ======================================================================= talking
-  say(text, { buttons = [], speak = true, hold = 9000 } = {}) {
+  // text = what the bubble shows; spoken = what she says (defaults to text; lines with the child's name pass a
+  // name-free version so every word can come from the pre-recorded voice). Returns when she's done talking.
+  say(text, { buttons = [], speak = true, hold = 9000, spoken } = {}) {
     this.attention = 1;
-    this.bubble.innerHTML = `<div class="txt">${esc(text)}</div>${buttons.length ? `<div class="bb">${buttons.map((b, i) => `<button data-i="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}`;
+    this.lastTalk = this.t;
+    this.bubble.innerHTML = `<div class="txt">${esc(text)}</div>${buttons.length ? `<div class="bb">${buttons.map((b, i) => `<button data-i="${i}">${esc(b.label)}${i === 0 ? '<kbd class="kb">Enter</kbd><kbd class="kp">Y</kbd>' : ''}</button>`).join('')}</div>` : ''}`;
     this.bubble.classList.add('on');
-    this.bubble.querySelectorAll('button').forEach((b) => (b.onclick = () => { const f = buttons[+b.dataset.i].fn; this.hide(); f?.(); }));
-    if (speak) this.g.voice.say(text, 'skye');
+    this.bubbleButtons = buttons;
+    this.bubble.querySelectorAll('button').forEach((b) => (b.onclick = () => this.pressBubble(+b.dataset.i)));
     clearTimeout(this.hideT);
     this.hideT = setTimeout(() => this.hide(), buttons.length ? hold * 2 : hold);
     this.g.hud.sfx('chirp');
+    return speak ? this.g.voice.say(spoken ?? text, 'skye') : Promise.resolve();
   }
-  hide() { this.bubble.classList.remove('on'); this.attention = 0; }
+  pressBubble(i = 0) { const b = this.bubbleButtons?.[i]; if (!b) return false; this.hide(); b.fn?.(); return true; }
+  hide() { this.bubble.classList.remove('on'); this.attention = 0; this.bubbleButtons = null; }
 
   offer(n, intro) {
     if (!n) return;
@@ -505,8 +534,10 @@ export class Guide {
     if (sp && !sp.S.welcome) {
       sp.S.welcome = true;
       sp.unlockFirst();
-      const open = () => { this.hide(); this.g.sparkUI.showStory(0); };
-      this.say(`Tweet! Hi ${this.name}! I’m Skye, your guide. ${STORY_LINES.hook}`, { buttons: [{ label: 'Tell me! 📖', fn: open }], hold: 20000 });
+      let opened = false;
+      const open = () => { if (opened) return; opened = true; this.hide(); if (sp.chapterWaiting() === 0 && !this.g.sparkUI.open) this.g.sparkUI.showStory(0); };
+      this.say(`Tweet tweet! Hi ${this.name}! ${T.iAmSkye} ${STORY_LINES.hook}`, { spoken: `${T.hi} ${T.iAmSkye} ${STORY_LINES.hook}`, buttons: [{ label: 'Tell me! 📖', fn: open }], hold: 20000 })
+        .then(() => setTimeout(() => { if (!this.g.challenge.open && !this.g.dialogue.npc && !this.g.ui.panelOpen) open(); }, 1800));   // no click needed
       this.cool = 60;
       return;
     }
@@ -514,20 +545,20 @@ export class Guide {
     const sk = sp?.streakState();
     if (!fresh && sk && sk.n > 0 && !sk.today && !st.active) {
       const ch = sp.chapterWaiting();
-      this.say(`Welcome back, ${this.name}! Your 🔥 ${sk.n}-day streak is waiting. ${SKYE_LINES.keepStreak[0]}${ch >= 0 ? ' And a new chapter of my secret is ready!' : ''}`, { hold: 6000 });
+      this.say(`Welcome back, ${this.name}! Your 🔥 ${sk.n}-day streak is waiting. ${SKYE_LINES.keepStreak[0]}${ch >= 0 ? ' ' + STORY_LINES.newChapter : ''}`, { hold: 7000, spoken: `${T.welcomeBack} ${SKYE_LINES.keepStreak[0]}${ch >= 0 ? ' ' + STORY_LINES.newChapter : ''}` });
       if (this.autoNext) this.momentum(5);
       this.cool = 150;
       return;
     }
     if (fresh) {
-      this.say(`Tweet! Hi ${this.name}! I’m Skye, your guide. ${SKYE_LINES.howNext[0]}`, { buttons: [{ label: 'Lead me! ➜', fn: () => this.go(n) }] });
+      this.say(`Tweet tweet! Hi ${this.name}! ${T.iAmSkye} ${SKYE_LINES.howNext[0]}`, { spoken: `${T.hi} ${T.iAmSkye} ${SKYE_LINES.howNext[0]}`, buttons: [{ label: 'Lead me! ➜', fn: () => this.go(n) }] });
     } else if (st.active) {
-      this.say(`Welcome back, ${this.name}! ${SKYE_LINES.studyStart[0]}`, { hold: 4000 });
+      this.say(`Welcome back, ${this.name}! ${SKYE_LINES.studyStart[0]}`, { hold: 4000, spoken: `${T.welcomeBack} ${SKYE_LINES.studyStart[0]}` });
       setTimeout(() => this.go(n), 4200);
     } else if (!this.remaining().length) {
-      this.say(`Welcome back, ${this.name}! You already finished today’s Trail. Free adventure time!`);
+      this.say(`Welcome back, ${this.name}! ${T.allDone}`, { spoken: `${T.welcomeBack} ${T.allDone}` });
     } else if (this.autoNext) {
-      this.say(`Tweet tweet! Welcome back, ${this.name}! Today we still need: ${this.remaining().map((r) => SUBJECTS[r.subject].path).join(', ')}.`, { hold: 6000 });
+      this.say(`Tweet tweet! Welcome back, ${this.name}! Today we still need: ${this.remaining().map((r) => SUBJECTS[r.subject].path).join(', ')}.`, { hold: 6000, spoken: `${T.hi} ${T.welcomeBack} ${T.stillToLearn}` });
       this.momentum(5);
     } else {
       this.offer(n, `Tweet tweet! Welcome back, ${this.name}! Today we still need: ${this.remaining().map((r) => SUBJECTS[r.subject].path).join(', ')}.`);
@@ -685,6 +716,111 @@ export class Guide {
     return `${parts.join(', ')}.`;
   }
 
+  // ======================================================================= paths
+  // where Skye should fly while leading: ~6 m ahead of the child along a walkable path to the target
+  leadPoint(p, tp, d) {
+    if (d < 7) return { x: tp.x, z: tp.z };
+    const P = this.path, now = this.t;
+    const moved = P && Math.hypot(P.tx - tp.x, P.tz - tp.z) > 3;
+    let pr = P && project(P.pts, p.x, p.z);
+    const stale = !P || moved || pr.d > 6 || (!P.full && pr.len - pr.s < 45) || now - P.t > 6;
+    if (stale && (!P || now - P.t > 0.8 || moved)) {
+      const r = this.nav.find(p.x, p.z, tp.x, tp.z);
+      this.path = r ? { ...r, tx: tp.x, tz: tp.z, t: now } : null;
+      pr = this.path && project(this.path.pts, p.x, p.z);
+    }
+    if (!this.path) { const lead = Math.min(7, d * 0.5); return { x: p.x + ((tp.x - p.x) / d) * lead, z: p.z + ((tp.z - p.z) / d) * lead }; }
+    this.pathS = pr.s;
+    // wandered off the path? point the way
+    if (pr.d > 9 && this.t - (this.offPathSaid || 0) > 25) { this.offPathSaid = this.t; this.say(T.thisWay, { hold: 3500 }); }
+    return pointAt(this.path.pts, Math.min(pr.len, pr.s + 6));
+  }
+  updateDots(tp) {
+    const P = this.path, D = this.dots;
+    if (!tp || !P || Math.hypot(tp.x - this.g.controller.pos.x, tp.z - this.g.controller.pos.z) < 6) { D.visible = false; return; }
+    D.visible = true;
+    const arr = D.geometry.attributes.position.array, off = (this.t * 2.2) % 1.6, L = project(P.pts, this.g.controller.pos.x, this.g.controller.pos.z).len;
+    for (let k = 0; k < 16; k++) {
+      const s = Math.min(L, (this.pathS || 0) + 1.2 + k * 1.6 + off), q = pointAt(P.pts, s);
+      arr[k * 3] = q.x; arr[k * 3 + 1] = this.g.terrain.heightAt(q.x, q.z) + 0.55 + Math.sin(this.t * 5 + k) * 0.08; arr[k * 3 + 2] = q.z;
+    }
+    D.geometry.attributes.position.needsUpdate = true;
+  }
+
+  // ======================================================================= the spotter: Skye notices things
+  get chat() { return this.settings.skyeTalk || 'chatty'; }
+  point(x, z, r = 1, secs = 4.5) { this.pointing = { x, z, y: this.g.terrain.heightAt(x, z), r, until: this.t + secs }; }
+  seen(key, cool) { const t = this.spotted.get(key); return t != null && this.t - t < cool; }
+  mark(key) { this.spotted.set(key, this.t); }
+  spot(dt) {
+    this.spotT -= dt;
+    if (this.spotT > 0 || !this.g.started) return;
+    this.spotT = 0.5;
+    const g = this.g, p = g.controller.pos, P = g.player;
+    if (g.voice.speaking || this.cd || this.bubble.classList.contains('on')) return;
+    const quiet = this.chat === 'quiet', gap = this.chat === 'some' ? 35 : 14;
+    const since = this.t - this.lastTalk;
+    const say = (key, text, at) => { this.mark(key); if (at) this.point(at.x, at.z, at.r || 1); this.say(text, { hold: 5500 }); return true; };
+    // 1. things that matter right now (always)
+    if (P.hp / P.maxHp < 0.4 && !this.seen('hurt', 90)) return say('hurt', T.hurt);
+    for (const c of g.creatures.list) {
+      if (!c.alive || (c.def.behavior !== 'aggressive' && c.def.behavior !== 'boss')) continue;
+      const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
+      if (d < Math.max(14, (c.def.aggro || 10) + 4) && !this.seen('danger:' + c.defId, 75)) return say('danger:' + c.defId, T.danger(c.def.name), { x: c.pos.x, z: c.pos.z, r: 1.2 });
+    }
+    // a new town or a summit (always nice)
+    const reg = g.hud.regionAt(p.x, p.z, p.y)?.name;
+    if (reg !== this.region) {
+      const was = this.region; this.region = reg;
+      if (was && TOWNS.some((t) => t.name === reg) && !this.seen('town:' + reg, 600)) return say('town:' + reg, T.town(reg));
+    }
+    for (const pk of PEAKS) if (Math.hypot(pk.x - p.x, pk.z - p.z) < 25 && p.y > pk.y - 12 && !this.seen('peak:' + pk.name, 1e9)) return say('peak:' + pk.name, T.summit(pk.name));
+    if (quiet || since < gap) return;
+    // 2. while leading: encouragement
+    const tp = this.targetPos();
+    if (tp) {
+      const d = Math.hypot(tp.x - p.x, tp.z - p.z);
+      if (d > 250 && !this.seen('long:' + this.target.text, 300)) return say('long:' + this.target.text, T.longWay);
+      if (d < 35 && d > 8 && !this.seen('almost:' + this.target.text, 300)) return say('almost:' + this.target.text, T.almost);
+      return;
+    }
+    if (g.controller.swimming && !this.seen('swim', 60)) return say('swim', T.swim);
+    // 3. point things out nearby (closest first)
+    const near = [];
+    const sp = g.spark, clue = sp?.currentClue();
+    if (clue) { const d = Math.hypot(clue.x - p.x, clue.z - p.z); if (d < 90 && d > 6) near.push({ d: d * 0.5, key: 'feather:' + clue.piece, text: T.pointFeather, at: { x: clue.x, z: clue.z, r: 1.4 }, cool: 120 }); }
+    for (const s of g.world.stones) { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < 26 && !this.L.s.codex.includes(s.passage.id)) near.push({ d, key: 'stone:' + s.passage.id, text: T.pointStone(s.passage.subject), at: { x: s.x, z: s.z, r: 1.3 }, cool: 400 }); }
+    for (const n of g.npcs.list) {
+      if (!n.def.named) continue;
+      const mk = g.quests.marker(n.def.id), d = Math.hypot(n.pos.x - p.x, n.pos.z - p.z);
+      if ((mk === 'new' || mk === 'main') && d < 22) near.push({ d: d + 2, key: 'npcq:' + n.def.id, text: T.pointQuest(n.def.name), at: { x: n.pos.x, z: n.pos.z, r: 1 }, cool: 300 });
+    }
+    for (const c of g.creatures.list) {
+      if (!c.alive || c.def.boss || !FIELD_NOTES[c.defId] || g.world.studied(c.defId)) continue;
+      const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
+      if (d < 18) near.push({ d: d + 4, key: 'study:' + c.defId, text: T.pointStudy(c.def.name), at: { x: c.pos.x, z: c.pos.z, r: 1 }, cool: 240 });
+    }
+    // what the tracked quest needs, if it's a tree or rock right here
+    const q = g.quests.tracked && g.quests.curStep(g.quests.tracked);
+    const src = q && (q.type === 'gather' || q.type === 'have' || q.type === 'deliver') && SOURCE[q.item];
+    if (src && src[0] !== 'fish') { const n = this.nearestNode(src[0], src[1]); if (n) { const d = Math.hypot(n.x - p.x, n.z - p.z); if (d < 20) near.push({ d: d + 1, key: 'node:' + src.join(), text: T.pointNode(nodeLabel(src), src[0] === 'tree' ? 'chop' : 'mine'), at: { x: n.x, z: n.z, r: 1.2 }, cool: 90 }); } }
+    if (P.has?.('rod')) { const f = g.fishing.nearest(p.x, p.z, 14); if (f) near.push({ d: 20, key: 'fish', text: T.pointFish, at: { x: f.x, z: f.z, r: 1.6 }, cool: 600 }); }
+    const fresh = near.filter((x) => !this.seen(x.key, x.cool)).sort((a, b) => a.d - b.d)[0];
+    if (fresh) return say(fresh.key, fresh.text, fresh.at);
+    // 4. the time of day
+    const h = g.sky.hour;
+    if (h >= 19.5 && h < 20.5 && !this.seen('dusk', 1200)) return say('dusk', T.dusk);
+    if (h >= 6.5 && h < 7.5 && !this.seen('dawn', 1200)) return say('dawn', T.dawn);
+    // 5. nothing around: a little Utah fact or a friendly word now and then (while they're out exploring)
+    const moving = Math.hypot(g.controller.vel.x, g.controller.vel.z) > 1;
+    if (moving && since > gap * 2.6) {
+      const S = g.spark?.S;
+      const facts = (S ? STICKERS.filter((x) => x.fact && S.stickers[x.id]) : []).concat(STICKERS.filter((x) => x.fact && !x.story));
+      if (Math.random() < 0.7 && facts.length) { const f = facts[(Math.random() * facts.length) | 0]; return say('fact:' + f.id, `${T.didYouKnow} ${f.fact}`); }
+      return say('idle', pick(T.idle));
+    }
+  }
+
   // ======================================================================= per frame
   targetPos() {
     const t = this.target;
@@ -702,7 +838,7 @@ export class Guide {
   renderHUD() {
     // after closing a menu without a click (e.g. Esc), the mouse is free: say how to get back to looking around
     const g = this.g;
-    const free = !g.controller.locked && !g.ui.inMenus && !g.hud.mapOpen && !g.paused?.() && !g.dead && !document.body.classList.contains('touch') && !this.g.ears?.listening;
+    const free = !document.body.classList.contains('padmode') && !g.controller.locked && !g.ui.inMenus && !g.hud.mapOpen && !g.paused?.() && !g.dead && !document.body.classList.contains('touch') && !this.g.ears?.listening;
     this.freeT = free ? (this.freeT || 0) + 1 : 0;
     document.getElementById('lookhint')?.classList.toggle('on', this.freeT > 40);
     // Next card: always says what the best next step is
@@ -776,7 +912,7 @@ export class Guide {
     // ---- waystone hop finished? continue to the real destination
     if (this.final && this.target?.kind === 'waystone' && Math.hypot(this.final.x - p.x, this.final.z - p.z) < 500) {
       this.target = this.final; this.final = null; this.arrived = false;
-      this.say('Now follow me the rest of the way!', { hold: 4000 });
+      this.say(T.restOfWay, { hold: 4000 });
     }
 
     // ---- where to fly
@@ -787,14 +923,17 @@ export class Guide {
       if (d < 5 && !this.arrived) {
         this.arrived = true;
         const k = this.target.kind;
-        const line = this.target.why === 'clue' ? SKYE_LINES.arriveClue[0] : k === 'study' ? SKYE_LINES.arriveStudy[0] : k === 'node' ? 'Here! Press E to gather it.' : k === 'place' ? 'We’re here!' : k === 'waystone' ? 'Touch the waystone with E, then pick the town on the map!' : k === 'creature' ? 'There it is! Click or press F to fight. Be careful!' : pick(SKYE_LINES.arrive);
+        const line = this.target.why === 'clue' ? SKYE_LINES.arriveClue[0] : k === 'study' ? SKYE_LINES.arriveStudy[0] : k === 'node' ? T.arriveNode : k === 'place' ? T.arrivePlace : k === 'waystone' ? T.arriveWaystone : k === 'creature' ? T.arriveCreature : pick(SKYE_LINES.arrive);
         this.say(line, { hold: 5000 });
         if (k === 'place') setTimeout(() => { if (this.target?.kind === 'place') this.target = null; }, 8000);
       }
       if (this.arrived && d > 40 && this.target.kind !== 'waystone') this.arrived = false;
-      const lead = Math.min(7, d * 0.5);
-      want = new THREE.Vector3(p.x + (dx / (d || 1)) * lead, 0, p.z + (dz / (d || 1)) * lead);
+      const lp = this.leadPoint(p, tp, d);
+      want = new THREE.Vector3(lp.x, 0, lp.z);
       want.y = Math.max(g.terrain.heightAt(want.x, want.z), p.y) + 2.6 + Math.sin(this.t * 3) * 0.2;
+    } else if (this.pointing && this.t < this.pointing.until) {
+      const P = this.pointing;
+      want = new THREE.Vector3(P.x, P.y + 2.2 + Math.sin(this.t * 4) * 0.15, P.z);
     } else {
       const f = c.facing, right = { x: -Math.cos(f), z: Math.sin(f) };
       want = new THREE.Vector3(p.x + right.x * 0.9 - Math.sin(f) * 0.4, p.y + 2.25 + Math.sin(this.t * 2.1) * 0.12, p.z + right.z * 0.9 - Math.cos(f) * 0.4);
@@ -821,6 +960,12 @@ export class Guide {
     for (let i = 0; i < 30; i++) { const q = this.trailPts[i] || this.pos; arr[i * 3] = q.x; arr[i * 3 + 1] = q.y - 0.05; arr[i * 3 + 2] = q.z; }
     B.trail.geometry.attributes.position.needsUpdate = true;
     B.trail.visible = !!tp;
+    this.updateDots(tp);
+    if (this.pointing && talking) this.pointing.until = Math.max(this.pointing.until, this.t + 1.2);   // stay over it while she talks about it
+    const P = this.pointing && this.t < this.pointing.until ? this.pointing : null;
+    this.ring.visible = !!P;
+    if (P) { this.ring.position.set(P.x, P.y + 0.08, P.z); const k = 1 + Math.sin(this.t * 6) * 0.12; this.ring.scale.set(P.r * k, P.r * k, 1); this.ring.material.opacity = 0.6 + Math.sin(this.t * 6) * 0.25; }
+    else if (this.pointing) this.pointing = null;
     this.el.classList.toggle('talking', talking);
     this.el.classList.toggle('alert', !!this.attention);
     this.renderHUD();
@@ -828,6 +973,7 @@ export class Guide {
     // ---- nudges and Study Time auto-leading
     const busy = g.challenge.open || g.dialogue.npc || g.ui.modalOpen || g.sparkUI?.open || g.dead || g.combat.inCombatT > 0 || this.chatEl.classList.contains('on') || g.ears?.listening || g.hud.mapOpen;
     if (busy) { if (this.cd) this.cd.end = Math.max(this.cd.end, this.t + 1.5); if (this.pend != null) this.pend = Math.max(this.pend, this.t + 0.6); return; }
+    this.spot(dt);
     // ---- momentum: something just finished -> count down on the Next card -> go
     if (this.cd) {
       const left = Math.ceil(this.cd.end - this.t);

@@ -34,6 +34,12 @@ Engagement loop ("Spark": streak, combo, daily quests, chests, Sticker Book `B`,
 Lesson Complete, Skye's 3-2-1 auto-continue): `src/learn/spark.js` + `src/ui/spark-ui.js` + `src/learn/data/{stickers,story}.js`;
 state lives in the learner save under `spark`. Test: `tools/flow10.mjs` (fresh player's first minute through end of day).
 Gotcha: anything that speaks (voice.say) during a reading or story cancels it; ambient Skye lines must check `challenge.open` / `sparkUI.open`.
+Skye as a guide (test `tools/flow11.mjs`): `src/learn/nav.js` (A* on a 2 m grid around colliders/water/cliffs, roads preferred;
+she flies ~6 m ahead along the path, gold sparkles on the ground), the spotter in `guide.js` (`spot()`: danger, hurt, new town,
+summit, Lore Stones, animals to study, quest givers, quest trees/rocks, the feather beam, time of day, Utah facts; parent setting
+*Skye talks*), every templated sentence in `src/learn/data/skye-talk.js`. The voice plays lines as runs of pre-recorded
+sentences (`voice.plan`), so she's heard even without the voice server; only the child's name needs `npm start` (live voice).
+Controller: `src/game/gamepad.js` (world: sticks + buttons -> the same key events; menus: D-pad highlight, A press, B back).
 After editing story/sticker/Skye text: `npm run bake-voices` (one old line, "Which word describes Brann best?", fails in Kokoro and falls back to live voice).
 Profiles: title screen → pick or create a player (each has its own save `wasatch-realm-save-v3:<id>`).
 Parents: 👪 button → 4-digit PIN → dashboard. `?auto=1&fresh=1` makes a throwaway "Tester" (age 8, grade 2; add `&grade=3`).

@@ -22,8 +22,31 @@ export class Title {
   stop() {
     if (!this.active) return;
     this.active = false;
+    // dive: fly from the flyover down to the player's camera instead of cutting to it
+    const cam = this.g.camera;
+    this.dive = { t: 0, dur: 2.3, p: cam.position.clone(), q: cam.quaternion.clone(), fov: cam.fov };
+    this.g.hud?.sfx?.('dive');
     if (Math.abs(this.g.sky.hour - TITLE_HOUR) < 0.05) this.g.sky.hour = parseFloat(this.g.params.get('hour')) || 9.5;
-    this.g.camera.fov = 60; this.g.camera.updateProjectionMatrix();
+  }
+  // called every frame after the player camera is placed: blends from the flyover pose into it
+  diveUpdate(dt) {
+    const d = this.dive;
+    if (!d) return;
+    const cam = this.g.camera, T = this.g.terrain;
+    d.t += dt;
+    const k = Math.min(1, d.t / d.dur);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;     // ease in-out
+    const end = cam.position.clone(), endQ = cam.quaternion.clone();
+    cam.position.lerpVectors(d.p, end, e);
+    cam.position.y += Math.sin(Math.PI * e) * 40 * (1 - e * 0.6);             // an arc over whatever is in between
+    // never through hills: clear the ground under the camera and a little around it (terrain facets vs. sampled height)
+    const P = cam.position; let gy = -1e9;
+    for (const [ox, oz] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]]) gy = Math.max(gy, T.heightAt(P.x + ox, P.z + oz));
+    P.y = Math.max(P.y, gy + 14 * (1 - e) + 2.2 * e + 0.6);
+    cam.quaternion.slerpQuaternions(d.q, endQ, Math.min(1, e * 1.15));
+    cam.fov = d.fov + (60 - d.fov) * e + Math.sin(Math.PI * e) * 10;          // a speed-rush widen mid-dive
+    cam.updateProjectionMatrix();
+    if (k >= 1) { this.dive = null; cam.fov = 60; cam.updateProjectionMatrix(); }
   }
   update(dt) {
     if (!this.active) return null;

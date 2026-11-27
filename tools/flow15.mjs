@@ -1,0 +1,42 @@
+// Adventure mode (no school layer) + the dive-in from the title. node tools/flow15.mjs <outdir>
+import { createRequire } from 'module';
+import fs from 'fs';
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.HOME + '/.local/share/mise/installs/npm-playwright/latest/node_modules/playwright');
+const out = process.argv[2] || 'flow15'; fs.mkdirSync(out, { recursive: true });
+const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--use-gl=angle', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const errs = []; page.on('pageerror', (e) => errs.push(e.message));
+let fails = 0; const ok = (c, m, x = '') => { console.log(c ? 'PASS' : 'FAIL', m, x); if (!c) fails++; };
+await page.goto('http://localhost:5199/?auto=1&fresh=1&mode=adventure');
+await page.waitForFunction(() => window.game?.started, null, { timeout: 120000 });
+await page.evaluate(() => { window.__minClear = 1e9; const r = game.renderer.render.bind(game.renderer); game.renderer.render = (s, c) => { if (game.title.dive) { const P = game.camera.position; window.__minClear = Math.min(window.__minClear, P.y - game.terrain.heightAt(P.x, P.z)); } r(s, c); }; });
+await page.waitForTimeout(1200);
+await page.screenshot({ path: `${out}/1-dive.png` });
+await page.waitForTimeout(2500);
+const st = await page.evaluate(() => ({ adv: game.adventure, body: document.body.classList.contains('adventure'), skye: getComputedStyle(document.getElementById('skye')).display,
+  spark: !!document.querySelector('#spark.on'), fov: game.camera.fov, dive: !!game.title.dive }));
+ok(st.adv && st.body, 'adventure profile switches the school layer off', JSON.stringify(st));
+ok(st.skye === 'none', 'Skye is hidden');
+ok(!st.spark, 'no welcome gift / story cards');
+ok(!st.dive && Math.abs(st.fov - 60) < 0.01, 'dive finished at the normal camera');
+const clr = await page.evaluate(() => window.__minClear);
+ok(clr > 1.2, 'the dive never goes into the ground', clr.toFixed(2));
+await page.keyboard.press('KeyB'); await page.waitForTimeout(300);
+ok(!(await page.evaluate(() => !!document.querySelector('#spark.on'))), 'B does not open the sticker book');
+await page.keyboard.press('KeyP'); await page.waitForTimeout(300);
+ok(await page.evaluate(() => game.ui.tab !== 'paths'), 'P does not open Paths');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(500);
+await page.evaluate(() => { const n = game.npcs.list.find((x) => x.def.named); game.dialogue.open?.(n); });
+await page.waitForTimeout(400);
+ok(!(await page.evaluate(() => [...document.querySelectorAll('#dialogue .opts button')].some((b) => /puzzle/i.test(b.textContent)))), 'NPCs offer no puzzles');
+await page.screenshot({ path: `${out}/2-adventure.png` });
+// school mode still has everything
+await page.goto('http://localhost:5199/?auto=1&fresh=1');
+await page.waitForFunction(() => window.game?.started, null, { timeout: 120000 });
+await page.waitForTimeout(2500);
+ok(await page.evaluate(() => !game.adventure && getComputedStyle(document.getElementById('skye')).display !== 'none'), 'school profile keeps Skye');
+ok(!errs.length, 'no page errors', errs.join(' | '));
+console.log(fails ? `${fails} FAILED` : 'ALL PASS');
+await browser.close();

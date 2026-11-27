@@ -254,7 +254,7 @@ export class HUD {
     ctx.save();
     ctx.translate(S / 2, S / 2);
     ctx.rotate(ctrl.yaw - Math.PI);
-    ctx.font = 'bold 11px Nunito, sans-serif';
+    ctx.font = 'bold 11px Figtree, sans-serif';
     ctx.textAlign = 'center';
     for (const tw of TOWNS) {
       const dx = (tw.x - ctrl.pos.x) * scale, dz = (tw.z - ctrl.pos.z) * scale;
@@ -303,7 +303,7 @@ export class HUD {
     const th = ctrl.yaw - Math.PI;
     const nx = S / 2 + Math.sin(th) * (S / 2 - 12), ny = S / 2 - Math.cos(th) * (S / 2 - 12);
     ctx.fillStyle = '#c33'; ctx.beginPath(); ctx.arc(nx, ny, 9, 0, 7); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 11px Figtree, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('N', nx, ny + 0.5);
     ctx.textBaseline = 'alphabetic';
   }
@@ -341,12 +341,12 @@ export class HUD {
       const [x, y] = this.toMap(p.x, p.z, S);
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#333'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x + 5, y + 3); ctx.lineTo(x - 5, y + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.font = 'italic 11px Nunito, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)';
+      ctx.font = 'italic 11px Figtree, sans-serif'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.6)';
       ctx.strokeText(p.name, x, y + 15); ctx.fillText(p.name, x, y + 15);
     }
     {
       const [x, y] = this.toMap(PIT.x, PIT.z, S);
-      ctx.font = 'bold 11px Nunito, sans-serif'; ctx.fillStyle = '#ffcf9a'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
+      ctx.font = 'bold 11px Figtree, sans-serif'; ctx.fillStyle = '#ffcf9a'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.7)';
       ctx.strokeText('⛏ ' + PIT.name, x, y); ctx.fillText('⛏ ' + PIT.name, x, y);
     }
     // towns: cities first, skip labels that would overlap (dots always drawn)
@@ -358,7 +358,7 @@ export class HUD {
       ctx.fillStyle = big ? '#ffcf3a' : tw.type === 'ghost' ? '#bbb' : '#fff3c4';
       ctx.strokeStyle = '#3a2a16'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x, y, big ? 6 : 4, 0, 7); ctx.fill(); ctx.stroke();
-      ctx.font = `${big ? 'bold 15px' : 'bold 12px'} Nunito, sans-serif`;
+      ctx.font = `${big ? 'bold 15px' : 'bold 12px'} Figtree, sans-serif`;
       const w = ctx.measureText(tw.name).width, h = big ? 15 : 12;
       const box = [x - w / 2 - 2, y - 9 - h, x + w / 2 + 2, y - 7];
       if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
@@ -370,7 +370,7 @@ export class HUD {
       const L = 'ABCDEFGH';
       ctx.save();
       ctx.strokeStyle = 'rgba(40,25,10,.35)'; ctx.lineWidth = 1;
-      ctx.font = 'bold 14px Nunito, sans-serif'; ctx.fillStyle = '#3a2a16'; ctx.textAlign = 'center';
+      ctx.font = 'bold 14px Figtree, sans-serif'; ctx.fillStyle = '#3a2a16'; ctx.textAlign = 'center';
       for (let i = 0; i <= 8; i++) {
         const x = (i / 8) * S, y = (i / 8) * S;
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, S); ctx.stroke();
@@ -502,6 +502,7 @@ export class HUD {
         case 'chirp': tone(2600, 0, 0.08, 'sine', 0.05, 900); tone(3200, 0.1, 0.07, 'sine', 0.045, -600); break;
         case 'tick': tone(880, 0, 0.12, 'sine', 0.05); tone(1320, 0.06, 0.15, 'sine', 0.05); break;
         case 'quest': [523, 659, 784].forEach((f, i) => tone(f, i * 0.1, 0.35, 'triangle', 0.07)); break;
+        case 'dive': noise(1.6, 900, 0.5, 0.3, 0.9, 'bandpass'); tone(180, 0.1, 1.5, 'sine', 0.05, 260); [392, 523, 659].forEach((f, i) => tone(f, 1.25 + i * 0.09, 0.5, 'triangle', 0.05)); break;
         case 'travel': tone(300, 0, 1.0, 'sine', 0.06, 900); noise(0.9, 2000, 0.5, 0.12, 1.2, 'highpass'); break;
         case 'levelup': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * 0.11, i === 5 ? 0.6 : 0.25, 'square', 0.045)); break;
         case 'fanfare': [392, 523, 659, 784, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.13, i === 6 ? 0.9 : 0.3, 'triangle', 0.08)); break;

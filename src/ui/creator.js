@@ -11,7 +11,7 @@ export function openCreator({ parent = false, profile = null, onDone, onCancel }
   const el = document.getElementById('creator');
   const editing = !!profile;
   const st = {
-    name: profile?.name || '', age: profile?.age ?? 8, grade: profile?.grade ?? 2,
+    name: profile?.name || '', age: profile?.age ?? 8, grade: profile?.grade ?? 2, mode: profile?.mode || 'school',
     look: { ...defaultLook(parent), ...(profile?.outfit || {}) },
     heightTouched: !!profile?.outfit?.height,
   };
@@ -51,8 +51,11 @@ export function openCreator({ parent = false, profile = null, onDone, onCancel }
     let h = '';
     if (tab === 'me') {
       h = sect(parent ? 'Your name' : 'What’s your name?', `<input class="cr-name" maxlength="20" placeholder="${parent ? 'Your name (or Mom, Dad…)' : 'Type your name'}" value="${esc(st.name)}" autocomplete="off">`);
-      if (!parent) h += `<div class="cr-row2">${sect('How old are you?', `<div class="cr-chips" data-age>${[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((a) => `<button data-v="${a}" class="${st.age === a ? 'on' : ''}">${a}</button>`).join('')}</div>`)}</div>
-        ${sect('School grade', `<select class="cr-grade">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => `<option value="${g}" ${g === st.grade ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select><p class="cr-note">Lessons follow the Utah Core for this grade and adapt as you play.</p>`)}`;
+      if (!parent) h += sect('How do you want to play?', `<div class="cr-modes">
+          <button data-mode="school" class="${st.mode === 'school' ? 'on' : ''}"><b>Questworld School</b><span>Adventure + learning. Skye guides you, daily trail, stories and stickers. Made for kids.</span></button>
+          <button data-mode="adventure" class="${st.mode === 'adventure' ? 'on' : ''}"><b>Adventure</b><span>Just the RPG: quests, skills, combat, gathering, rides. Grind the levels at your own pace.</span></button></div>`);
+      if (!parent) h += `<div class="cr-row2">${sect('How old are you?', `<div class="cr-chips" data-age>${[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18].map((a) => `<button data-v="${a}" class="${st.age === a ? 'on' : ''}">${a === 18 ? '18+' : a}</button>`).join('')}</div>`)}</div>
+        ${st.mode === 'adventure' ? '' : sect('School grade', `<select class="cr-grade">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => `<option value="${g}" ${g === st.grade ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select><p class="cr-note">Lessons follow the Utah Core for this grade and adapt as you play.</p>`)}`;
     } else if (tab === 'body') {
       h = sect('Skin', swatches('skin', PALETTE.skin)) + sect('Build', chips('build', BUILDS))
         + sect('Height', `<div class="cr-range"><span>shorter</span><input type="range" class="cr-height" min="0.8" max="1.14" step="0.01" value="${L.height}"><span>taller</span></div>`);
@@ -86,6 +89,7 @@ export function openCreator({ parent = false, profile = null, onDone, onCancel }
       draw(); refresh();
     }));
     const gs = body.querySelector('.cr-grade'); if (gs) gs.onchange = () => (st.grade = +gs.value);
+    body.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => { st.mode = b.dataset.mode; draw(); }));
     body.querySelectorAll('.cr-sw').forEach((box) => box.querySelectorAll('button').forEach((b) => (b.onclick = () => { st.look[box.dataset.k] = b.dataset.v === '' ? null : +b.dataset.v; draw(); refresh(); })));
     body.querySelectorAll('.cr-chips[data-k] button').forEach((b) => (b.onclick = () => {
       const k = b.parentElement.dataset.k, v = b.dataset.v;
@@ -107,7 +111,7 @@ export function openCreator({ parent = false, profile = null, onDone, onCancel }
   const finish = () => {
     if (!st.name && !editing) { tab = 'me'; draw(); const n = body.querySelector('.cr-name'); n?.classList.add('shake'); n?.focus(); return; }
     close();
-    onDone({ name: st.name || profile?.name || 'Adventurer', age: st.age, grade: st.grade, outfit: { ...st.look }, ...(parent ? { role: 'parent' } : {}) });
+    onDone({ name: st.name || profile?.name || 'Adventurer', age: st.age, grade: st.grade, mode: parent ? undefined : st.mode, outfit: { ...st.look }, ...(parent ? { role: 'parent' } : {}) });
   };
   next.onclick = () => {
     const i = TABS.findIndex((t) => t[0] === tab);

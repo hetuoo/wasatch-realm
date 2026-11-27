@@ -53,7 +53,7 @@ export class Profiles {
   }
   persist() { ls.set(KEY, this.list); }
   get(id) { return this.list.find((p) => p.id === id); }
-  create({ name, age, grade, outfit, role }) {
+  create({ name, age, grade, outfit, role, mode }) {
     if (role === 'parent') { age = 35; grade = 8; }
     const young = age <= 9;
     const p = {
@@ -61,6 +61,7 @@ export class Profiles {
       settings: { gentle: young, aiChat: true, voices: true, breakMinutes: 20, v: 2 },   // everything else follows the stage (learn/stage.js)
       unlocks: {},   // rides unlocked by real-life milestones (id -> when a parent confirmed it)
       rideColors: {},
+      mode: mode === 'adventure' ? 'adventure' : 'school',
     };
     if (role === 'parent') { p.role = 'parent'; p.unlocks.tacoma = Date.now(); p.settings.studyMode = 'off'; }
     this.list.push(p); this.persist();
@@ -92,7 +93,7 @@ export function renderPicker(el, profiles, { onPick, onNew, onEdit }) {
     return `<div class="pcard ${p.role === 'parent' ? 'grown' : ''}" data-id="${p.id}" tabindex="-1">
       <button class="pc-play" data-id="${p.id}" data-say="Play as ${esc(p.name)}"><span class="pav"><img alt="" src="${portrait(p.outfit || {}, p.role === 'parent')}"></span>
       <span class="pname">${esc(p.name)}</span>
-      <span class="pmeta">${p.role === 'parent' ? '👪 Grown-up' : `${gradeLabel(p.grade)} · Scholar ${L.scholarLevel}`}</span>
+      <span class="pmeta">${p.role === 'parent' ? '👪 Grown-up' : p.mode === 'adventure' ? 'Adventure' : `${gradeLabel(p.grade)} · Scholar ${L.scholarLevel}`}</span>
       ${rides ? `<span class="prides">${rides}</span>` : ''}${lvl}<span class="pgo">▶ Play</span></button>
       <button class="pc-edit" data-edit="${p.id}" title="Change look" data-say="Change look">✏️</button></div>`;
   };

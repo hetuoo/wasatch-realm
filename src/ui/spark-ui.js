@@ -1,6 +1,7 @@
 // Screens for the reward loop (see learn/spark.js): Lesson Complete, treasure chests, the storybook,
 // the Sticker Book (stickers / Skye's hats / story / daily quests), the HUD streak + quest bar, confetti.
 // Moments are queued and shown one at a time, never on top of a question card.
+import { vista, badge, chest } from './art.js';
 import { STICKER, STICKERS, SETS, RARITY, HATS, HAT, CHAPTERS, DQ } from '../learn/spark.js';
 import { STORY_TITLE, STORY_LINES } from '../learn/data/story.js';
 import { item } from '../game/items.js';
@@ -79,7 +80,7 @@ export class SparkUI {
   }
   onKey(e) {
     if (!this.cur) {
-      if (e.code === 'KeyB' && this.g.started && !this.g.challenge.open && !this.g.dialogue.npc && !this.g.guide?.chatOpen && !this.g.ui.modal && e.target?.tagName !== 'INPUT' && !e.repeat) {
+      if (e.code === 'KeyB' && this.g.started && !this.g.adventure && !this.g.challenge.open && !this.g.dialogue.npc && !this.g.guide?.chatOpen && !this.g.ui.modal && e.target?.tagName !== 'INPUT' && !e.repeat) {
         e.preventDefault(); e.stopImmediatePropagation(); this.openBook();
       }
       return;
@@ -178,7 +179,7 @@ export class SparkUI {
       return `<div class="lq ${q.done ? 'done' : ''} ${q.done && !b.done ? 'just' : ''}"><span class="qi">${q.done ? '✔' : DQ[q.id].icon}</span><span class="qt">${esc(this.spark.questText(q))}</span><span class="pb"><span style="width:${(b.n / q.goal) * 100}%" data-to="${(q.n / q.goal) * 100}"></span></span>${q.done && !b.done ? '<b class="chestgo">🎁</b>' : `<small>${q.n}/${q.goal}</small>`}</div>`;
     }).join('');
     this.root.innerHTML = `<div class="sp-card lesson ${perfect ? 'perfect' : ''}">
-      <div class="lc-burst">${perfect ? '🌟' : '⭐'}</div>
+      <div class="lc-burst">${perfect ? badge('★', 'gold', 96) : badge('✓', 'sage', 96)}</div>
       <div class="lc-title">${title}</div><div class="lc-sub">${sub}</div>
       <div class="lc-tiles">
         <div class="tile xp"><small>XP earned</small><b data-count="${r.xp}">0</b></div>
@@ -238,7 +239,7 @@ export class SparkUI {
     this.root.innerHTML = `<div class="sp-card chest ${m.kind}">
       <div class="ch-reason">${esc(m.reason || '')}</div>
       <div class="ch-name">${name}</div>
-      <button class="chestbox ${big ? 'big' : ''}" title="Tap to open!"><span class="lid">🎁</span></button>
+      <button class="chestbox ${big ? 'big' : ''}" title="Tap to open!">${chest(big ? 'gold' : 'lake', big ? 150 : 124)}</button>
       <div class="ch-tap">Tap to open!</div>
       <div class="loot"></div>
       <button class="sp-go" style="visibility:hidden">Awesome! ▸</button>
@@ -285,7 +286,7 @@ export class SparkUI {
   }
   renderSet(m) {
     const set = SETS.find((s) => s.id === m.set);
-    this.root.innerHTML = `<div class="sp-card setdone"><div class="lc-burst">${set.icon}</div><div class="lc-title">Set complete!</div>
+    this.root.innerHTML = `<div class="sp-card setdone"><div class="lc-burst">${badge(set.icon, 'lake', 96)}</div><div class="lc-title">Set complete!</div>
       <div class="lc-sub">You collected every <b>${esc(set.name)}</b> sticker! Here’s a bonus.</div><div class="loot"><div class="lt coins"><span class="ic">🪙</span><b>+150</b><small>coins</small></div></div>
       <button class="sp-go">Hooray! ▸</button></div>`;
     this.root.querySelector('.sp-go').onclick = () => this.close();
@@ -296,7 +297,7 @@ export class SparkUI {
   renderChapter(m) {
     const c = CHAPTERS[m.ch];
     this.root.innerHTML = `<div class="sp-card chapter" style="--s1:${c.sky[0]};--s2:${c.sky[1]}">
-      <div class="cp-art">${c.art}</div>
+      <div class="cp-art">${vista({ seed: m.ch + 3, sky: c.sky, W: 560, H: 170 })}</div>
       <div class="cp-k">New chapter unlocked!</div>
       <div class="cp-t">${STORY_TITLE} · Chapter ${m.ch + 1}</div><div class="cp-n">${esc(c.title)}</div>
       <div class="sp-btns"><button class="sp-go">📖 Read it now!</button><button class="sp-esc ghost">Later</button></div></div>`;
@@ -312,7 +313,7 @@ export class SparkUI {
     const msg = S.story.ch >= CHAPTERS.length ? '' : S.story.day === this.g.learner.day().key && !this.q.some((x) => x.type === 'chapter')
       ? 'The next chapter unlocks tomorrow. Sweet dreams, adventurer!'
       : !trailDone ? `Finish today’s Trail to unlock Chapter ${nextCh + 1}!` : '';
-    this.root.innerHTML = `<div class="sp-card piece"><div class="lc-burst">🪶</div><div class="lc-title">Song Feather piece found!</div>
+    this.root.innerHTML = `<div class="sp-card piece"><div class="lc-burst">${badge('✦', 'lake', 96)}</div><div class="lc-title">Song Feather piece found!</div>
       <div class="lc-sub">${STORY_LINES.foundPiece}</div>
       <div class="feathers">${Array.from({ length: 10 }, (_, i) => `<span class="${S.story.found.includes(i + 1) ? 'got' : ''} ${i + 1 === m.piece ? 'new' : ''}">🪶</span>`).join('')}</div>
       <div class="lc-sub small">${n} of 10 pieces${msg ? ` · ${msg}` : ''}</div>
@@ -327,7 +328,7 @@ export class SparkUI {
     const waiting = this.spark.chapterWaiting();
     const clue = this.spark.currentClue();
     const next = (S.story.ch < CHAPTERS.length ? `Tomorrow: Chapter ${S.story.ch + 1} of ${STORY_TITLE}, new daily quests${st.n ? `, and your 🔥 ${st.n + 1}-day streak` : ''}!` : 'Tomorrow: new daily quests and treasure!');
-    this.root.innerHTML = `<div class="sp-card daydone"><div class="lc-burst">🏆</div><div class="lc-title">Today’s Trail is done!</div>
+    this.root.innerHTML = `<div class="sp-card daydone"><div class="lc-burst">${badge('✓', 'gold', 96)}</div><div class="lc-title">Today’s Trail is done!</div>
       <div class="lc-sub">You are an amazing learner. The rest of today is free adventure time!</div>
       <div class="lc-tiles"><div class="tile"><small>Streak</small><b>🔥 ${st.n}</b></div><div class="tile"><small>New stickers</small><b>${stickersToday}</b></div><div class="tile"><small>Feather pieces</small><b>🪶 ${S.story.found.length}/10</b></div></div>
       ${waiting >= 0 ? `<div class="lc-sub">📖 Chapter ${waiting + 1} is ready to read right now! (Press B, then Skye’s Secret)</div>` : ''}
@@ -347,7 +348,8 @@ export class SparkUI {
     const pages = [...c.lines.map(([who, text]) => ({ who, text })), { who: 'story', text: c.cliff, cliff: true }];
     let i = 0, tok = 0;
     this.root.innerHTML = `<div class="sp-card story" style="--s1:${c.sky[0]};--s2:${c.sky[1]}">
-      <div class="st-head"><div class="st-art">${c.art}</div><div><div class="st-k">${STORY_TITLE} · Chapter ${m.ch + 1}</div><div class="st-t">${esc(c.title)}</div></div>
+      <div class="st-vista">${vista({ seed: m.ch + 3, sky: c.sky, W: 760, H: 150 })}</div>
+      <div class="st-head"><div><div class="st-k">${STORY_TITLE} · Chapter ${m.ch + 1}</div><div class="st-t">${esc(c.title)}</div></div>
         <button class="sp-esc x" title="Close">✕</button></div>
       <div class="st-page"></div>
       <div class="st-foot"><div class="st-dots">${pages.map(() => '<i></i>').join('')}</div>
@@ -380,7 +382,7 @@ export class SparkUI {
       const clue = this.spark.currentClue();
       const last = m.ch === CHAPTERS.length - 1;
       this.root.querySelector('.sp-card').innerHTML = `<div class="st-end">
-        <div class="lc-burst">${last ? '🎶' : '❓'}</div>
+        <div class="lc-burst">${last ? badge('♪', 'gold', 96) : badge('?', 'slate', 96)}</div>
         <div class="lc-title">${last ? 'You are a Keeper of the Song!' : 'To be continued…'}</div>
         <div class="tomorrow">✨ ${esc(c.teaser)}</div>
         ${last ? '<div class="lc-sub">New hat for Skye: 🪶 The Song Feather. New title: Keeper of the Song.</div>' : ''}
@@ -447,13 +449,15 @@ export class SparkUI {
   }
 
   // =================================================================== confetti
+  // little faceted shards in the world's colours (gold, sage, lake, sandstone), fewer than a party popper
   confetti(n = 60, rect) {
-    const cols = ['#ffd23f', '#ff6b9a', '#5aaaf0', '#7be08a', '#a46bff', '#ff9a3c'];
+    n = Math.round(n * 0.45);
+    const cols = ['#e8b84a', '#f2d27a', '#9db08a', '#4a9cc0', '#cf6a3e'];
     const cx = rect ? rect.left + rect.width / 2 : innerWidth / 2, cy = rect ? rect.top + rect.height / 3 : innerHeight * 0.35;
     for (let k = 0; k < n; k++) {
       const p = document.createElement('i');
       const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 320;
-      p.style.cssText = `left:${cx}px;top:${cy}px;background:${cols[k % cols.length]};--dx:${Math.cos(a) * v}px;--dy:${Math.sin(a) * v * 0.7 - 160}px;--r:${Math.random() * 720 - 360}deg;animation-duration:${1.1 + Math.random() * 0.9}s;${Math.random() < 0.3 ? 'border-radius:50%;' : ''}`;
+      p.style.cssText = `left:${cx}px;top:${cy}px;background:${cols[k % cols.length]};--dx:${Math.cos(a) * v}px;--dy:${Math.sin(a) * v * 0.7 - 160}px;--r:${Math.random() * 720 - 360}deg;animation-duration:${1.1 + Math.random() * 0.9}s;clip-path:polygon(50% 0,100% 100%,0 70%);`;
       this.fx.appendChild(p);
       setTimeout(() => p.remove(), 2200);
     }

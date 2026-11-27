@@ -102,7 +102,7 @@ export class Dialogue {
       const tips = ROLE_TIPS[def.role];
       this.say(tips[Math.floor(Math.random() * tips.length)], [{ label: 'Back', fn: () => this.menu() }]);
     } });
-    if (g.world && g.world.puzzleLeft(n) > 0) opts.push({ label: '🎲 Got a puzzle for me?', cls: 'puzzle', fn: () => g.world.npcPuzzle(n) });
+    if (g.world && !g.adventure && g.world.puzzleLeft(n) > 0) opts.push({ label: '🎲 Got a puzzle for me?', cls: 'puzzle', fn: () => g.world.npcPuzzle(n) });
     if (g.ai.enabled && g.profile?.settings?.aiChat !== false) opts.push({ label: '💬 Say something…', cls: 'ai', fn: () => this.freeTalk() });
     opts.push({ label: 'Goodbye', fn: () => this.close(), key: 'Escape' });
     const lines = def.lines || ['Hello.'];

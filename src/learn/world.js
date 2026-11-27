@@ -330,6 +330,7 @@ export class LearnWorld {
 
   // ------------------------------------------------------------------ interaction hooks
   candidates(px, pz, out) {
+    if (this.g.adventure) return;
     for (const s of this.stones) {
       const d = Math.hypot(s.x - px, s.z - pz);
       if (d < 3.2) out.push({ d: d - 1.2, label: `${s.passage.subject === 'social' ? 'Read the history marker' : s.passage.subject === 'science' ? 'Read the ranger’s sign' : 'Read the Lore Stone'}: ${s.passage.title}${this.L.s.codex.includes(s.passage.id) ? ' ✔' : ' ✨'}`, run: () => this.readStone(s) });
@@ -341,7 +342,7 @@ export class LearnWorld {
     // field study prompt (secondary, on Q)
     const pressed = this.qPressed; this.qPressed = false;
     this.studyNear = null;
-    if (!g.challenge.open && !g.ui.modalOpen && !g.dead) {
+    if (!g.adventure && !g.challenge.open && !g.ui.modalOpen && !g.dead) {
       const tgt = this.studyTarget(p.x, p.z);
       if (tgt) {
         this.studyNear = tgt;

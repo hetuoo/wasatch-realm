@@ -219,6 +219,9 @@ async function boot() {
     const save = profiles.readSave(p.id);
     g.learner = new Learner(p);
     g.learner.load(save?.learner);
+    // Adventure players (teens/grown-ups who just want the RPG) get no school layer: no Skye, trail, stickers or study
+    g.adventure = p.mode === 'adventure';
+    document.body.classList.toggle('adventure', g.adventure);
     // rebuild the adventurer in this child's colours
     scene.remove(g.character.root);
     g.character = new Character(toCharacter(p.outfit || {}, p.role === 'parent'), { showCape: false });
@@ -322,7 +325,7 @@ async function boot() {
     g.hud.startAmbient();
     if (!g.started) {
       g.started = true;
-      g.spark.start();
+      if (!g.adventure) g.spark.start();
       g.hud.chat(`Welcome ${returning ? 'back' : 'to the Wasatch Realm'}, ${g.player.name}.`, 'good');
       { const u = g.garage.usable(); if (u.length) g.hud.chat(`${u.map((r) => r.icon).join(' ')} Your ${u.length > 1 ? 'rides are' : u[0].name + ' is'} ready! R hops on · E gets off · Shift+R garage.`, 'good'); }
       if (!returning) {
@@ -361,7 +364,7 @@ async function boot() {
         }
         openCreator({
           profile: p, parent: p.role === 'parent', onCancel: showPicker,
-          onDone: (d) => { p.outfit = d.outfit; p.name = d.name; if (p.role !== 'parent') { p.age = d.age; p.grade = d.grade; } profiles.update(p); showPicker(); },
+          onDone: (d) => { p.outfit = d.outfit; p.name = d.name; if (p.role !== 'parent') { p.age = d.age; p.grade = d.grade; p.mode = d.mode; } profiles.update(p); showPicker(); },
         });
       },
     });
@@ -421,7 +424,7 @@ async function boot() {
     let p = profiles.list.find((x) => x.name === tname);
     if (p && params.has('fresh')) { profiles.remove(p.id); p = null; }
     p ||= parent ? profiles.create({ name: tname, role: 'parent', outfit: { tunic: 0x3f7fd0, hair: 0x2a1a10, hat: 'cap', beard: 'full', top: 'jacket' } })
-      : profiles.create({ name: tname, age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {} });
+      : profiles.create({ name: tname, age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {}, mode: params.get('mode') || 'school' });
     returning = applyProfile(p);
     startGame();
   }
@@ -450,6 +453,7 @@ async function boot() {
     if (g.garage.driving) g.garage.update(dt);       // the ride drives the camera and the player position
     else { g.controller.update(dt); g.garage.update(dt); }
     const view = g.title.update(dt) || g.controller.pos;   // title screen: a slow flight over the valley
+    g.title.diveUpdate(dt);                                  // ...and the dive down to the player when play starts
     g.actions.update(dt);
     g.gathering.update(dt);
     g.combat.update(dt);
@@ -460,8 +464,8 @@ async function boot() {
     g.dialogue.update();
     g.world.update(dt, t);
     g.pad.update(dt);
-    g.guide.update(dt);
-    if (g.started) g.spark.update(dt, t);
+    if (!g.adventure) g.guide.update(dt);
+    if (g.started && !g.adventure) g.spark.update(dt, t);
     interact();
     g.particles.update(dt);
     const p = view;

@@ -46,6 +46,12 @@ Profiles: title screen → pick or create a player (each has its own save `wasat
 Parents: 👪 button → 4-digit PIN → dashboard. `?auto=1&fresh=1` makes a throwaway "Tester" (age 8, grade 2; add `&grade=3`).
 
 ## Title screen, character creator, players
+Look = "Trailhead" (2026-11-27, last layer of style.css): Zilla Slab headings, Figtree text, night-slate panels with gold
+trim and topo contours, chamfered sandstone buttons, paper pages for anything kids read. `src/ui/art.js` draws low-poly SVG
+art (story vistas per chapter, faceted badges, the chest) instead of emoji. Two ways to play, chosen in the creator:
+**Questworld School** (`mode: 'school'`, everything) or **Adventure** (`mode: 'adventure'`: body.adventure hides Skye,
+trail, stickers, study, Paths, NPC puzzles; for teens/adults who want the RPG). `?mode=adventure` for the auto tester.
+Picking a player dives the camera from the flyover to the player (`Title.diveUpdate`). Test: `tools/flow15.mjs`.
 - Title (`src/ui/title.js`): the camera flies around Utah Valley at golden hour behind the menu; logo, player cards with
   3D portraits (`src/ui/stage3d.js` `portrait()`), ✏️ edit look, bottom bar (How to play / Settings / Parents / Full screen).
   The same `#menu` is the pause menu (`.paused`: Resume + the bar, blurred game behind).
@@ -82,6 +88,11 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
 - Optional server for live voices: `npm run serve:public` (`--public`): /api/npc, /api/tutor, /api/guide and /api/stt
   answer 403, ElevenLabs is never called (no names leave the server), only local Kokoro.
 - `public/og.png` is the share picture (`node tools/og.mjs` remakes it).
+- **LIVE at https://wasatchrealm.hetuu.net** (since 2026-11-27): Cloudflare tunnel `hetuu` -> 127.0.0.1:8795, systemd user unit
+  `wasatch-realm` (sandboxed, `--public --serve ~/.local/share/wasatch/live`, no voice programs of its own: uses the local
+  Kokoro/Chatterbox if running). Publish: `tools/deploy.sh` (public build to a temp dir, rsync to the live folder, restart).
+  Public /api/tts: 12 lines/min per visitor, 2 at a time, 200 chars. Listed under Projects on hetuu.net. The edge worker in
+  ~/projects/hetuu-site/edge shows the "right back" page when the PC is off.
 
 ## Voices
 - Skye, the read-along narrator and the story narrator use **Chatterbox** (Resemble AI, MIT, free + local):

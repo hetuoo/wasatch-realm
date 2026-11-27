@@ -40,7 +40,7 @@ function tailgateTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 96;
   const x = c.getContext('2d');
   x.clearRect(0, 0, 512, 96);
-  x.font = '800 72px Nunito, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '800 72px Figtree, Arial Black, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.fillStyle = 'rgba(20,21,23,0.9)'; x.fillText('TACOMA', 256, 50);
   x.fillStyle = 'rgba(150,155,160,0.55)'; x.fillText('TACOMA', 256, 47);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;

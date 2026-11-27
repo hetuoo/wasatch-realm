@@ -2,7 +2,7 @@
 // `reveal` (hint step 2) adds labels, counts and jump arcs — the scaffold, never the answer by itself.
 const INK = '#3b2a17', SOFT = '#8a6a3a', ACC = '#e0902a', BLUE = '#3f7fd0', GREEN = '#3f9f5a';
 const svg = (w, h, body, extra = '') => `<svg viewBox="0 0 ${w} ${h}" width="${Math.round(w)}" height="${Math.round(h)}" class="lv" ${extra} xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
-const T = (x, y, s, size = 14, fill = INK, anchor = 'middle', weight = 700) => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}" font-family="Nunito, sans-serif">${s}</text>`;
+const T = (x, y, s, size = 14, fill = INK, anchor = 'middle', weight = 700) => `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" font-weight="${weight}" font-family="Figtree, sans-serif">${s}</text>`;
 const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
 const R = {

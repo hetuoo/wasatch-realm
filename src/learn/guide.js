@@ -149,7 +149,7 @@ export class Guide {
     document.getElementById('tb-skye')?.addEventListener('click', () => this.toggleChat());
     addEventListener('keydown', (e) => {
       if (e.target && e.target.tagName === 'INPUT') return;
-      if (!this.g.started || this.g.challenge.open || this.g.paused?.() || e.repeat) return;
+      if (!this.g.started || this.g.adventure || this.g.challenge.open || this.g.paused?.() || e.repeat) return;
       if (e.code === 'Escape' && this.chatOpen) { this.toggleChat(false); e.preventDefault(); return; }
       if (e.code === 'KeyH') { this.toggleChat(); e.preventDefault(); return; }
       if (this.chatOpen) return;

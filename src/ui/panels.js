@@ -52,7 +52,7 @@ export class UI {
       return;
     }
     if (e.code === 'Escape' && this.modal) { this.closeModal(); e.preventDefault(); return; }
-    const map = { KeyI: 'pack', KeyG: 'gear', KeyK: 'skills', KeyJ: 'quests', KeyL: 'quests', KeyP: 'paths' };
+    const map = { KeyI: 'pack', KeyG: 'gear', KeyK: 'skills', KeyJ: 'quests', KeyL: 'quests', ...(this.g.adventure ? {} : { KeyP: 'paths' }) };
     if (map[e.code]) { this.panelOpen && this.tab === map[e.code] ? this.closePanel() : this.openPanel(map[e.code]); }
     if (e.code === 'Tab') { this.panelOpen ? this.closePanel() : this.openPanel(this.tab); e.preventDefault(); }
   }

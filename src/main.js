@@ -38,6 +38,7 @@ import { stageOf } from './learn/stage.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
 import { Post, defaultTier } from './world/post.js';
+import { addDetail } from './world/detail.js';
 import { Garage } from './game/vehicles.js';
 
 const params = new URLSearchParams(location.search);
@@ -103,6 +104,10 @@ async function boot() {
     solid: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
     glow: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xffbf5e, emissiveIntensity: 0 }),
   };
+  if (!lowGfx) {
+    addDetail(townMats.solid);                                                  // stone courses, cobbles, shingles
+    addDetail(terrain.material, { stone: false, roofs: false, grain: 0.09, cobbleSat: 0.22 });   // cobbled plazas + ground grain
+  }
   const builder = new TownBuilder(terrain, colliders);
   builder.buildAll(scene, townMats);
 
@@ -483,7 +488,18 @@ async function boot() {
     saveTimer += dt;
     if (saveTimer > 5 && g.started) { saveTimer = 0; save_(); }
     frames++; fpsT += dt;
-    if (fpsT > 1) { window.__fps = frames / fpsT; frames = 0; fpsT = 0; }
+    if (fpsT > 1) {
+      window.__fps = frames / fpsT; frames = 0; fpsT = 0;
+      // adaptive resolution: drop the render scale a notch when the frame rate sags, creep back up when there's headroom
+      if (document.visibilityState === 'visible' && g.started) {
+        const f = window.__fps, maxR = Math.min(devicePixelRatio, tier === 'low' ? 1 : tier === 'medium' ? 1.5 : 2), minR = Math.min(maxR, 0.6);
+        let r = renderer.getPixelRatio();
+        if (f < 50 && r > minR + 0.01) { r = Math.max(minR, r - 0.15); g._good = 0; }
+        else if (f > 58) { if (++g._good >= 6 && r < maxR - 0.01) { r = Math.min(maxR, r + 0.1); g._good = 0; } }
+        else g._good = 0;
+        if (Math.abs(r - renderer.getPixelRatio()) > 0.001) { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); g.post.setSize(innerWidth, innerHeight); }
+      }
+    }
     requestAnimationFrame(frame);
   }
   await step(100, 'Ready!');

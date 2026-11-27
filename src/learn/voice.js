@@ -21,7 +21,7 @@ export class Voice {
     try { this.manifest = await (await fetch('./voices/manifest.json')).json(); } catch { this.manifest = {}; }
     // Skye's new voice switches on once all of her lines are recorded (bake-voices writes the marker), or with ?voice=new
     const q = new URLSearchParams(location.search).get('voice');
-    this.newVoice = q === 'new' || (q !== 'old' && !!this.manifest.__el_complete);
+    this.newVoice = q === 'new' || (q !== 'old' && !!this.manifest.__voices_complete);
   }
   // the voice to use for a speaker right now (the new voice, or its fallback until it's ready)
   cast(speaker, def) {

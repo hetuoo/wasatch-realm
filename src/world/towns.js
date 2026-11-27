@@ -838,7 +838,17 @@ export class TownBuilder {
   flush(scene, materials) {
     // one mesh per settlement so frustum + shadow culling stay cheap
     if (!this.solid.empty) {
-      const m = new THREE.Mesh(this.solid.build(), materials.solid);
+      const geo = this.solid.build();
+      // contact shading: walls, posts and stalls darken toward the ground, and buildings in hollows sit in shade
+      const P = geo.attributes.position, Cc = geo.attributes.color, T = this.t;
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        const above = y - T.heightAt(x, z);
+        const k = (0.68 + 0.32 * Math.min(1, Math.max(0, above) / 1.6)) * (0.75 + 0.25 * Math.pow(T.aoAt(x, z), 1.5));
+        Cc.setXYZ(i, Cc.getX(i) * k, Cc.getY(i) * k, Cc.getZ(i) * k);
+      }
+      Cc.needsUpdate = true;
+      const m = new THREE.Mesh(geo, materials.solid);
       m.castShadow = m.receiveShadow = true;
       m.matrixAutoUpdate = false;
       scene.add(m);

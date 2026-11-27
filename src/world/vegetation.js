@@ -328,6 +328,7 @@ export class Vegetation {
           const sy = tr.s * (0.9 + (tr.hue - 0.5) * 0.2);
           im.setMatrixAt(idx, mtx.compose(pos.set(tr.x, y, tr.z), q, scl.set(tr.s, sy, tr.s)));
           // tint: brightness + a touch of hue drift
+          tr.tint *= 0.6 + 0.4 * Math.pow(t.aoAt(tr.x, tr.z), 1.6);   // trees in gullies sit in shade
           col.setRGB(tr.tint, tr.tint, tr.tint);
           if (sp === 'maple') col.setRGB(tr.tint * 1.05, tr.tint * (0.75 + tr.hue * 0.5), tr.tint * 0.8);
           if (sp === 'aspen') col.setRGB(tr.tint, tr.tint * (0.85 + tr.hue * 0.25), tr.tint * (0.6 + tr.hue * 0.5));

@@ -84,17 +84,28 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
 - `public/og.png` is the share picture (`node tools/og.mjs` remakes it).
 
 ## Voices
-- Skye, the read-along narrator and the story narrator use ElevenLabs voice `el_jessica` (cast.js `EL_VOICES`, model
-  eleven_multilingual_v2), recorded ahead of time: `npm run bake-voices -- --el-only [--limit=N]`. Key:
-  ELEVENLABS_API_KEY or ~/.config/wasatch/elevenlabs.key (falls back to ~/.config/jev/elevenlabs.key, Hetu's).
-- About 140,000 characters (3,707 lines). The account is on a 10,000-character/month plan, so as of 2026-11-26 only 52
-  lines are recorded. Until all are done the game keeps the old Kokoro voice (`fb` in cast.js); bake writes
-  `__el_complete` to the manifest when finished and the new voice switches on. Preview anytime: `?voice=new` (old: `?voice=old`).
-- Live lines (the child's name) go to ElevenLabs flash through /api/tts when the server has the key, else Kokoro.
+- Skye, the read-along narrator and the story narrator use **Chatterbox** (Resemble AI, MIT, free + local):
+  `tools/chatterbox_server.py` on :8790, venv `~/.local/share/wasatch/chatterbox` (Python 3.12, torch 2.6 cu124,
+  needs setuptools<81 for the watermark lib). Voice `cb_skye` = zero-shot clone of `tools/voices/skye_ref.wav`
+  (11 s of her Kokoro voice), so she still sounds like Skye, just natural. Turbo model by default.
+- GPU only if >2.6 GB is free (Hetu's llama-server + the browser usually leave ~2 GB on the 4 GB card), otherwise CPU:
+  ~13-19 s per line, so recording everything (3,707 lines) takes ~13 h at nice 15.
+  `npm run bake-voices -- --new-only` (resumable; starts the server itself). Started 2026-11-26.
+- Until every line is recorded the game keeps the old Kokoro voice (`fb` in cast.js); bake writes `__voices_complete`
+  into the manifest when done and the new voice switches on. Preview the recorded part: `?voice=new` (`?voice=old`).
+- Live lines (the child's name): Chatterbox only if it runs on a GPU, else Kokoro. vite ignores public/voices (bake writes there for hours).
+- ElevenLabs (`el_*`, cast.js EL_VOICES) still works in the pipeline but the account is 10k chars/month: unused.
 
 ## Graphics tiers (`src/world/post.js`)
 low (phones: no post, no grass/shadows) · medium (MSAA target, bloom, colour grade + vignette) · high (+ pixel ratio 2,
-4096 shadow map). Settings → Graphics, or `?gfx=low|medium|high`. Tried three's GTAO ambient occlusion: it blackened
+4096 shadow map). Adaptive resolution in the main loop: below 50 fps the render scale drops 0.15 a second (to 0.6),
+above 58 fps for 6 s it creeps back up.
+World look (overhaul step 1, 2026-11-26): baked sky visibility per terrain grid point (`terrain.buildAO`, also darkens
+trees in hollows and the grass/minimap colours), building bases darken toward the ground (towns.js flush), smoother
+terrain colour bands (sage on dry benches, soft-edged scrub oak groves instead of per-face confetti, less facet jitter),
+half-road edge triangles (no stair-step roads), and `src/world/detail.js`: shader detail on towns + terrain (stone courses
+on grey walls, cobbles on plazas, shingle rows on roofs, faint grain; fades out by 90 units). `node tools/views.mjs <dir>`
+renders six fixed scenic shots for before/after. Settings → Graphics, or `?gfx=low|medium|high`. Tried three's GTAO ambient occlusion: it blackened
 the terrain at this world's scale (40 m/unit, 4.2 km far plane), removed; AO is a todo (baked vertex AO is the likely route).
 Character options contact sheets: `node tools/looks-sheet.mjs <outdir>` (all hair/hats/tops/faces/capes).
 

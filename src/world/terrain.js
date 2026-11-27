@@ -5,12 +5,14 @@ import { fbm, hash2, clamp, smooth } from '../util/noise.js';
 export const M_PER_UNIT = 40;
 export const VEX = 2.2;
 export const BASE_M = 1268; // lowest point (Great Salt Lake shore)
-export const CHUNK = 32;    // cells per terrain chunk
+export const CHUNK = 32;
+const _edge = new THREE.Color();    // cells per terrain chunk
 
 const C = (hex) => new THREE.Color(hex);
 export const PAL = {
-  grass: C(0x7cc35a), grassLight: C(0xa3d468), grassDry: C(0xc8c46a), meadow: C(0x8fcf5e),
-  foothill: C(0x98b552), scrubOrange: C(0xd8913f), scrubRed: C(0xc85a3c), scrubGold: C(0xe0b648),
+  grass: C(0x86b85e), grassLight: C(0xa0c86a), grassDry: C(0xc4bf6c), meadow: C(0x8fcf5e),
+  sage: C(0x9fae78), sageDark: C(0x7f9364),   // sagebrush on the dry lower slopes, very Utah
+  foothill: C(0x92ad55), scrubOrange: C(0xd8913f), scrubRed: C(0xc85a3c), scrubGold: C(0xe0b648),
   forest: C(0x4e8c3f), forestDark: C(0x3c7038), alpine: C(0x86a85a),
   rock: C(0x948f88), rockDark: C(0x6f6a67), rockWarm: C(0xa58e76), snow: C(0xf3f6fb),
   sand: C(0xe7d59c), salt: C(0xf1efe6), lakebed: C(0xbfae82), saltbed: C(0xd9d3bf),
@@ -131,8 +133,9 @@ export class Terrain {
     const m = this.yToM(y);
     const slope = 1 - ny; // 0 flat .. ~1 cliff
     const n1 = fbm(x * 0.004, z * 0.004, 3);
-    const n2 = fbm(x * 0.02 + 40, z * 0.02 - 13, 2);
-    const jitter = 0.94 + hash2(Math.floor(x * 7.3), Math.floor(z * 5.1)) * 0.1;
+    const n2 = fbm(x * 0.011 + 40, z * 0.011 - 13, 3);       // patches big enough to read as groves, not confetti
+    const n3 = fbm(x * 0.0025 - 70, z * 0.0025 + 9, 2);      // broad wet/dry regions
+    const jitter = 0.975 + hash2(Math.floor(x * 7.3), Math.floor(z * 5.1)) * 0.05;   // a whisper of facet variation
 
     if (flags.water) {
       out.copy(flags.water === 2 ? PAL.saltbed : PAL.lakebed);
@@ -151,14 +154,18 @@ export class Terrain {
       // vegetation band by elevation
       const e = m + n1 * 120;
       let base = out;
-      if (e < 1500) base.copy(PAL.grass).lerp(PAL.grassLight, smooth(-0.2, 0.6, n1 + n2 * 0.3));
-      else if (e < 1750) base.copy(PAL.grassLight).lerp(PAL.foothill, smooth(1500, 1750, e));
-      else if (e < 2150) {
-        // autumn scrub oak + maple on the foothills, the Wasatch signature
-        base.copy(PAL.foothill);
-        if (n2 > 0.35) base.lerp(PAL.scrubRed, 0.75);
-        else if (n2 > 0.15) base.lerp(PAL.scrubOrange, 0.7);
-        else if (n2 < -0.45) base.lerp(PAL.scrubGold, 0.6);
+      if (e < 1500) {
+        base.copy(PAL.grass).lerp(PAL.grassLight, smooth(-0.2, 0.6, n1 + n2 * 0.3));
+        base.lerp(PAL.sage, smooth(0.05, 0.5, n3) * 0.55);             // drier benches turn to sage
+      } else if (e < 1750) {
+        base.copy(PAL.grassLight).lerp(PAL.foothill, smooth(1500, 1750, e));
+        base.lerp(PAL.sage, smooth(-0.1, 0.45, n3 - n2 * 0.3) * 0.6);
+      } else if (e < 2150) {
+        // autumn scrub oak + maple on the foothills, the Wasatch signature: soft-edged groves
+        base.copy(PAL.foothill).lerp(PAL.sageDark, smooth(0.1, 0.5, n3) * 0.4);
+        base.lerp(PAL.scrubOrange, smooth(0.08, 0.32, n2) * 0.7);
+        base.lerp(PAL.scrubRed, smooth(0.3, 0.55, n2) * 0.6);
+        base.lerp(PAL.scrubGold, smooth(-0.35, -0.6, n2) * 0.55);
         base.lerp(PAL.forest, smooth(1950, 2150, e));
       } else if (e < 2900) base.copy(PAL.forest).lerp(PAL.forestDark, smooth(-0.1, 0.5, n2));
       else if (e < 3150) base.copy(PAL.alpine).lerp(PAL.forestDark, smooth(3000, 2900, e));
@@ -174,6 +181,34 @@ export class Terrain {
     return out;
   }
 
+  // Baked sky visibility per grid point: how much of the sky each spot can see (8 directions, out to ~16 cells).
+  // Valleys, gullies, the feet of cliffs come out darker; ridges stay bright. Used for terrain and vegetation shading.
+  buildAO() {
+    const N = this.N, ao = new Float32Array(N * N), steps = [1, 2, 3, 5, 8, 12, 16];
+    const dirs = []; for (let a = 0; a < 8; a++) dirs.push([Math.cos(a * Math.PI / 4), Math.sin(a * Math.PI / 4)]);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const h0 = this.h[j * N + i];
+      let occ = 0;
+      for (const [dx, dz] of dirs) {
+        let best = 0;
+        for (const s of steps) {
+          const ii = Math.round(i + dx * s), jj = Math.round(j + dz * s);
+          if (ii < 0 || jj < 0 || ii >= N || jj >= N) break;
+          const rise = (this.h[jj * N + ii] - h0) / (s * this.cx);
+          if (rise > best) best = rise;
+        }
+        occ += best / Math.sqrt(1 + best * best);   // sine of the horizon angle
+      }
+      ao[j * N + i] = 1 - occ / 8;
+    }
+    this.ao = ao;
+  }
+  aoAt(x, z) {
+    if (!this.ao) return 1;
+    const i = clamp(Math.round(this.gx(x)), 0, this.N - 1), j = clamp(Math.round(this.gz(z)), 0, this.N - 1);
+    return this.ao[j * this.N + i];
+  }
+
   buildMeshes(scene) {
     const N = this.N;
     // shore flag: land vertex next to water
@@ -185,6 +220,7 @@ export class Terrain {
       if (w) this.shore[k] = w;
     }
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    this.buildAO();
     const col = new THREE.Color();
     const flags = {};
     const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
@@ -206,11 +242,20 @@ export class Terrain {
         flags.water = wa && wb && wc ? wa : 0;
         flags.pit = this.pit && this.pit[ka] && this.pit[kb] && this.pit[kc] ? this.pit[ka] : 0;
         flags.plaza = this.plaza[ka] + this.plaza[kb] + this.plaza[kc] >= 2;
-        flags.road = this.road[ka] + this.road[kb] + this.road[kc] >= 2;
+        const roads = this.road[ka] + this.road[kb] + this.road[kc], plazas = this.plaza[ka] + this.plaza[kb] + this.plaza[kc];
+        flags.road = roads >= 2;
         const f = this.field[ka] || this.field[kb] || this.field[kc];
         flags.field = this.field[ka] && this.field[kb] && this.field[kc] ? f : 0;
         flags.shore = !flags.water && (wa || wb || wc || ((this.shore[ka] && this.shore[kb]) ? this.shore[ka] : 0));
         this.faceColor(cxp, czp, cyp, ny, flags, col);
+        // soften road/plaza edges: a triangle with one road corner is half road (no stair-step edges)
+        if (!flags.water && !flags.road && !flags.plaza && (roads === 1 || plazas === 1)) {
+          const edge = this.faceColor(cxp, czp, cyp, ny, { road: roads === 1, plaza: plazas === 1 && roads !== 1 }, _edge);
+          col.lerp(edge, 0.45);
+        }
+        // baked sky visibility: creases and valley floors a touch darker
+        const ao = (this.ao[ka] + this.ao[kb] + this.ao[kc]) / 3;
+        col.multiplyScalar(0.58 + 0.42 * Math.pow(ao, 1.6));
         for (const v of [a, b, c]) {
           pos[p] = v.x; pos[p + 1] = v.y; pos[p + 2] = v.z;
           colr[p] = col.r; colr[p + 1] = col.g; colr[p + 2] = col.b;
@@ -280,6 +325,7 @@ export class Terrain {
         // hillshade
         const sh = shade ? (this.H(i - 1, j - 1) - this.H(i + 1, j + 1)) * 0.06 : 0;
         col.multiplyScalar(clamp(1 + sh, 0.6, 1.35));
+        if (this.ao) col.multiplyScalar(0.58 + 0.42 * Math.pow(this.ao[k], 1.6));   // grass blades + map share the terrain's shading
       }
       col.convertLinearToSRGB();
       img.data[k * 4] = col.r * 255; img.data[k * 4 + 1] = col.g * 255;

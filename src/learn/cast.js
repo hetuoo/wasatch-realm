@@ -1,10 +1,11 @@
 // Who speaks with which Kokoro voice. Shared by the game and tools/bake-voices.mjs.
 // Kokoro voice ids: af_* / am_* = American female / male, bf_* / bm_* = British.
 export const CAST = {
-  // Skye (and the narrators who share her voice): a natural ElevenLabs voice, recorded ahead of time by bake-voices.
-  // `fb` is the old Kokoro voice, used until every el_ line has been recorded (or for live lines without ElevenLabs).
-  skye: { voice: 'el_jessica', speed: 1.0, pitch: 1.35, fb: { voice: 'af_heart', speed: 1.06 } },
-  reader: { voice: 'el_jessica', speed: 0.92, pitch: 1.05, fb: { voice: 'af_heart', speed: 0.9 } },   // read-along narrator: Skye, a little slower
+  // Skye (and the narrators who share her voice): Chatterbox, free and local (tools/chatterbox_server.py), cloned from a
+  // clip of her Kokoro voice so she still sounds like herself, just natural. Recorded ahead of time by bake-voices.
+  // `fb` is the old Kokoro voice, used until every new line has been recorded (and for live lines on a CPU-only server).
+  skye: { voice: 'cb_skye', speed: 1.0, pitch: 1.35, fb: { voice: 'af_heart', speed: 1.06 } },
+  reader: { voice: 'cb_skye', speed: 0.92, pitch: 1.05, fb: { voice: 'af_heart', speed: 0.9 } },   // read-along narrator: Skye, a little slower
   wren: { voice: 'af_bella', speed: 1.05, pitch: 1.1 },
   ingrid: { voice: 'bf_emma', speed: 0.98, pitch: 1.0 },
   ostrander: { voice: 'am_onyx', speed: 0.95, pitch: 0.8 },
@@ -36,7 +37,7 @@ export const CAST = {
   hattie: { voice: 'af_kore', speed: 1.1, pitch: 1.15 },
   rosa: { voice: 'af_alloy', speed: 1.0, pitch: 1.0 },
   // Skye's Secret (the daily story)
-  story: { voice: 'el_jessica', speed: 0.95, pitch: 1.05, fb: { voice: 'af_heart', speed: 0.94 } },   // narrator: Skye's voice, storytelling pace
+  story: { voice: 'cb_skye', speed: 0.95, pitch: 1.05, fb: { voice: 'af_heart', speed: 0.94 } },   // narrator: Skye's voice, storytelling pace
   magnus: { voice: 'am_puck', speed: 1.12, pitch: 1.15 },   // the show-off magpie
   azure: { voice: 'bf_lily', speed: 0.9, pitch: 1.0 },      // Skye's grandmother
 };
@@ -53,6 +54,8 @@ export function voiceFor(speaker, def) {
 }
 
 // Stable key for a spoken line (used for the pre-recorded voice files)
+// Voices that aren't Kokoro: cb_* = Chatterbox (local), el_* = ElevenLabs (cloud, needs a paid quota; unused for now)
+export const isNewVoice = (v) => /^(cb|el)_/.test(v);
 // ElevenLabs voices by our name -> their voice id + how they should sound
 export const EL_VOICES = {
   el_jessica: { id: 'cgSgspJ2msm6clMCkdW9', settings: { stability: 0.4, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true } },   // bright, warm, playful

@@ -27,6 +27,7 @@ const EL_KEY = (() => {
   return null;
 })();
 const { EL_VOICES, EL_MODEL } = await import('../src/learn/cast.js');
+const CB_URL = process.env.CB_URL || 'http://127.0.0.1:8790';
 if (PUBLIC) console.log('[public] AI chat, tutor and microphone are OFF');
 
 const client = new Anthropic();
@@ -291,6 +292,16 @@ const server = http.createServer(async (req, res) => {
       const j = JSON.parse(await readBody(req));
       const text = String(j.text || '').slice(0, 600);
       const el = EL_VOICES[j.voice];
+      // Chatterbox (local, natural): only live when it runs on a GPU; on a CPU a line takes ~15 s, so use Kokoro instead
+      if (/^cb_/.test(j.voice)) {
+        try {
+          const h = await (await fetch(CB_URL + '/health', { signal: AbortSignal.timeout(800) })).json();
+          if (h.device === 'cuda') {
+            const r = await fetch(CB_URL + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice: j.voice, speed: j.speed }), signal: AbortSignal.timeout(9000) });
+            if (r.ok) { const buf = Buffer.from(await r.arrayBuffer()); res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': buf.length, 'cache-control': 'public, max-age=31536000' }); return res.end(buf); }
+          }
+        } catch {}
+      }
       if (el && EL_KEY) {
         const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${el.id}?output_format=mp3_44100_96`, {
           method: 'POST', headers: { 'xi-api-key': EL_KEY, 'content-type': 'application/json' },
@@ -304,7 +315,7 @@ const server = http.createServer(async (req, res) => {
         console.error('[tts] ElevenLabs', r.status);
       }
       // Kokoro (local): the line's own voice, or the fallback voice for an ElevenLabs speaker
-      const kv = el ? j.fb : j;
+      const kv = el || /^cb_/.test(j.voice) ? j.fb : j;
       if (!kv?.voice) throw new Error('no voice');
       const r = await fetch(TTS_URL + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice: kv.voice, speed: kv.speed }) });
       if (!r.ok) throw new Error('tts ' + r.status);

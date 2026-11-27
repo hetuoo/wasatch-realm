@@ -25,5 +25,6 @@ export default {
   base: './',
   build: { chunkSizeWarningLimit: 2000 },
   plugins: [voices()],
-  server: { proxy: { '/api': 'http://localhost:8787' } },
+  // public/voices fills up while bake-voices runs for hours: don't watch it (thousands of new files once crashed vite)
+  server: { proxy: { '/api': 'http://localhost:8787' }, watch: { ignored: ['**/public/voices/**'] } },
 };

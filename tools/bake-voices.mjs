@@ -1,12 +1,12 @@
 // Pre-records every scripted line in its character's voice -> public/voices/*.mp3 + manifest.json
-//   Kokoro voices locally; el_* voices (Skye) through ElevenLabs (key: ELEVENLABS_API_KEY or ~/.config/wasatch/elevenlabs.key)
-//   npm run bake-voices [-- --el-only] [-- --limit=N]   (starts the Kokoro server itself if needed; safe to re-run, skips done lines)
+//   Kokoro voices locally; cb_* (Skye) through Chatterbox (tools/chatterbox_server.py, local); el_* through ElevenLabs
+//   npm run bake-voices [-- --new-only] [-- --limit=N]   (starts the Kokoro server itself if needed; safe to re-run, skips done lines)
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, execFileSync } from 'node:child_process';
 import { collectLines } from './voice-lines.mjs';
-import { lineKey, EL_VOICES, EL_MODEL } from '../src/learn/cast.js';
+import { lineKey, EL_VOICES, EL_MODEL, isNewVoice } from '../src/learn/cast.js';
 const OUT = path.resolve('public/voices');
 const TTS = process.env.TTS_URL || 'http://127.0.0.1:8788';
 fs.mkdirSync(OUT, { recursive: true });
@@ -14,15 +14,16 @@ const manPath = path.join(OUT, 'manifest.json');
 const manifest = fs.existsSync(manPath) ? JSON.parse(fs.readFileSync(manPath, 'utf8')) : {};
 
 const lines = collectLines();
-// options: --el-only (just the ElevenLabs voices)  --limit=N (record at most N lines this run, e.g. a sample)
+// options: --new-only (just the new voices: Chatterbox cb_*, ElevenLabs el_*)  --limit=N (at most N lines this run)
 const ARG = (k) => process.argv.find((a) => a.startsWith(k));
 const LIMIT = +(ARG('--limit=')?.split('=')[1] || Infinity);
-const isEl = (l) => l.v.voice.startsWith('el_');
+const isEl = (l) => isNewVoice(l.v.voice);
+const CB = process.env.CB_URL || 'http://127.0.0.1:8790';
 const seen = new Set();
 let todo = lines.filter((l) => { const k = lineKey(l.v.voice, l.v.speed, l.text); if (manifest[k] || seen.has(k)) return false; seen.add(k); return true; });
 const elLeft = todo.filter(isEl).length;
-if (process.argv.includes('--el-only')) todo = todo.filter(isEl);
-console.log(`${lines.length} lines, ${todo.length} still to record (${elLeft} in ElevenLabs voices${elLeft ? ', ~' + todo.filter(isEl).reduce((a, l) => a + l.text.length, 0) + ' characters' : ''})`);
+if (process.argv.includes('--new-only') || process.argv.includes('--el-only')) todo = todo.filter(isEl);
+console.log(`${lines.length} lines, ${todo.length} still to record (${elLeft} in new voices${elLeft ? ', ~' + todo.filter(isEl).reduce((a, l) => a + l.text.length, 0) + ' characters' : ''})`);
 todo = todo.slice(0, LIMIT);
 const EL_KEY = process.env.ELEVENLABS_API_KEY || (() => { for (const f of ['.config/wasatch/elevenlabs.key', '.config/jev/elevenlabs.key']) { try { return fs.readFileSync(path.join(os.homedir(), f), 'utf8').trim(); } catch {} } return null; })();
 async function elevenWav(l) {
@@ -42,7 +43,7 @@ async function elevenWav(l) {
 
 // ---- make sure the voice server is up
 async function up() { try { return (await fetch(TTS + '/health')).ok; } catch { return false; } }
-let child = null;
+let child = null, cbChild = null;
 if (todo.some((l) => !isEl(l)) && !(await up())) {
   const py = process.env.KOKORO_PY || path.join(os.homedir(), 'kokoro/bin/python');
   console.log('starting voice server...');
@@ -56,7 +57,11 @@ async function record(l) {
   const key = lineKey(l.v.voice, l.v.speed, l.text);
   try {
     const file = key + '.mp3';
-    if (isEl(l)) {
+    if (l.v.voice.startsWith('cb_')) {
+      const r = await fetch(CB + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: l.text, voice: l.v.voice, speed: l.v.speed }) });
+      if (!r.ok) throw new Error('chatterbox ' + r.status);
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', 'pipe:0', '-ac', '1', '-af', 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse,apad=pad_dur=0.08', '-codec:a', 'libmp3lame', '-q:a', '6', path.join(OUT, file)], { input: Buffer.from(await r.arrayBuffer()) });
+    } else if (isEl(l)) {
       const { pcm } = await elevenWav(l);
       execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', 'pipe:0', '-af', 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse,apad=pad_dur=0.08', '-codec:a', 'libmp3lame', '-q:a', '5', path.join(OUT, file)], { input: pcm });
     } else {
@@ -69,15 +74,27 @@ async function record(l) {
   } catch (e) { console.log('skip', l.v.voice, l.text.slice(0, 40), e.message); if (/40[13]/.test(e.message)) process.exit(1); }
 }
 // ElevenLabs lines three at a time (their limit is per account), Kokoro lines one at a time
-const el = todo.filter(isEl), ko = todo.filter((l) => !isEl(l));
+const el = todo.filter((l) => l.v.voice.startsWith('el_')), cb = todo.filter((l) => l.v.voice.startsWith('cb_')), ko = todo.filter((l) => !isEl(l));
 await Promise.all([0, 1, 2].map(async (w) => { for (let i = w; i < el.length; i += 3) await record(el[i]); }));
+if (cb.length) {
+  // the Chatterbox server (started here if it isn't running, at low priority so the computer stays usable)
+  const cbUp = async () => { try { return (await fetch(CB + '/health')).ok; } catch { return false; } };
+  if (!(await cbUp())) {
+    const py = process.env.CB_PY || path.join(os.homedir(), '.local/share/wasatch/chatterbox/bin/python');
+    console.log('starting the Chatterbox voice server (first start takes a few minutes)...');
+    cbChild = spawn('nice', ['-n', '15', py, 'tools/chatterbox_server.py'], { stdio: ['ignore', 'ignore', 'inherit'] });
+    for (let i = 0; i < 900 && !(await cbUp()); i++) await new Promise((r) => setTimeout(r, 2000));
+  }
+  for (const l of cb) await record(l);
+}
 for (const l of ko) await record(l);
 // Skye's new voice goes live in the game once every ElevenLabs line is recorded
 const stillEl = lines.filter((l) => isEl(l) && !manifest[lineKey(l.v.voice, l.v.speed, l.text)]).length;
-if (!stillEl) manifest.__el_complete = 1; else delete manifest.__el_complete;
-console.log(stillEl ? `${stillEl} ElevenLabs lines still to record (Skye keeps her old voice until they're done; preview with ?voice=new)` : 'all ElevenLabs lines recorded: Skye uses her new voice');
+delete manifest.__el_complete;
+if (!stillEl) manifest.__voices_complete = 1; else delete manifest.__voices_complete;
+console.log(stillEl ? `${stillEl} new-voice lines still to record (Skye keeps her old voice until they're done; preview with ?voice=new)` : 'all new-voice lines recorded: Skye uses her new voice');
 fs.writeFileSync(manPath, JSON.stringify(manifest));
 const size = fs.readdirSync(OUT).reduce((a, f) => a + fs.statSync(path.join(OUT, f)).size, 0);
 console.log(`done: ${Object.keys(manifest).length} lines recorded, ${(size / 1e6).toFixed(1)} MB`);
-child?.kill();
+child?.kill(); cbChild?.kill();
 process.exit(0);

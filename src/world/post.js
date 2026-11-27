@@ -22,7 +22,7 @@ export function defaultTier() {
 
 // A gentle grade: a little contrast and saturation, warm highlights / cool shadows, vignette.
 const Grade = {
-  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.1 }, uContrast: { value: 1.03 }, uVignette: { value: 0.2 }, uWarm: { value: 0.03 }, uNight: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uSat: { value: 1.02 }, uContrast: { value: 1.03 }, uVignette: { value: 0.2 }, uWarm: { value: 0.03 }, uNight: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float uSat, uContrast, uVignette, uWarm, uNight; varying vec2 vUv;

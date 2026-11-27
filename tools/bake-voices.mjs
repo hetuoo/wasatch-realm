@@ -71,21 +71,36 @@ async function record(l) {
     }
     manifest[key] = file;
     if (++n % 10 === 0) { fs.writeFileSync(manPath, JSON.stringify(manifest)); console.log(`${n}/${todo.length}  (${Math.round((Date.now() - t0) / 1000)}s)`); }
-  } catch (e) { console.log('skip', l.v.voice, l.text.slice(0, 40), e.message); if (/40[13]/.test(e.message)) process.exit(1); }
+    return true;
+  } catch (e) { console.log('skip', l.v.voice, l.text.slice(0, 40), e.message); if (/40[13]/.test(e.message)) process.exit(1); return false; }
 }
 // ElevenLabs lines three at a time (their limit is per account), Kokoro lines one at a time
 const el = todo.filter((l) => l.v.voice.startsWith('el_')), cb = todo.filter((l) => l.v.voice.startsWith('cb_')), ko = todo.filter((l) => !isEl(l));
 await Promise.all([0, 1, 2].map(async (w) => { for (let i = w; i < el.length; i += 3) await record(el[i]); }));
 if (cb.length) {
   // the Chatterbox server (started here if it isn't running, at low priority so the computer stays usable)
-  const cbUp = async () => { try { return (await fetch(CB + '/health')).ok; } catch { return false; } };
-  if (!(await cbUp())) {
+  const cbUp = async () => { try { return (await fetch(CB + '/health', { signal: AbortSignal.timeout(5000) })).ok; } catch { return false; } };
+  const startCb = async () => {
+    try { cbChild?.kill(); } catch {}
     const py = process.env.CB_PY || path.join(os.homedir(), '.local/share/wasatch/chatterbox/bin/python');
     console.log('starting the Chatterbox voice server (first start takes a few minutes)...');
     cbChild = spawn('nice', ['-n', '15', py, 'tools/chatterbox_server.py'], { stdio: ['ignore', 'ignore', 'inherit'] });
     for (let i = 0; i < 900 && !(await cbUp()); i++) await new Promise((r) => setTimeout(r, 2000));
+  };
+  if (!(await cbUp())) await startCb();
+  // the server can die mid-run (e.g. the GPU runs out of memory when games/tests use it): restart it and retry
+  // the line instead of skipping everything that's left
+  let fails = 0;
+  for (const l of cb) {
+    let ok = await record(l);
+    for (let tries = 0; !ok && tries < 3; tries++) {
+      if (!(await cbUp())) { console.log('Chatterbox is down, restarting it'); await startCb(); }
+      else await new Promise((r) => setTimeout(r, 5000));
+      ok = await record(l);
+    }
+    fails = ok ? 0 : fails + 1;
+    if (fails >= 20) { console.log('20 lines in a row failed, stopping (run again to resume)'); break; }
   }
-  for (const l of cb) await record(l);
 }
 for (const l of ko) await record(l);
 // Skye's new voice goes live in the game once every ElevenLabs line is recorded

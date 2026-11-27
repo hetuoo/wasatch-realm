@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { SUBJECTS, SUBJECT_IDS, SKILLS } from './curriculum.js';
 import { PASSAGES } from './data/passages.js';
+import { PASSAGES2 } from './data/passages2.js';
+import { stageOf } from './stage.js';
 import { passageItem } from './gen/reading.js';
 import { BANKS, bankItem } from './gen/banks.js';
 import { FIELD_NOTES } from './data/science.js';
@@ -118,7 +120,7 @@ export class LearnWorld {
     const errands = this.makeErrands(town);
     const cards = errands.map((e, i) => {
       const s = SUBJECTS[e.subject];
-      return `<div class="errand ${e.done ? 'done' : ''}" style="--subj:${s.color}">
+      return `<div class="errand ${e.done ? 'done' : ''}" style="--subj:${s.color}" data-say="${esc(e.title)}. ${esc(e.dest ? `Take this to ${shortName(e.dest.def.name)}.` : e.intro)}">
         <div class="et"><span class="icon">${s.icon}</span><b>${esc(e.title)}</b></div>
         <div class="ed">${esc(e.dest ? `${e.giver} needs this taken to ${e.dest.def.name} in ${e.dest.def.town}. ${shortName(e.dest.def.name)} will need your help when you arrive.` : e.intro)}</div>
         <div class="ef"><span>📌 from ${esc(e.giver)}</span><span>🪙 ${e.coins}</span>${e.done ? '<span class="ok">✔ Done</span>' : `<button data-i="${i}">${e.dest ? 'Take the job' : 'Help now'}</button>`}</div>
@@ -127,6 +129,7 @@ export class LearnWorld {
     g.ui.openModal('board', `<div class="mhead">📌 ${esc(town.name)} Notice Board<button class="x">✕</button></div>
       <div class="mbody board">${cards}</div>
       <div class="mfoot">New notices go up every day. Finish all three and more appear.</div>`);
+    if (stageOf(g.profile).listen) g.voice.say('Here are today’s jobs. Touch one to hear it, then pick Help now!', 'skye');
     g.ui.modalEl.querySelectorAll('button[data-i]').forEach((b) => (b.onclick = () => {
       const e = errands[+b.dataset.i];
       g.ui.closeModal();
@@ -244,18 +247,26 @@ export class LearnWorld {
   }
 
   readStone(s) {
-    const p = s.passage, g = this.g;
+    const stone = s.passage, g = this.g;
     const r = rngFrom((Math.random() * 1e9) | 0);
-    const lv = SKILLS['r.comp'].levels;
+    // the same stone, told at the child's level: older readers get the deeper version; pre-readers listen and answer
+    // just the who/what questions; everyone else gets the original
+    const stage = stageOf(g.profile).id;
+    const deep = (stage === 'tween' || stage === 'teen') && PASSAGES2.find((x) => x.for === stone.id);
+    const p = deep || stone, skill = deep ? 'r.comp2' : 'r.comp';
+    const lv = SKILLS[skill].levels;
     const level = Math.max(0, lv.findIndex((l) => l.g >= p.g - 0.01));
-    const items = p.qs.map((_, qi) => ({ ...passageItem(p, qi, r), skill: 'r.comp', level, subject: 'reading', std: lv[level].std, grade: lv[level].g, levelDesc: lv[level].desc }));
-    const first = !this.L.s.codex.includes(p.id);
+    let qis = p.qs.map((_, qi) => qi);
+    if (stage === 'teen') { const hard = qis.filter((qi) => ['infer', 'theme', 'structure', 'purpose', 'evidence', 'cause'].includes(p.qs[qi].t)); if (hard.length >= 2) qis = hard; }
+    if (stage === 'pre' || stage === 'early') { const easy = qis.filter((qi) => ['detail', 'feel', 'when'].includes(p.qs[qi].t)); qis = (easy.length ? easy : qis).slice(0, 2); }
+    const items = qis.map((qi) => ({ ...passageItem(p, qi, r), skill, level, subject: 'reading', std: lv[level].std, grade: lv[level].g, levelDesc: lv[level].desc }));
+    const first = !this.L.s.codex.includes(stone.id);
     this.run(items, {
       source: p.subject === 'social' ? 'History marker' : p.subject === 'science' ? 'Ranger’s sign' : 'Lore Stone', sourceIcon: p.subject === 'social' ? '🏛️' : p.subject === 'science' ? '🌲' : '🔮',
-      ctx: 'stone:' + p.id,
+      ctx: 'stone:' + stone.id,
       onDone: (res) => {
         if (first) {
-          this.L.s.codex.push(p.id);
+          this.L.s.codex.push(stone.id);
           g.player.add('coins', 20);
           g.hud.chat(`New page in your Codex: "${p.title}". (+20 coins)`, 'quest');
           g.hud.showBanner('📜 Codex page found', p.title);
@@ -263,13 +274,13 @@ export class LearnWorld {
         // every answer proven from the text on the first tap = Careful Reader star in the Codex
         if (res.proofable && res.proofs === res.proofable && !res.rushed) {
           this.L.s.careful ||= [];
-          if (!this.L.s.careful.includes(p.id)) {
-            this.L.s.careful.push(p.id);
+          if (!this.L.s.careful.includes(stone.id)) {
+            this.L.s.careful.push(stone.id);
             g.player.add('coins', 10);
             g.hud.chat(`⭐ Careful Reader! You proved every answer in "${p.title}" from the text. (+10 coins)`, 'good');
           }
         }
-        emit('lore', { id: p.id });
+        emit('lore', { id: stone.id });
       },
     });
   }
@@ -298,7 +309,7 @@ export class LearnWorld {
     let item = null;
     for (const [skill, levels] of Object.entries(BANKS)) {
       if (!skill.startsWith('s.')) continue;
-      levels.forEach((list, li) => list?.forEach((it) => { if (!item && it.tags?.includes(tgt.id) && Math.random() < 0.7) { const lv = SKILLS[skill].levels[li]; item = { ...bankItem(it, skill, rngFrom((Math.random() * 1e9) | 0)), skill, level: li, subject: 'science', std: lv.std, grade: lv.g, levelDesc: lv.desc }; } }));
+      levels.forEach((list, li) => list?.forEach((it) => { if (!item && it.tags?.includes(tgt.id) && this.L.inBand(skill) && this.L.levelInBand(skill, li) && Math.random() < 0.7) { const lv = SKILLS[skill].levels[li]; item = { ...bankItem(it, skill, rngFrom((Math.random() * 1e9) | 0)), skill, level: li, subject: 'science', std: lv.std, grade: lv.g, levelDesc: lv.desc }; } }));
     }
     if (!item) item = this.L.next('science', { role: 'naturalist' });
     g.controller.faceToward(tgt.x, tgt.z);

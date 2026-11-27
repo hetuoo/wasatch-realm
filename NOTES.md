@@ -33,9 +33,10 @@ Close reading at Lore Stones: `src/ui/reading.js`, test `tools/flow9.mjs`. Skye 
 Engagement loop ("Spark": streak, combo, daily quests, chests, Sticker Book `B`, Skye's hats, the daily story *Skye's Secret*,
 Lesson Complete, Skye's 3-2-1 auto-continue): `src/learn/spark.js` + `src/ui/spark-ui.js` + `src/learn/data/{stickers,story}.js`;
 state lives in the learner save under `spark`. Test: `tools/flow10.mjs` (fresh player's first minute through end of day).
+Ages: `src/learn/stage.js` (stages + `pref()`), bands in `learner.js` (`inBand`/`fit`), K content `gen/k.js` + `data/kbank.js`, grades 4-8 `gen/math2.js` + `data/upper.js` + `data/passages2.js`. Test `tools/flow12.mjs`. `?auto=1&fresh=1&grade=0&age=5` makes a kindergarten tester.
 Gotcha: anything that speaks (voice.say) during a reading or story cancels it; ambient Skye lines must check `challenge.open` / `sparkUI.open`.
 Skye as a guide (test `tools/flow11.mjs`): `src/learn/nav.js` (A* on a 2 m grid around colliders/water/cliffs, roads preferred;
-she flies ~6 m ahead along the path, gold sparkles on the ground), the spotter in `guide.js` (`spot()`: danger, hurt, new town,
+she flies ~6 m ahead along the path), the spotter in `guide.js` (`spot()`: danger, hurt, new town,
 summit, Lore Stones, animals to study, quest givers, quest trees/rocks, the feather beam, time of day, Utah facts; parent setting
 *Skye talks*), every templated sentence in `src/learn/data/skye-talk.js`. The voice plays lines as runs of pre-recorded
 sentences (`voice.plan`), so she's heard even without the voice server; only the child's name needs `npm start` (live voice).

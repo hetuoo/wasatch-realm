@@ -67,7 +67,7 @@ check('a wall is in the way of the straight line', setup.straightBlocked);
 await wait(600);
 const P = await ev(() => { const p = game.guide.path; return p && { n: p.pts.length, clear: p.pts.slice(1, -1).every((q, i) => game.guide.nav.clear(p.pts[i], q)) /* the last hop ends at the fountain itself */ }; });
 check('Skye found a path around it', P && P.n > 2 && P.clear, JSON.stringify(P));
-check('sparkles on the ground show the way', await ev(() => game.guide.dots.visible));
+check('no line on the ground (you just follow Skye)', await ev(() => !game.guide.dots));
 await shot('n1_path');
 // walk the way Skye leads (steer toward her lead point every 100 ms)
 const walk = await ev(async (T) => {

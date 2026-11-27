@@ -21,6 +21,7 @@ import { STORY_LINES } from './data/story.js';
 import { T, nodeLabel } from './data/skye-talk.js';
 import { STICKERS } from './data/stickers.js';
 import { Nav, project, pointAt } from './nav.js';
+import { pref, stageOf } from './stage.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -164,14 +165,10 @@ export class Guide {
     on('clue', () => { if (this.target?.why === 'clue') this.stopLeading(); this.momentum(1); });
     // gathering for a quest: when the tree/rock runs out, fly to the next one without being asked
     on('gather', () => { const t = this.target; if (t?.kind === 'node' && t.quest) setTimeout(() => { const n = this.next(); if (n?.kind === 'node' && n.quest === t.quest && this.target === t) { this.target = n; this.arrived = false; } }, 400); });
-    // ---- getting around: a real path around walls, with sparkles on the ground to follow
+    // ---- getting around: a real path around walls (Skye flies along it; you just follow her)
     this.nav = new Nav(g);
     g.guideTalk = { T };
     this.path = null;      // { pts, full, tx, tz, t }
-    const dots = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(16 * 3), 3));
-    this.dots = new THREE.Points(dots, new THREE.PointsMaterial({ color: 0xffd23f, size: 0.6, transparent: true, opacity: 0.95, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.dots.frustumCulled = false; this.dots.visible = false;
-    g.scene.add(this.dots);
     // ---- pointing things out: she flies over, a ring glows under the thing, she says what it is
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.25, 32), new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }));
     this.ring.rotation.x = -Math.PI / 2; this.ring.visible = false;
@@ -186,7 +183,8 @@ export class Guide {
 
   get L() { return this.g.learner; }
   get settings() { return this.g.profile?.settings || {}; }
-  get focused() { return this.settings.guide === 'focused' || this.study().active; }
+  get focused() { return pref(this.g.profile, 'guide') === 'focused' || this.study().active; }
+  get stage() { return stageOf(this.g.profile); }
   get name() { return this.g.profile?.name || 'adventurer'; }
 
   // ======================================================================= Study Time
@@ -231,7 +229,7 @@ export class Guide {
   next(opts = {}) {
     const g = this.g, Q = g.quests, sp = g.spark;
     // 0. a new chapter of Skye's Secret is waiting (it's short, and it's the reward)
-    if (sp && !opts.other && sp.chapterWaiting() >= 0) { const i = sp.chapterWaiting(); return { kind: 'story', why: 'story', text: `📖 Read Chapter ${i + 1} of Skye’s Secret`, say: STORY_LINES.newChapter }; }
+    if (sp && !opts.other && sp.chapterWaiting() >= 0 && pref(g.profile, 'hook')) { const i = sp.chapterWaiting(); return { kind: 'story', why: 'story', text: `📖 Read Chapter ${i + 1} of Skye’s Secret`, say: STORY_LINES.newChapter }; }
     // 1. brand new: meet Wren and learn the basics
     if (!Q.isDone('first_steps')) {
       const wren = g.npcs.byId.wren;
@@ -443,7 +441,7 @@ export class Guide {
   leadClue() { const c = this.g.spark?.currentClue(); if (c) this.go({ kind: 'place', why: 'clue', x: c.x, z: c.z, text: `🪶 Find ${c.name} near ${c.place}`, say: STORY_LINES.followFeather }); }
 
   // ======================================================================= momentum
-  get autoNext() { return this.settings.autoNext !== false || this.study().active; }
+  get autoNext() { return pref(this.g.profile, 'autoNext') !== false || this.study().active; }
   momentum(delay = 1) { if (this.g.started) this.pend = this.t + delay; }
   onQuest(d) {
     this.nextT = 0;
@@ -531,6 +529,13 @@ export class Guide {
     const sp = this.g.spark;
     const fresh = !this.L.s.log.length && !this.g.quests.isDone('first_steps');
     // the very first time: a secret, a story, a gift. Hooked in the first minute.
+    // older players: a short hello, then she stays out of the way until asked
+    if (sp && !sp.S.welcome && !pref(this.g.profile, 'hook')) {
+      sp.S.welcome = true; sp.unlockFirst();
+      this.say(`Hey ${this.name}! ${T.scoutHi}`, { spoken: T.scoutHi, hold: 9000 });
+      this.cool = 240;
+      return;
+    }
     if (sp && !sp.S.welcome) {
       sp.S.welcome = true;
       sp.unlockFirst();
@@ -735,20 +740,8 @@ export class Guide {
     if (pr.d > 9 && this.t - (this.offPathSaid || 0) > 25) { this.offPathSaid = this.t; this.say(T.thisWay, { hold: 3500 }); }
     return pointAt(this.path.pts, Math.min(pr.len, pr.s + 6));
   }
-  updateDots(tp) {
-    const P = this.path, D = this.dots;
-    if (!tp || !P || Math.hypot(tp.x - this.g.controller.pos.x, tp.z - this.g.controller.pos.z) < 6) { D.visible = false; return; }
-    D.visible = true;
-    const arr = D.geometry.attributes.position.array, off = (this.t * 2.2) % 1.6, L = project(P.pts, this.g.controller.pos.x, this.g.controller.pos.z).len;
-    for (let k = 0; k < 16; k++) {
-      const s = Math.min(L, (this.pathS || 0) + 1.2 + k * 1.6 + off), q = pointAt(P.pts, s);
-      arr[k * 3] = q.x; arr[k * 3 + 1] = this.g.terrain.heightAt(q.x, q.z) + 0.55 + Math.sin(this.t * 5 + k) * 0.08; arr[k * 3 + 2] = q.z;
-    }
-    D.geometry.attributes.position.needsUpdate = true;
-  }
-
   // ======================================================================= the spotter: Skye notices things
-  get chat() { return this.settings.skyeTalk || 'chatty'; }
+  get chat() { return pref(this.g.profile, 'skyeTalk') || 'chatty'; }
   point(x, z, r = 1, secs = 4.5) { this.pointing = { x, z, y: this.g.terrain.heightAt(x, z), r, until: this.t + secs }; }
   seen(key, cool) { const t = this.spotted.get(key); return t != null && this.t - t < cool; }
   mark(key) { this.spotted.set(key, this.t); }
@@ -960,7 +953,6 @@ export class Guide {
     for (let i = 0; i < 30; i++) { const q = this.trailPts[i] || this.pos; arr[i * 3] = q.x; arr[i * 3 + 1] = q.y - 0.05; arr[i * 3 + 2] = q.z; }
     B.trail.geometry.attributes.position.needsUpdate = true;
     B.trail.visible = !!tp;
-    this.updateDots(tp);
     if (this.pointing && talking) this.pointing.until = Math.max(this.pointing.until, this.t + 1.2);   // stay over it while she talks about it
     const P = this.pointing && this.t < this.pointing.until ? this.pointing : null;
     this.ring.visible = !!P;

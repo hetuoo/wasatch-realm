@@ -28,11 +28,17 @@ async function checkVoices() {
 if (process.argv.includes('--voices')) {
   const py = process.env.KOKORO_PY || path.join(os.homedir(), 'kokoro/bin/python');
   if (fs.existsSync(py)) {
-    console.log('[voices] starting Kokoro voice server...');
-    const child = spawn(py, [path.resolve('tools/tts_server.py')], { stdio: ['ignore', 'inherit', 'inherit'] });
-    child.on('exit', (c) => { voicesOk = false; console.log('[voices] voice server exited', c); });
-    process.on('exit', () => child.kill());
-    process.on('SIGINT', () => { child.kill(); process.exit(0); });
+    // keep a voice server alive: start one if nothing answers on its port (another copy, e.g. the bake's, is fine too)
+    let child = null;
+    const ensure = async () => {
+      if (child || (await checkVoices())) return;
+      console.log('[voices] starting Kokoro voice server...');
+      child = spawn(py, [path.resolve('tools/tts_server.py')], { stdio: ['ignore', 'inherit', 'inherit'] });
+      child.on('exit', (c) => { child = null; voicesOk = false; console.log('[voices] voice server exited', c); });
+    };
+    ensure(); setInterval(ensure, 15000);
+    process.on('exit', () => child?.kill());
+    process.on('SIGINT', () => { child?.kill(); process.exit(0); });
   } else console.log('[voices] Kokoro not found at', py, '- the game will use the browser voice');
 }
 setInterval(checkVoices, 5000); checkVoices();

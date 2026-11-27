@@ -2,7 +2,7 @@
 //   npm start
 import { spawn } from 'node:child_process';
 const procs = [
-  spawn('npx', ['vite', '--host'], { stdio: 'inherit' }),
+  spawn('npx', ['vite', '--host'], { stdio: 'inherit', env: { ...process.env, NO_AUTO_VOICES: '1' } }),
   spawn('node', ['server/ai-proxy.mjs', '--voices'], { stdio: 'inherit' }),
 ];
 const stop = () => { for (const p of procs) p.kill(); process.exit(0); };

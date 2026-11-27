@@ -8,6 +8,25 @@ const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt
 const R = {
   emoji: (v) => `<div class="lv-emoji">${v.text}</div>`,
 
+  // ---- kindergarten pictures
+  // things to count, in rows of five (like a ten-frame); `split` colours the second group, `gone` crosses out the last few
+  count: (v) => {
+    const cells = Array.from({ length: v.n }, (_, i) => `<span class="${v.gone && i >= v.n - v.gone ? 'gone' : ''} ${v.split && i >= v.split ? 'more' : ''}">${v.emoji}</span>`);
+    const rows = []; for (let i = 0; i < cells.length; i += 5) rows.push(`<div class="row">${cells.slice(i, i + 5).join('')}</div>`);
+    return `<div class="lv-count">${rows.join('')}</div>`;
+  },
+  // two groups side by side
+  compare: (v) => `<div class="lv-compare">${[v.a, v.b].map((g) => `<div class="grp">${Array(g.n).fill(`<span>${g.e}</span>`).join('')}</div>`).join('<div class="vs"></div>')}</div>`,
+  // a big letter or a short word to read
+  letter: (v) => `<div class="lv-letter ${v.word ? 'word' : ''}">${esc(v.text)}</div>`,
+  // above / below / beside a box
+  pos: (v) => {
+    const at = { above: [1, 0], below: [1, 2], beside: [2, 1] }[v.where];
+    let h = '';
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) h += `<span>${r === 1 && c === 1 ? '📦' : r === at[1] && c === at[0] ? v.obj : ''}</span>`;
+    return `<div class="lv-pos">${h}</div>`;
+  },
+
   passage: (v) => `<div class="lv-passage"><h3>${esc(v.title)}</h3>${esc(v.text).split(/\n\s*\n/).map((p) => `<p>${p}</p>`).join('')}</div>`,
 
   numberline: (v, reveal) => {

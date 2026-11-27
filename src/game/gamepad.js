@@ -64,7 +64,7 @@ export class Gamepad {
     if (this.focus === el) return;
     this.clearFocus();
     this.focus = el;
-    if (el) { el.classList.add('padfocus'); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); }
+    if (el) { el.classList.add('padfocus'); el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); this.g.hearFocus?.(el); }
   }
   clearFocus() { this.focus?.classList.remove('padfocus'); this.focus = null; }
   defaultFocus(root) {

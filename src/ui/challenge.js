@@ -158,7 +158,7 @@ export class ChallengeUI {
     if (a.type === 'choice') {
       // an answer that starts with a picture shows the picture big (pre-readers answer by picture)
       const pic = (t) => { const m = String(t).match(/^((?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|[⬆⬇➡⬅▬⚪])+)\s*(.*)$/u); return m && !/^\d/.test(t) ? { e: m[1], label: m[2] } : null; };
-      const big = it.bigText || it.letterChoices;
+      const big = it.bigText || it.letterChoices || a.choices.every((c) => /^\d{1,2}$/.test(c.text));
       box.innerHTML = `<div class="choices n${a.choices.length} ${a.choices.some((c) => pic(c.text)) ? 'pics' : ''} ${big ? 'bigtext' : ''}">${a.choices.map((c, k) => {
         const p = pic(c.text), say = (p ? p.label : c.text) || '';
         return `<button data-k="${k}" data-say="${esc(say)}"><kbd>${k + 1}</kbd>${p ? `<span class="pic">${p.e}</span>${p.label ? `<span class="lbl">${esc(p.label)}</span>` : ''}` : esc(c.text)}${this.listen && say && !it.noReadChoices ? '<i class="hear" title="Hear it">🔊</i>' : ''}</button>`;

@@ -31,6 +31,7 @@ import { Voice } from './learn/voice.js';
 import { Spark } from './learn/spark.js';
 import { SparkUI } from './ui/spark-ui.js';
 import { Gamepad } from './game/gamepad.js';
+import { stageOf } from './learn/stage.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
 
@@ -145,6 +146,7 @@ async function boot() {
   g.voice = new Voice(g);
   await g.voice.init();
   tts.route = (text) => g.voice.say(text, 'skye');
+  g.tts = tts;
   g.controller.onCancelAction = () => g.actions.cancel();
   g.controller.onAttack = () => g.combat.swing();
   if (matchMedia('(pointer: coarse)').matches || params.has('touch')) g.controller.enableTouch();
@@ -168,6 +170,22 @@ async function boot() {
   g.pad = new Gamepad(g);
   g.TOWNS = TOWNS;
   // back to looking around after a screen closes (called from the click/key that closed it, so the browser allows it)
+  // pre-readers: rest on any button (mouse or controller highlight) and Skye says what it is
+  {
+    const AREAS = '#dialogue, #modal, #spark, #panel, #skye-bubble, #nextcard, #sparkbar, #menu, #profiles';
+    let hoverT = 0, lastEl = null;
+    const hear = (el) => {
+      if (!el || el === lastEl || !g.profile || !stageOf(g.profile).listen || g.voice.speaking === 'skye') return;
+      const area = el.closest(AREAS);
+      if (!area) return;
+      const text = (el.dataset.say || el.textContent || '').replace(/[^\p{L}\p{N}'’ ,.!?-]/gu, ' ').replace(/\s+/g, ' ').trim();
+      if (text.length < 2) return;
+      lastEl = el;
+      g.voice.say(text, 'skye');
+    };
+    addEventListener('mouseover', (e) => { const el = e.target.closest?.('button, [data-say]'); clearTimeout(hoverT); if (el) hoverT = setTimeout(() => hear(el), 450); else lastEl = null; });
+    g.hearFocus = (el) => { clearTimeout(hoverT); hoverT = setTimeout(() => hear(el), 350); };
+  }
   g.relock = () => { if (g.started && !g.ui.inMenus && !g.sparkUI.open && !g.hud.mapOpen && !g.challenge.open && !g.dead && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
 
@@ -345,7 +363,7 @@ async function boot() {
   if (params.has('auto')) {
     let p = profiles.list.find((x) => x.name === 'Tester');
     if (p && params.has('fresh')) { profiles.remove(p.id); p = null; }
-    p ||= profiles.create({ name: 'Tester', age: 8, grade: +(params.get('grade') || 2), outfit: {} });
+    p ||= profiles.create({ name: 'Tester', age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {} });
     returning = applyProfile(p);
     startGame();
   }

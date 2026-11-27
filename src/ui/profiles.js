@@ -2,6 +2,7 @@ import { Learner } from '../learn/learner.js';
 import { SUBJECTS, SUBJECT_IDS, SKILLS, skillsOf } from '../learn/curriculum.js';
 import { rankOf } from '../learn/world.js';
 import { PASSAGES } from '../learn/data/passages.js';
+import { STAGES, stageOf, pref } from '../learn/stage.js';
 
 const KEY = 'wasatch-profiles', PIN = 'wasatch-parent-pin';
 export const SAVE_PREFIX = 'wasatch-realm-save-v3:';
@@ -26,6 +27,21 @@ export class Profiles {
     this.migrate();
   }
   migrate() {
+    // v2: reading support, Skye's guidance and the daily goal follow the child's stage unless a parent changed them,
+    // so drop the old fixed defaults that every profile used to be created with
+    let changed = false;
+    for (const p of this.list) {
+      const S = p.settings ||= {};
+      if (S.v >= 2) continue;
+      const young = (p.age ?? 8) <= 9;
+      if (S.readAloud === young) delete S.readAloud;
+      if (S.readMode === (young ? 'along' : 'self')) delete S.readMode;
+      if (S.proof === true) delete S.proof;
+      if (S.dailyPerSubject === 4) delete S.dailyPerSubject;
+      if (S.guide === 'gentle') delete S.guide;
+      S.v = 2; changed = true;
+    }
+    if (changed) this.persist();
     const old = ls.get('wasatch-realm-save-v2');
     if (!this.list.length && old) {
       const p = this.create({ name: old.player?.name || 'Adventurer', age: 12, grade: 4, outfit: {} });
@@ -38,7 +54,7 @@ export class Profiles {
     const young = age <= 9;
     const p = {
       id: Math.random().toString(36).slice(2, 10), name: name.slice(0, 20) || 'Adventurer', age, grade, outfit, created: Date.now(),
-      settings: { readAloud: young, readMode: young ? 'along' : 'self', proof: true, gentle: young, dailyPerSubject: 4, aiChat: true, voices: true, guide: 'gentle', breakMinutes: 20 },
+      settings: { gentle: young, aiChat: true, voices: true, breakMinutes: 20, v: 2 },   // everything else follows the stage (learn/stage.js)
     };
     this.list.push(p); this.persist();
     return p;
@@ -80,8 +96,8 @@ export function renderNewProfile(el, { onCreate, onCancel }) {
   const sw = (name, arr) => `<div class="sw" data-k="${name}">${arr.map((c) => `<button style="background:${hex(c)}" data-v="${c}" class="${st[name] === c ? 'on' : ''}"></button>`).join('')}</div>`;
   el.innerHTML = `<div class="pnew">
     <label>Name <input id="np-name" maxlength="20" placeholder="Adventurer name" autocomplete="off"></label>
-    <div class="row2"><label>Age <select id="np-age">${[5, 6, 7, 8, 9, 10, 11, 12, 13].map((a) => `<option ${a === 8 ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
-    <label>School grade <select id="np-grade">${[0, 1, 2, 3, 4, 5, 6].map((g) => `<option value="${g}" ${g === 2 ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label></div>
+    <div class="row2"><label>Age <select id="np-age">${[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((a) => `<option ${a === 8 ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
+    <label>School grade <select id="np-grade">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => `<option value="${g}" ${g === 2 ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label></div>
     <div class="note" id="np-note"></div>
     <div class="look"><div>Shirt ${sw('tunic', SHIRTS)}</div><div>Hair ${sw('hair', HAIRS)}</div><div>Skin ${sw('skin', SKINS)}</div>
     <div>Hat <div class="sw hats" data-k="hat">${HATS.map(([h, e]) => `<button data-v="${h}" class="${st.hat === h ? 'on' : ''}">${e}</button>`).join('')}</div></div></div>
@@ -90,7 +106,7 @@ export function renderNewProfile(el, { onCreate, onCancel }) {
     const g = +el.querySelector('#np-grade').value;
     el.querySelector('#np-note').textContent = g < 2 ? 'Heads up: the lessons here are built for grades 2–3. Younger players will get the easiest levels; Questworld is made for kindergarten.' : g > 3 ? 'The lessons here cover grades 2–3. Older players will move through them quickly and can enjoy the adventure.' : 'Lessons follow the Utah Core for this grade and adapt as they play.';
   };
-  el.querySelector('#np-age').onchange = (e) => { const a = +e.target.value; el.querySelector('#np-grade').value = Math.max(0, Math.min(6, a - 6)); note(); };
+  el.querySelector('#np-age').onchange = (e) => { const a = +e.target.value; el.querySelector('#np-grade').value = Math.max(0, Math.min(8, a - 6)); note(); };
   el.querySelector('#np-grade').onchange = note; note();
   el.querySelectorAll('.sw').forEach((box) => box.querySelectorAll('button').forEach((b) => (b.onclick = () => {
     const k = box.dataset.k; st[k] = k === 'hat' ? b.dataset.v : +b.dataset.v;
@@ -168,17 +184,19 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         <table class="dtable log"><tr><th>When</th><th>Skill</th><th>Result</th><th>Hints</th><th>Time</th><th>Where</th></tr>${log || '<tr><td colspan="6">Nothing yet.</td></tr>'}</table>
         <h3>Settings for ${esc(p.name)}</h3>
         <div class="dset">
-          <label>School grade <select id="ds-grade">${[0, 1, 2, 3, 4, 5, 6].map((g) => `<option value="${g}" ${g === p.grade ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label>
-          <label>Daily goal per subject <select id="ds-goal">${[2, 3, 4, 6, 8, 10].map((n) => `<option ${n === S.dailyPerSubject ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-          <label><input type="checkbox" id="ds-read" ${S.readAloud ? 'checked' : ''}> Read questions aloud</label>
-          <label>Reading passages <select id="ds-rmode"><option value="along" ${(S.readMode || (S.readAloud === false ? 'self' : 'along')) === 'along' ? 'selected' : ''}>Listen &amp; read along (words light up)</option><option value="self" ${(S.readMode || (S.readAloud === false ? 'self' : 'along')) === 'self' ? 'selected' : ''}>Read it myself (words read on tap)</option></select></label>
-          <label><input type="checkbox" id="ds-proof" ${S.proof !== false ? 'checked' : ''}> "Prove it": tap the sentence that shows the answer</label>
+          <label>School grade <select id="ds-grade">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => `<option value="${g}" ${g === p.grade ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label>
+          <label>Reads on their own? <select id="ds-reader"><option value="" ${!S.reader ? 'selected' : ''}>Decide from their grade</option><option value="none" ${S.reader === 'none' ? 'selected' : ''}>Not yet: read everything aloud, picture answers</option></select></label>
+          <p class="dfoot" style="margin:2px 0 6px">Right now ${esc(p.name)} plays as: <b>${esc(stageOf(p).label)}</b>. The settings below start from that; anything you change here stays changed.</p>
+          <label>Daily goal per subject <select id="ds-goal">${[2, 3, 4, 5, 6, 8, 10].map((n) => `<option ${n === +pref(p, 'dailyPerSubject') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+          <label><input type="checkbox" id="ds-read" ${pref(p, 'readAloud') ? 'checked' : ''}> Read questions aloud</label>
+          <label>Reading passages <select id="ds-rmode"><option value="listen" ${pref(p, 'readMode') === 'listen' ? 'selected' : ''}>Just listen (Skye reads and turns the pages)</option><option value="along" ${pref(p, 'readMode') === 'along' ? 'selected' : ''}>Listen &amp; read along (words light up)</option><option value="self" ${pref(p, 'readMode') === 'self' ? 'selected' : ''}>Read it myself (words read on tap)</option></select></label>
+          <label><input type="checkbox" id="ds-proof" ${pref(p, 'proof') ? 'checked' : ''}> "Prove it": tap the sentence that shows the answer</label>
           <label><input type="checkbox" id="ds-gentle" ${S.gentle ? 'checked' : ''}> Gentle adventure (fewer animals attack, less damage)</label>
           <label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations (characters and Skye)</label>
           <label><input type="checkbox" id="ds-voices" ${S.voices !== false ? 'checked' : ''}> Character voices</label>
-          <label>Skye\u2019s guidance <select id="ds-guide"><option value="gentle" ${S.guide !== 'focused' ? 'selected' : ''}>Gentle (nudges every few minutes)</option><option value="focused" ${S.guide === 'focused' ? 'selected' : ''}>Focused (keeps them on track)</option></select></label>
-          <label><input type="checkbox" id="ds-auto" ${S.autoNext !== false ? 'checked' : ''}> Skye moves on to the next thing by herself (3-second countdown, "Not now" pauses her)</label>
-          <label>Skye talks <select id="ds-talk"><option value="chatty" ${(S.skyeTalk || 'chatty') === 'chatty' ? 'selected' : ''}>a lot (points things out, fun facts)</option><option value="some" ${S.skyeTalk === 'some' ? 'selected' : ''}>sometimes</option><option value="quiet" ${S.skyeTalk === 'quiet' ? 'selected' : ''}>only when it matters (danger, new places)</option></select></label>
+          <label>Skye\u2019s guidance <select id="ds-guide"><option value="gentle" ${pref(p, 'guide') !== 'focused' ? 'selected' : ''}>Gentle (nudges every few minutes)</option><option value="focused" ${pref(p, 'guide') === 'focused' ? 'selected' : ''}>Focused (keeps them on track)</option></select></label>
+          <label><input type="checkbox" id="ds-auto" ${pref(p, 'autoNext') ? 'checked' : ''}> Skye moves on to the next thing by herself (3-second countdown, "Not now" pauses her)</label>
+          <label>Skye talks <select id="ds-talk"><option value="chatty" ${pref(p, 'skyeTalk') === 'chatty' ? 'selected' : ''}>a lot (points things out, fun facts)</option><option value="some" ${pref(p, 'skyeTalk') === 'some' ? 'selected' : ''}>sometimes</option><option value="quiet" ${pref(p, 'skyeTalk') === 'quiet' ? 'selected' : ''}>only when it matters (danger, new places)</option></select></label>
           <label>Streak counts <select id="ds-streak"><option value="all" ${S.streakDays !== 'weekdays' ? 'selected' : ''}>every day</option><option value="weekdays" ${S.streakDays === 'weekdays' ? 'selected' : ''}>school days only (weekends never break it)</option></select></label>
           <label>Brain break after <select id="ds-break">${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === (S.breakMinutes || 20) ? 'selected' : ''}>${n} minutes</option>`).join('')}</select> of learning</label>
         </div>
@@ -202,7 +220,10 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
     el.querySelector('.x').onclick = onClose;
     el.querySelectorAll('.dtabs button').forEach((b) => (b.onclick = () => { sel = b.dataset.id; draw(); }));
     const saveSet = () => {
-      p.grade = +el.querySelector('#ds-grade').value;
+      // a new grade (or reader setting) moves the child to another stage: apply just that, then show the new defaults
+      const g = +el.querySelector('#ds-grade').value, rd = el.querySelector('#ds-reader').value || undefined;
+      if (g !== p.grade || rd !== p.settings.reader) { p.grade = g; p.settings.reader = rd; profiles.update(p); onChanged?.(p); draw(); return; }
+      p.grade = g;
       Object.assign(p.settings, {
         dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readMode: el.querySelector('#ds-rmode').value, proof: el.querySelector('#ds-proof').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
@@ -210,6 +231,10 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         studyMode: el.querySelector('#ds-study').value, unlockTrail: el.querySelector('#ds-utrail').checked, unlockMinutes: +el.querySelector('#ds-umin').value,
         schedule: { start: el.querySelector('#ds-from').value || '09:00', end: el.querySelector('#ds-to').value || '11:00', days: [...el.querySelectorAll('.ds-day')].filter((c) => c.checked).map((c) => +c.dataset.d) },
       });
+      p.settings.reader = el.querySelector('#ds-reader').value || undefined;
+      // anything equal to the stage's default is removed, so it keeps following the stage (e.g. when the grade changes)
+      const st = STAGES[stageOf(p).id];
+      for (const k of ['dailyPerSubject', 'readAloud', 'readMode', 'proof', 'guide', 'autoNext', 'skyeTalk']) if (p.settings[k] === st[k]) delete p.settings[k];
       profiles.update(p); onChanged?.(p);
     };
     el.querySelectorAll('.dset select, .dset input').forEach((i) => (i.onchange = saveSet));

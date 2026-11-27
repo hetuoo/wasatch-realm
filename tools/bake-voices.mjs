@@ -16,6 +16,8 @@ import { PROOF_LINE } from '../src/ui/reading.js';
 import { CHAPTERS, STORY_LINES } from '../src/learn/data/story.js';
 import { STICKERS } from '../src/learn/data/stickers.js';
 import { allSkyeLines } from '../src/learn/data/skye-talk.js';
+import { kLines } from '../src/learn/gen/k.js';
+import { KBANK } from '../src/learn/data/kbank.js';
 
 const OUT = path.resolve('public/voices');
 const TTS = process.env.TTS_URL || 'http://127.0.0.1:8788';
@@ -60,6 +62,11 @@ for (const t of ['You finished today’s Trail! Tweet tweet hooray! The rest of 
 for (const st of STICKERS) if (st.fact) add('skye', st.fact);
 // every sentence Skye builds from a name/place/thing (guide + spotter), one sentence per file
 for (const [who, t] of allSkyeLines()) add(who, t);
+// kindergarten: every question, every picture answer (said without its picture) and every explanation
+const noPic = (t) => t.replace(/^[^\p{L}\p{N}]+/u, '').trim();
+for (const t of kLines()) add('skye', t);
+for (const levels of Object.values(KBANK)) for (const list of levels) for (const it of list) { add('skye', it.q); add('skye', noPic(it.a)); for (const w of it.w) add('skye', noPic(w)); add('skye', it.why); }
+for (const t of ['Listen again, and think about each picture.', 'Here are today’s jobs. Touch one to hear it, then pick Help now!', 'Want a hint? Tap the light bulb.']) add('skye', t);
 for (const voice of [...VILLAGER_F, ...VILLAGER_M]) for (const t of VILLAGER_LINES) lines.push({ v: { voice, speed: 1.0 }, text: tts.clean(t) });
 const todo = lines.filter((l) => !manifest[lineKey(l.v.voice, l.v.speed, l.text)]);
 console.log(`${lines.length} lines, ${todo.length} still to record`);

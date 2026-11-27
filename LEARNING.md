@@ -51,9 +51,39 @@ A little mountain bluebird who rides at the child's shoulder. She always knows *
 - **Answers questions:** **H** to type, **hold V** to talk (local Whisper `small.en`, ~1.4 s on CPU). Built-in answers for lead/next/progress/how-to;
   Claude for everything else when the key works (actions: lead, other, fun, quiz, next).
 
+## Fitting the child: stages and grade bands (`src/learn/stage.js`, test `tools/flow12.mjs`)
+Every child gets a **stage** from their grade (and age), and the whole game follows it. Parents can override any setting;
+anything left alone keeps following the stage, so moving a child up a grade changes everything at once.
+
+| Stage | Who | Reading | Answers | Skye |
+|---|---|---|---|---|
+| pre | Kindergarten, not reading yet | everything spoken; stories read *and* paged by Skye ("just listen"); rest on any button to hear it | 3 at most, pictures, numbers or letters, each with 🔊 | leads every step, chatty, story hook |
+| early | 1st grade (or "not reading yet") | same as pre | 3, pictures where possible | leads, chatty |
+| kid | 2nd–3rd | questions read aloud, read-along passages, "prove it" | 4 | guides with countdowns, celebrates |
+| tween | 4th–5th | reads on their own (tap to hear), "prove it" | 4 | helps when asked, no countdowns |
+| teen | 6th and up | reads on their own, deeper passages | 4 | a quiet scout: short hello, no story pushed, speaks only for danger and new places |
+
+**Grade bands.** The adaptive engine only draws from skills that have levels in the child's band (about 1.5 grades below to
+1 grade above). This applies everywhere questions come from: Skye's quizzes, notice boards, townsfolk puzzles, quest steps
+that name a skill (they are swapped for an in-band skill of the same subject, keeping the job's role), haggling, field
+study, Lore Stones. Kindergarten picture skills stop at 1st grade.
+
+**Content by band.** K (14 skills, Utah K standards in `reference/utah-k-standards.md`): counting, more/fewer,
+adding and taking away with pictures, shapes and positions, letters, first/last sounds, syllables, compound words, sight
+words, weather, living things, pushes and pulls, long ago, maps, helpers and rules, needs and wants. Grades 2–3: the
+original ladders. Grades 4–8 (`reference/utah-grade-4-8-standards.md`): big-number arithmetic, fractions, decimals,
+ratios and percents, integers, expressions and equations through systems and slope, geometry through the Pythagorean
+theorem and volume, data/probability/exponents; Earth and space, energy and forces, matter and chemistry, life science,
+climate and resources; Utah Studies (4th and 7th grade), founding of the United States; word roots, figurative language,
+connotation; close reading of 10 deeper passages (inference, theme, structure, author's purpose, best evidence).
+Lore Stones give older readers the deeper passage for the same place, and pre-readers just the who/what questions.
+
+**Voice.** `npx vite` now starts the voice/AI server too (unless `NO_AUTO_VOICES=1`), so a child who can't read always
+hears the questions. Every kindergarten question and answer is also pre-recorded.
+
 ## Skye gets around (paths, pointing, talking)
 - **Leads around things, not through them:** a walkable path (A*) around buildings, town walls, water and cliffs, preferring
-  roads; she flies a few metres ahead along it and gold sparkles on the ground show the way. Wander off and she calls you back.
+  roads; she flies a few metres ahead along it, so you just follow her. Wander off and she calls you back.
 - **Points things out:** she flies over, a ring glows under the thing, and she says what it is and which key to press:
   Lore Stones, animals and plants to study, people with quests, the tree or rock your quest needs, fishing spots, the feather beam.
 - **Always talking (parents can turn it down):** danger and low health, "Welcome to Orem!", summits, dusk and dawn,

@@ -138,6 +138,12 @@ sunset glow on the sun's side of the horizon, sun path 6:00-19:15 matched to the
 twinkling stars. `sky.weather` 0 clear .. 1 overcast drifts on its own (~90 real minutes per cycle); overcast dims the sun
 and greys the sky; above ~0.8 it rains (streak box that follows the player, closer fog). `?weather=0..1` locks it for tests.
 The lakes reflect the sky colours (`shared.uSkyTop/uSkyHor`) and get a glitter path toward the sun.
+Nights/trees/towns pass (2026-11-27): moonlit nights (silver moon, slate sky, night desaturation in post.js grade,
+softer bloom); windows lit per window (towns.js `win()`/`glass()`: dark ones go in the solid mesh, lit ones carry a tiny
+colour offset the glow shader in main.js turns into brightness). Trees: `VARIANTS` in vegetation.js (3 seeded models per
+main species), groves + saplings; Low uses variant 0 only. Houses: cross-bars, shutters, eaves, jetties, `yard()` props
+(own seed per house; off on Low). `world/smoke.js`: chimney smoke from the 36 nearest lit chimneys (off on Low).
+Emotes animate the character (`Character.emote`, T works in solo too for emotes).
 Character options contact sheets: `node tools/looks-sheet.mjs <outdir>` (all hair/hats/tops/faces/capes).
 
 ## Controls

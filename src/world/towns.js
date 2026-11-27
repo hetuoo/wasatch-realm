@@ -312,6 +312,7 @@ export function planFields(terrain) {
 // -------------------------------------------------------------------- building
 export class TownBuilder {
   constructor(terrain, colliders) {
+    this.chimneys = [];
     this.t = terrain;
     this.colliders = colliders;
     this.solid = new GeoBuilder();   // vertex-coloured static geometry
@@ -395,6 +396,7 @@ export class TownBuilder {
     if (rng() < 0.7) {
       const cx = (rng() - 0.5) * w * 0.6;
       b.add(BOX, chain(base, mat(cx, top + rh * 0.6, -d * 0.18, 0, 0.7, rh * 1.1, 0.7)), STONE);
+      if (rng() < 0.7) this.chimneys.push(new THREE.Vector3(cx, top + rh * 1.15 + 0.1, -d * 0.18).applyMatrix4(base));   // a fire is lit
     }
     // door + step
     b.add(BOX, chain(base, mat(0, 0.4 + 1.1, d / 2 + 0.06, 0, 1.1, 2.1, 0.15)), DOOR);

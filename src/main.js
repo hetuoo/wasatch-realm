@@ -42,6 +42,7 @@ import { Post, defaultTier } from './world/post.js';
 import { addDetail } from './world/detail.js';
 import { Garage } from './game/vehicles.js';
 import { Net } from './net/mp.js';
+import { Smoke } from './world/smoke.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -122,6 +123,7 @@ async function boot() {
   const builder = new TownBuilder(terrain, colliders);
   builder.low = lowGfx;          // phones: no yard props
   builder.buildAll(scene, townMats);
+  const smoke = lowGfx ? null : new Smoke(scene, builder.chimneys);
 
   await step(58, 'Planting forests…');
   const veg = new Vegetation(terrain, colliders, shared);
@@ -445,24 +447,24 @@ async function boot() {
   const PHR = ['Hi!', 'Follow me!', 'Wait for me!', 'Over here!', 'Let’s explore!', 'Good job!', 'Thank you!', 'Want to go fishing?', 'Let’s race!', 'Help!', 'I found something cool!', 'Bye!'];
   const closeSay = () => { sayBox.classList.remove('on'); g.sayOpen = false; g.relock(); };
   const openSay = () => {
-    const n = g.net, free = n.world === 'freeroam';
+    const n = g.net, free = n.world === 'freeroam', on = n.online;
     const phrases = (n.phrases || PHR).map((t) => [t, n.phrases ? n.phrases.indexOf(t) : -1]);
-    sayBox.innerHTML = `${free ? '<h4>Type</h4><input maxlength="120" placeholder="Say something… (Enter)">' : ''}<h4 style="margin-top:${free ? 10 : 0}px">Say</h4>
-      <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>
+    sayBox.innerHTML = `${on && free ? '<h4>Type</h4><input maxlength="120" placeholder="Say something… (Enter)">' : ''}${on ? `<h4 style="margin-top:${free ? 10 : 0}px">Say</h4>
+      <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>` : ''}
       <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>`;
     sayBox.classList.add('on');
     g.sayOpen = true;               // releasing the mouse for the menu must not pause the game
     document.exitPointerLock?.();
     sayBox.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { if (+b.dataset.i >= 0) n.sayPhrase(+b.dataset.i); else n.sayText(b.dataset.t); closeSay(); }));
-    sayBox.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { n.emote(b.dataset.e); closeSay(); }));
+    sayBox.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { if (n.online) n.emote(b.dataset.e); else g.character.emote(b.dataset.e); closeSay(); }));
     const inp = sayBox.querySelector('input');
     if (inp) { setTimeout(() => inp.focus(), 30); inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && inp.value.trim()) { n.sayText(inp.value); closeSay(); } if (e.key === 'Escape') closeSay(); }; }
   };
   addEventListener('keydown', (e) => {
-    if (!g.started || !g.net.online || e.repeat || (e.target && e.target.tagName === 'INPUT') || g.paused() || g.challenge.open) return;
+    if (!g.started || e.repeat || (e.target && e.target.tagName === 'INPUT') || g.paused() || g.challenge.open || g.dialogue.npc) return;
     if (e.code === 'KeyT' && !e.shiftKey) { e.preventDefault(); sayBox.classList.contains('on') ? closeSay() : openSay(); }
     else if (e.code === 'Escape' && sayBox.classList.contains('on')) { e.stopImmediatePropagation(); closeSay(); }
-    else if (e.code === 'KeyZ' && g.net.voiceAllowed) g.net.setVoice(!g.net.voiceOn).then(drawBadge);
+    else if (e.code === 'KeyZ' && g.net.online && g.net.voiceAllowed) g.net.setVoice(!g.net.voiceOn).then(drawBadge);
   }, true);
   $('b-set').onclick = () => drawer('d-set');
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => drawer(null)));
@@ -560,6 +562,7 @@ async function boot() {
     veg.update(p.x, p.z);
     g.fishing.update(t, p.x, p.z);
     g.sky.update(dt, p);
+    smoke?.update(dt, p, 0.6 + g.sky.weather);
     grass.uniforms.uCenter.value.copy(p);
     for (const w of builder.windmills) w.rotation.z -= dt * 0.8;
 

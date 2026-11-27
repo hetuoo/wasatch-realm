@@ -94,6 +94,16 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
   Public /api/tts: 12 lines/min per visitor, 2 at a time, 200 chars. Listed under Projects on hetuu.net. The edge worker in
   ~/projects/hetuu-site/edge shows the "right back" page when the PC is off.
 
+## Online play (multiplayer)
+`server/mp.mjs` (WebSocket `/mp`, attached to ai-proxy; dev vite proxies it) + `src/net/mp.js`. Title → 🌐 Play online.
+- **School World**: everyone. Nickname (Brave Fox...), never the real name; only `PHRASES` + emotes; no text, no voice.
+- **Free Roam**: password in `~/.config/wasatch/freeroam.pass` (or WASATCH_FREEROAM_PASS); real names, typed chat (120
+  chars), proximity voice: WebRTC browser-to-browser (STUN only, no TURN yet: a few strict networks won't connect),
+  HRTF panner, audible within 45 units. Z = mic, T = say menu. 8 wrong passwords per IP per 10 min.
+- Server clamps speed/bounds, 40 players per world, drops silent sockets after 30 s. Progress stays in each player's save.
+- Test: `tools/flow16.mjs` (two players, both worlds, fake mic). URL `?world=school|freeroam&pass=...&name=...`.
+- Not yet: emote animations (shown as a bubble), remote players' ride models, TURN relay for voice.
+
 ## Voices
 - Skye, the read-along narrator and the story narrator use **Chatterbox** (Resemble AI, MIT, free + local):
   `tools/chatterbox_server.py` on :8790, venv `~/.local/share/wasatch/chatterbox` (Python 3.12, torch 2.6 cu124,

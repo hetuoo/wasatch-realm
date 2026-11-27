@@ -69,7 +69,8 @@ export class Gamepad {
   }
   clearFocus() { this.focus?.classList.remove('padfocus'); this.focus = null; }
   defaultFocus(root) {
-    return root.querySelector('.cr-next, .pc-play, #pnew, .sp-go:not(:disabled), .chestbox, .bk-tabs button.on, #challenge .ch-foot .next, .choices button:not(:disabled), #dialogue .opts button, #play, .btnrow button') || this.focusables(root)[0];
+    const vis = (el) => el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden';
+    return [...root.querySelectorAll('#play, .cr-next, .pc-play, #pnew, .sp-go:not(:disabled), .chestbox, .bk-tabs button.on, #challenge .ch-foot .next, .choices button:not(:disabled), #dialogue .opts button, .btnrow button')].find(vis) || this.focusables(root)[0];
   }
   move(root, dir) {
     const list = this.focusables(root);

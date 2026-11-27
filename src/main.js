@@ -104,17 +104,28 @@ async function boot() {
   await step(48, 'Building houses, keeps, forges and mines…');
   const townMats = {
     solid: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-    glow: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xffbf5e, emissiveIntensity: 0 }),
+    glow: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xffc27a, emissiveIntensity: 0 }),
   };
+  // windows at night: a third stay dark (decided per window in towns.js) and the lit ones vary (lamp, fire, a candle),
+  // so towns look lived-in instead of every pane blazing the same orange
+  townMats.glow.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float h = fract(sin(dot(vColor, vec3(127.1, 311.7, 74.7)) * 1000.0) * 43758.5453);
+        totalEmissiveRadiance *= 0.55 + 0.65 * h;
+        totalEmissiveRadiance *= mix(vec3(1.0), vec3(1.0, 0.8, 0.6), step(0.75, h));   // some warmer, firelit`);
+  };
+
   if (!lowGfx) {
     addDetail(townMats.solid);                                                  // stone courses, cobbles, shingles
     addDetail(terrain.material, { stone: false, roofs: false, grain: 0.09, cobbleSat: 0.22 });   // cobbled plazas + ground grain
   }
   const builder = new TownBuilder(terrain, colliders);
+  builder.low = lowGfx;          // phones: no yard props
   builder.buildAll(scene, townMats);
 
   await step(58, 'Planting forests…');
   const veg = new Vegetation(terrain, colliders, shared);
+  veg.low = lowGfx;              // phones: one model per species (fewer draw calls); positions stay the same
   veg.place();
   veg.addTo(scene);
   g.veg = veg;
@@ -553,14 +564,14 @@ async function boot() {
     for (const w of builder.windmills) w.rotation.z -= dt * 0.8;
 
     const night = shared.uNight.value;
-    townMats.glow.emissiveIntensity = night * 1.6;
+    townMats.glow.emissiveIntensity = night * 1.5;
     lampTimer -= dt;
     if (lampTimer <= 0) {
       lampTimer = 0.5;
       const near = builder.lights.map((l) => [l, (l.x - p.x) ** 2 + (l.z - p.z) ** 2]).sort((a, b) => a[1] - b[1]).slice(0, lampLights.length);
       lampLights.forEach((l, i) => { if (near[i]) l.position.copy(near[i][0]); });
     }
-    for (const l of lampLights) l.intensity = night * 9;
+    for (const l of lampLights) l.intensity = night * 7;
 
     g.hud.update(dt, g.controller, g.sky);
     g.overlay.update(dt);

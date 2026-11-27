@@ -35,6 +35,72 @@ export const SPECIES = {
   bush: { name: 'Berry bush', log: 'Berries', skill: 'foraging', time: 1.6, far: null, farColor: C(0x4c8a3c) },
 };
 
+// Three hand-tuned-but-seeded variants per main species, so no two neighbours look alike.
+// Each crown is a few flat-shaded lobes: darker underneath, lighter on top (reads as light and depth from afar).
+export const VARIANTS = { pine: 3, fir: 3, aspen: 3, maple: 3, oak: 3 };
+function makeVariantGeo(type, v) {
+  const { b, fol, add } = partBuilder();
+  const r = mulberry32(101 + v * 17 + type.length * 7);
+  const ico = (rad, d = 0) => new THREE.IcosahedronGeometry(rad, d);
+  const shade = (c, k) => C(c).multiplyScalar(k);
+  switch (type) {
+    case 'pine': {
+      const h = 0.85 + v * 0.18 + r() * 0.1, lean = (r() - 0.5) * 0.08;
+      add(new THREE.CylinderGeometry(0.2, 0.36, 2.6 * h, 5), mat(0, 1.3 * h, 0), TRUNK, 0);
+      const n = 4 + (v === 2 ? 1 : 0);
+      for (let i = 0; i < n; i++) {
+        const f = i / (n - 1), rad = (2.4 - f * 1.8) * (0.9 + r() * 0.2), y = (2.0 + f * 4.6) * h;
+        add(new THREE.ConeGeometry(rad, (2.6 - f * 0.9) * h, 6 + (i % 2)), mat(lean * y, y, 0, i * 0.9 + r()), shade(i % 2 ? 0x2f7040 : 0x2a6338, 0.9 + f * 0.25), 1);
+      }
+      break;
+    }
+    case 'fir': {
+      const h = 0.9 + v * 0.15;
+      add(new THREE.CylinderGeometry(0.18, 0.3, 2 * h, 5), mat(0, h, 0), TRUNK_D, 0);
+      add(new THREE.ConeGeometry(1.7 + r() * 0.4, 6.6 * h, 6), mat(0, 4.7 * h, 0, r()), shade(0x37804a, 1.05), 1);
+      add(new THREE.ConeGeometry(1.5 + r() * 0.3, 3.0 * h, 6), mat(0, 2.9 * h, 0, 0.5, 1.15, 1, 1.15), shade(0x2f7342, 0.85), 1);
+      if (v === 1) add(new THREE.ConeGeometry(0.9, 2.2 * h, 6), mat(0, 7.6 * h, 0, 1), shade(0x3f8a52, 1.15), 1);
+      break;
+    }
+    case 'aspen': {
+      const h = 0.85 + v * 0.2 + r() * 0.1, lean = (r() - 0.5) * 0.12;
+      add(new THREE.CylinderGeometry(0.12, 0.19, 5.4 * h, 5), mat(lean * 2.7 * h, 2.7 * h, 0, 0, 1, 1, 1, 0, -lean), WHITE_BARK, 0);
+      for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.22, 0.08, 0.22), mat(lean * (0.8 + i * 1.1), 0.8 + i * 1.1, 0, i), C(0x3a3430), 0, 0);
+      const top = 5.2 * h, lobes = 3 + v;
+      for (let i = 0; i < lobes; i++) {
+        const a = (i / lobes) * 6.28 + r(), d = i === 0 ? 0 : 0.5 + r() * 0.5, y = top - (i === 0 ? -0.2 : 0.4 + r() * 1.4);
+        add(ico(i === 0 ? 1.25 : 0.7 + r() * 0.35), mat(lean * y + Math.cos(a) * d, y, Math.sin(a) * d, i, 1, 1.35, 1), shade(0xf0cf4a, 0.82 + (y / top) * 0.25), 1);
+      }
+      break;
+    }
+    case 'maple': {
+      const h = 0.85 + r() * 0.3, wide = v === 2 ? 1.3 : 1;
+      add(new THREE.CylinderGeometry(0.18, 0.3, 2.2 * h, 5), mat(0, 1.1 * h, 0), TRUNK, 0);
+      add(new THREE.CylinderGeometry(0.08, 0.12, 1.4, 4), mat(0.5, 2.2 * h, 0, 0, 1, 1, 1, 0, -0.6), TRUNK, 0);
+      const lobes = 4 + v;
+      add(ico(1.5 * wide), mat(0, 3.3 * h, 0, 0, 1.15, 0.85, 1.15), shade(0xe05a38, 1.0), 1);
+      for (let i = 1; i < lobes; i++) {
+        const a = (i / lobes) * 6.28 + r(), d = (0.9 + r() * 0.5) * wide, y = (2.6 + r() * 1.3) * h;
+        add(ico(0.75 + r() * 0.4), mat(Math.cos(a) * d, y, Math.sin(a) * d, i), shade([0xec7a3a, 0xd94a34, 0xe8663a][i % 3], 0.85 + (y / (4 * h)) * 0.25), 1);
+      }
+      break;
+    }
+    case 'oak': {
+      const h = 0.85 + r() * 0.3, wide = 1 + v * 0.18;
+      add(new THREE.CylinderGeometry(0.32, 0.5, 2.8 * h, 6), mat(0, 1.4 * h, 0), TRUNK, 0);
+      add(new THREE.CylinderGeometry(0.12, 0.2, 1.8, 4), mat(-0.7, 2.8 * h, 0, 0, 1, 1, 1, 0, 0.7), TRUNK, 0);
+      add(ico(2.0 * wide), mat(0, 4.2 * h, 0, 0, 1.15, 0.8, 1.15), shade(0x5fa346, 0.95), 1);
+      const lobes = 4 + v;
+      for (let i = 0; i < lobes; i++) {
+        const a = (i / lobes) * 6.28 + r(), d = (1.3 + r() * 0.5) * wide, y = (3.4 + r() * 2.0) * h;
+        add(ico(1.0 + r() * 0.45), mat(Math.cos(a) * d, y, Math.sin(a) * d, i), shade([0x6db24d, 0x58983f, 0x72b852][i % 3], 0.82 + (y / (5.5 * h)) * 0.28), 1);
+      }
+      break;
+    }
+  }
+  return finish(b, fol);
+}
+
 function makeSpeciesGeo(type) {
   const { b, fol, add } = partBuilder();
   const ico = (r, d = 0) => new THREE.IcosahedronGeometry(r, d);
@@ -177,6 +243,7 @@ export class Vegetation {
     this.rockMat = makeVegMaterial(uniforms, false);
     this.geos = {};
     for (const k of Object.keys(SPECIES)) this.geos[k] = makeSpeciesGeo(k);
+    for (const [k, n] of Object.entries(VARIANTS)) for (let v = 0; v < n; v++) this.geos[`${k}:${v}`] = makeVariantGeo(k, v);
     this.rockGeo = makeRockGeo(false);
     this.oreGeo = makeRockGeo(true);
     this.farGeo = { cone: makeFarGeo('cone'), blob: makeFarGeo('blob') };
@@ -255,15 +322,24 @@ export class Vegetation {
         else if (e < 2900) { p = 0.5; species = n1 > 0.15 && n2 > -0.2 ? 'aspen' : n2 > 0.25 ? 'fir' : 'pine'; }
         else if (e < 3150) { p = 0.12; species = n2 > 0 ? 'fir' : 'pine'; }
         else continue;
-        p *= smooth(-0.35, 0.35, fbm(px * 0.01 + 77, pz * 0.01, 2)) * 1.1 + 0.15;
+        // groves and meadows: trees gather where this noise is high and leave open ground elsewhere
+        p *= smooth(-0.15, 0.35, fbm(px * 0.01 + 77, pz * 0.01, 2)) * 1.5 + 0.06;
         p *= 1 - smooth(0.55, 0.95, slope) * 0.7;
         for (const g of ghostTowns) if (Math.hypot(px - g.x, pz - g.z) < g.r + 30) { species = 'dead'; p = Math.max(p, 0.05); }
         if (rng() > p) {
           if (rng() < 0.004 && m > 1500) rocks.push({ x: px, z: pz, s: 0.7 + rng() * 0.8, ore: null });
           continue;
         }
-        const big = species === 'pine' || species === 'fir' ? 0.9 + rng() * 0.7 : 0.8 + rng() * 0.5;
-        pending.push({ species, x: px, z: pz, s: big, rot: rng() * 6.28, tint: 0.82 + rng() * 0.32, hue: rng() });
+        const big = species === 'pine' || species === 'fir' ? 0.85 + rng() * 0.8 : 0.75 + rng() * 0.65;
+        const v = Math.floor(rng() * 3);
+        pending.push({ species, x: px, z: pz, s: big, rot: rng() * 6.28, tint: 0.82 + rng() * 0.32, hue: rng(), v });
+        // a younger tree of the same kind often grows beside it, which makes natural clumps
+        if (species !== 'dead' && species !== 'bush' && rng() < 0.38) {
+          const a = rng() * 6.28, d = 1.8 + rng() * 1.6, sx = px + Math.cos(a) * d, sz = pz + Math.sin(a) * d;
+          const kk = t.idx(Math.round(t.gx(sx)), Math.round(t.gz(sz)));
+          if (t.inBounds(sx, sz) && !t.water[kk] && !t.noTree[kk] && !t.shore[kk] && !t.plaza[kk] && !t.field[kk] && !t.road[kk])
+            pending.push({ species, x: sx, z: sz, s: big * (0.5 + rng() * 0.3), rot: rng() * 6.28, tint: 0.85 + rng() * 0.3, hue: rng(), v: (v + 1) % 3 });
+        }
       }
     }
     // orchards: neat rows of fruit trees on orchard field cells
@@ -318,10 +394,11 @@ export class Vegetation {
       };
       // trees by species
       const groups = {};
-      for (const tr of data.trees) (groups[tr.species] ||= []).push(tr);
+      for (const tr of data.trees) (groups[VARIANTS[tr.species] ? `${tr.species}:${this.low ? 0 : tr.v ?? 0}` : tr.species] ||= []).push(tr);
       const farGroups = { cone: [], blob: [] };
-      for (const [sp, list] of Object.entries(groups)) {
-        const im = new THREE.InstancedMesh(this.geos[sp], this.mat, list.length);
+      for (const [gk, list] of Object.entries(groups)) {
+        const sp = gk.split(':')[0];
+        const im = new THREE.InstancedMesh(this.geos[gk], this.mat, list.length);
         list.forEach((tr, idx) => {
           const y = t.heightAt(tr.x, tr.z) - 0.25;
           q.setFromAxisAngle(up, tr.rot);

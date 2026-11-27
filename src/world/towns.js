@@ -75,6 +75,9 @@ const WALLS = [0xf1e6cf, 0xeedcb8, 0xf4efe4, 0xe8d3b0, 0xf3dcc8, 0xdfe6e0].map(C
 const ROOFS = [0xc4513b, 0xb8452f, 0x4f6f9c, 0x8a5a3c, 0x5d7f4a, 0xd26a3e, 0x7a4f7a].map(C);
 const WOOD = C(0x7a5232), WOOD_D = C(0x553620), STONE = C(0x9c958b), STONE_D = C(0x7c766e), THATCH = C(0xc9a15a);
 const DOOR = C(0x6b4226), GLASS = C(0x2f4766), CLOTH = [0xd94f4f, 0x3f7fd0, 0xf0c33c, 0x4fb06b, 0xe3e3e3].map(C);
+const SHUTTERS = [0x3f6f4f, 0x3f5f8f, 0x8f3f3f, 0x5a6b3a, 0x2f4f5f].map(C);
+const SOIL = C(0x5a3f28), LEAF = C(0x4f8f3c), PUMPKIN = C(0xe0782a), BLOOM = [0xe85a6a, 0xf2c94c, 0xf4f0e8, 0xb06ad8].map(C);
+const LOGGEO = new THREE.CylinderGeometry(0.2, 0.2, 1.5, 6), BARREL = new THREE.CylinderGeometry(0.38, 0.42, 0.95, 8), POST = new THREE.BoxGeometry(0.14, 0.8, 0.14);
 
 // ------------------------------------------------------------------ planning
 export function planTowns(terrain) {
@@ -378,10 +381,16 @@ export class TownBuilder {
         b.add(BOX, chain(base, mat(0, yy, -d / 2 - 0.05, 0, w + 0.5, 0.18, 0.18)), WOOD_D);
       }
     }
-    // roof
+    // upper floor juts out a little on many two-storey town houses (old timber-frame look)
+    if (stories === 2 && style === 'plaster' && rng() < 0.6) {
+      b.add(BOX, chain(base, mat(0, 0.4 + wh * 0.75, 0, 0, w + 0.5, wh * 0.5, d + 0.5)), wallC);
+      b.add(BOX, chain(base, mat(0, 0.4 + wh * 0.5, 0, 0, w + 0.6, 0.22, d + 0.6)), WOOD_D);
+    }
+    // roof + a dark eave board under its edge
     const rh = d * (0.45 + rng() * 0.2);
     const top = 0.4 + wh;
     b.add(prismGeo(w + 1.0, rh, d + 1.2), chain(base, mat(0, top, 0)), roofC, 0.05);
+    for (const sz of [-1, 1]) b.add(BOX, chain(base, mat(0, top - 0.08, sz * (d / 2 + 0.55), 0, w + 1.05, 0.16, 0.12)), WOOD_D);
     // chimney
     if (rng() < 0.7) {
       const cx = (rng() - 0.5) * w * 0.6;
@@ -391,15 +400,27 @@ export class TownBuilder {
     b.add(BOX, chain(base, mat(0, 0.4 + 1.1, d / 2 + 0.06, 0, 1.1, 2.1, 0.15)), DOOR);
     b.add(BOX, chain(base, mat(0, 0.25, d / 2 + 0.5, 0, 1.6, 0.3, 0.8)), STONE);
     // windows
+    const shut = style === 'plaster' || style === 'cabin' ? (rng() < 0.55 ? SHUTTERS[Math.floor(rng() * SHUTTERS.length)] : null) : null;
+    // each window is lit at night or not (dark ones go in the solid mesh), and lit ones carry a tiny colour offset
+    // that the glow shader turns into that window's own brightness (invisible by day)
+    const win = () => (rng() < 0.68 ? gl : b);
+    const glass = () => GLASS.clone().offsetHSL(0, 0, (rng() - 0.5) * 0.03);
     for (let s = 0; s < stories; s++) {
       const wy = 0.4 + (s + 0.55) * (wh / stories);
       for (const sx of [-1, 1]) {
         if (s === 0 && w < 4.6) continue;
-        gl.add(BOX, chain(base, mat(sx * w * 0.3, wy, d / 2 + 0.05, 0, 0.9, 0.9, 0.12)), GLASS);
+        win().add(BOX, chain(base, mat(sx * w * 0.3, wy, d / 2 + 0.05, 0, 0.9, 0.9, 0.12)), glass());
         b.add(BOX, chain(base, mat(sx * w * 0.3, wy - 0.55, d / 2 + 0.12, 0, 1.2, 0.15, 0.3)), WOOD_D);
+        // cross-bars (panes) and, on many houses, painted shutters
+        b.add(BOX, chain(base, mat(sx * w * 0.3, wy, d / 2 + 0.13, 0, 0.08, 0.92, 0.06)), WOOD_D);
+        b.add(BOX, chain(base, mat(sx * w * 0.3, wy, d / 2 + 0.13, 0, 0.92, 0.08, 0.06)), WOOD_D);
+        if (shut) for (const k of [-1, 1]) b.add(BOX, chain(base, mat(sx * w * 0.3 + k * 0.7, wy, d / 2 + 0.1, 0, 0.42, 0.98, 0.08)), shut);
       }
-      gl.add(BOX, chain(base, mat(w / 2 + 0.05, wy, 0, 0, 0.12, 0.9, 0.9)), GLASS);
-      gl.add(BOX, chain(base, mat(-w / 2 - 0.05, wy, 0, 0, 0.12, 0.9, 0.9)), GLASS);
+      for (const sx of [-1, 1]) {
+        win().add(BOX, chain(base, mat(sx * (w / 2 + 0.05), wy, 0, 0, 0.12, 0.9, 0.9)), glass());
+        b.add(BOX, chain(base, mat(sx * (w / 2 + 0.13), wy, 0, 0, 0.06, 0.92, 0.08)), WOOD_D);
+        b.add(BOX, chain(base, mat(sx * (w / 2 + 0.13), wy, 0, 0, 0.06, 0.08, 0.92)), WOOD_D);
+      }
     }
     // flower boxes
     if (style === 'plaster' && rng() < 0.6) {
@@ -407,7 +428,54 @@ export class TownBuilder {
       b.add(BOX, chain(base, mat(-w * 0.3, 0.4 + 0.55 * wh / stories - 0.4, d / 2 + 0.3, 0, 1.1, 0.3, 0.3)), fc);
     }
     this.addBox(x, z, w + 0.4, d + 0.4, ry, wh + rh);
+    this.yard(base, x, z, ry, w, d, rng, style);
     return { w, d, h: wh + rh };
+  }
+
+  // Life around a house: woodpile, barrels and crates, a fenced vegetable garden (it's autumn: pumpkins), flowers.
+  yard(base, x, z, ry, w, d, _rng, style) {
+    if (this.low) return;
+    // own seed per house: the town's layout must not depend on these props (Low graphics skips them, and
+    // online players on different settings must see the same houses in the same places)
+    const rng = mulberry32(Math.floor(Math.abs(x * 73.1 + z * 19.7)) + 3);
+    const b = this.solid;
+    const gy = (lx, lz) => {   // ground height at a local point, relative to the house base
+      const c = Math.cos(ry), s = Math.sin(ry), wx = x + lx * c + lz * s, wz = z - lx * s + lz * c;
+      return this.groundY(wx, wz) - base.elements[13];
+    };
+    const side = rng() < 0.5 ? -1 : 1;
+    if (rng() < 0.5) {             // woodpile against a side wall
+      const lx = side * (w / 2 + 0.45), y0 = gy(lx, 0);
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 4 - row; i++)
+        b.add(LOGGEO, chain(base, mat(lx, y0 + 0.2 + row * 0.36, -0.9 + i * 0.42 + row * 0.21, 0, 1, 1, 1, 0, Math.PI / 2)), row % 2 ? WOOD : C(0x8a5f3a), 0.04);
+    }
+    if (rng() < 0.5) {             // barrels and a crate by the door
+      const lx = -side * (0.95 + rng() * 0.4), lz = d / 2 + 0.6, y0 = gy(lx, lz);
+      b.add(BARREL, chain(base, mat(lx, y0 + 0.47, lz, rng())), C(0x7a5232), 0.04);
+      if (rng() < 0.6) b.add(BARREL, chain(base, mat(lx - side * 0.75, y0 + 0.47, lz + 0.15, rng())), C(0x6b4728), 0.04);
+      b.add(BOX, chain(base, mat(lx + side * 0.2, y0 + 0.3, lz + 0.85, rng(), 0.6, 0.6, 0.6)), C(0xa77a4a), 0.05);
+    }
+    if ((style === 'plaster' || style === 'cabin') && rng() < 0.45) {   // vegetable garden behind the house
+      const gw = 3.2, gd = 2.4, lz = -d / 2 - 2.0, y0 = gy(0, lz);
+      b.add(BOX, chain(base, mat(0, y0 + 0.05, lz, 0, gw, 0.2, gd)), SOIL);
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 5; i++) {
+        const pk = rng() < 0.25;
+        b.add(pk ? new THREE.IcosahedronGeometry(0.22, 0) : BOX, chain(base, mat(-gw / 2 + 0.4 + i * 0.6, y0 + 0.3, lz - gd / 2 + 0.45 + row * 0.75, rng(), pk ? 1.2 : 0.3, pk ? 0.85 : 0.35, pk ? 1.2 : 0.3)), pk ? PUMPKIN : LEAF, 0.1);
+      }
+      // little fence: posts + one rail on three sides
+      for (const [fx0, fz0, fx1, fz1] of [[-gw / 2 - 0.2, lz - gd / 2 - 0.2, gw / 2 + 0.2, lz - gd / 2 - 0.2], [-gw / 2 - 0.2, lz - gd / 2 - 0.2, -gw / 2 - 0.2, lz + gd / 2], [gw / 2 + 0.2, lz - gd / 2 - 0.2, gw / 2 + 0.2, lz + gd / 2]]) {
+        const len = Math.hypot(fx1 - fx0, fz1 - fz0), n = Math.max(2, Math.round(len / 0.9));
+        for (let i = 0; i <= n; i++) { const f = i / n; b.add(POST, chain(base, mat(fx0 + (fx1 - fx0) * f, y0 + 0.4, fz0 + (fz1 - fz0) * f)), WOOD); }
+        b.add(BOX, chain(base, mat((fx0 + fx1) / 2, y0 + 0.6, (fz0 + fz1) / 2, Math.atan2(fx1 - fx0, fz1 - fz0), 0.08, 0.1, len)), WOOD);
+      }
+    }
+    if (style === 'plaster' && rng() < 0.5) {   // flowers along the front
+      for (let i = 0; i < 4; i++) {
+        const lx = (i < 2 ? -1 : 1) * (w * 0.3 + (i % 2) * 0.5), lz = d / 2 + 0.45, y0 = gy(lx, lz);
+        b.add(new THREE.IcosahedronGeometry(0.28, 0), chain(base, mat(lx, y0 + 0.25, lz)), LEAF, 0.1);
+        b.add(BOX, chain(base, mat(lx, y0 + 0.5, lz, rng(), 0.16, 0.16, 0.16)), BLOOM[Math.floor(rng() * BLOOM.length)], 0.1);
+      }
+    }
   }
 
   well(x, z) {

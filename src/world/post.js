@@ -32,7 +32,7 @@ const Grade = {
       c.rgb = mix(vec3(l), c.rgb, uSat);
       c.rgb = (c.rgb - 0.18) * uContrast + 0.18;               // contrast around mid-grey (linear)
       c.rgb += vec3(uWarm, uWarm * 0.4, -uWarm) * smoothstep(0.2, 1.2, l);    // warm highlights
-      c.rgb += vec3(-0.004, 0.0, 0.012) * (1.0 - smoothstep(0.0, 0.25, l)) * (1.0 + uNight * 2.0);   // cool shadows
+      c.rgb += vec3(-0.003, 0.0, 0.008) * (1.0 - smoothstep(0.0, 0.25, l)) * (1.0 + uNight * 0.4);   // cool shadows
       vec2 d = vUv - 0.5;
       c.rgb *= 1.0 - uVignette * smoothstep(0.35, 0.85, length(d * vec2(1.1, 1.0)));
       gl_FragColor = vec4(max(c.rgb, 0.0), c.a);
@@ -61,9 +61,10 @@ export class Post {
   render(night = 0) {
     if (!this.composer) { this.r.render(this.scene, this.camera); return; }
     // night: lamps and windows glow more, colours a touch cooler
-    this.bloom.strength = 0.28 + night * 0.5;
-    this.bloom.threshold = 0.9 - night * 0.35;
+    this.bloom.strength = 0.28 + night * 0.18;
+    this.bloom.threshold = 0.9 - night * 0.12;
     this.grade.uniforms.uNight.value = night;
+    this.grade.uniforms.uSat.value = 1.02 - night * 0.3;          // moonlight washes colour out a little
     this.grade.uniforms.uWarm.value = 0.03 * (1 - night);
     this.composer.render();
   }

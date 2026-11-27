@@ -3,15 +3,15 @@ import { clamp, smooth } from '../util/noise.js';
 
 // Day/night keyframes (hour -> look). Colours are sRGB hex.
 const KEYS = [
-  { h: 0, top: 0x0b1030, hor: 0x1d2a55, fog: 0x18234a, sun: 0x7f9cff, sunI: 0.35, hemiS: 0x31407a, hemiG: 0x1a2030, hemiI: 0.55 },
-  { h: 5, top: 0x1a2350, hor: 0x5a4a7a, fog: 0x4a4670, sun: 0x9fb0ff, sunI: 0.3, hemiS: 0x4a5590, hemiG: 0x2a2a35, hemiI: 0.6 },
+  { h: 0, top: 0x0c1220, hor: 0x283244, fog: 0x1f2733, sun: 0xb9c6dc, sunI: 0.6, hemiS: 0x55637a, hemiG: 0x2b2a28, hemiI: 0.62 },
+  { h: 5, top: 0x1a2138, hor: 0x5a4c66, fog: 0x463f52, sun: 0xb9c2dc, sunI: 0.4, hemiS: 0x5a6280, hemiG: 0x2e2a2c, hemiI: 0.65 },
   { h: 6.5, top: 0x4f7fd0, hor: 0xffb07a, fog: 0xf0b48c, sun: 0xffb070, sunI: 1.4, hemiS: 0xa0b4e0, hemiG: 0x6a5a40, hemiI: 0.9 },
   { h: 9, top: 0x3d8ef0, hor: 0xbfe3ff, fog: 0xc6e2f5, sun: 0xfff1d6, sunI: 2.3, hemiS: 0xc8e4ff, hemiG: 0x8a9a5a, hemiI: 1.7 },
   { h: 15, top: 0x3a8cf0, hor: 0xc4e6ff, fog: 0xcbe5f6, sun: 0xfff4e0, sunI: 2.4, hemiS: 0xc8e4ff, hemiG: 0x8a9a5a, hemiI: 1.7 },
   { h: 18.6, top: 0x4a6fc0, hor: 0xffa060, fog: 0xf2a77a, sun: 0xff9a50, sunI: 1.7, hemiS: 0xb09ad0, hemiG: 0x6a4a3a, hemiI: 0.9 },
-  { h: 19.7, top: 0x232b66, hor: 0x8a4a6a, fog: 0x5a4068, sun: 0xff7a60, sunI: 0.5, hemiS: 0x5a5090, hemiG: 0x2a2030, hemiI: 0.65 },
-  { h: 21.2, top: 0x0b1030, hor: 0x1d2a55, fog: 0x18234a, sun: 0x7f9cff, sunI: 0.35, hemiS: 0x31407a, hemiG: 0x1a2030, hemiI: 0.55 },
-  { h: 24, top: 0x0b1030, hor: 0x1d2a55, fog: 0x18234a, sun: 0x7f9cff, sunI: 0.35, hemiS: 0x31407a, hemiG: 0x1a2030, hemiI: 0.55 },
+  { h: 19.7, top: 0x232a52, hor: 0x8a5068, fog: 0x56435e, sun: 0xff8a6a, sunI: 0.5, hemiS: 0x625a88, hemiG: 0x2e2630, hemiI: 0.68 },
+  { h: 21.2, top: 0x0c1220, hor: 0x283244, fog: 0x1f2733, sun: 0xb9c6dc, sunI: 0.6, hemiS: 0x55637a, hemiG: 0x2b2a28, hemiI: 0.62 },
+  { h: 24, top: 0x0c1220, hor: 0x283244, fog: 0x1f2733, sun: 0xb9c6dc, sunI: 0.6, hemiS: 0x55637a, hemiG: 0x2b2a28, hemiI: 0.62 },
 ];
 const ca = new THREE.Color(), cb = new THREE.Color();
 function lerpKey(hour, prop, out) {

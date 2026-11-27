@@ -34,7 +34,7 @@ export class UI {
     on('learn', () => { if (this.panelOpen && this.tab === 'paths') this.refresh(); });
   }
 
-  get modalOpen() { return !!this.modal || !!this.g.dialogue?.npc || !!this.g.challenge?.open; }
+  get modalOpen() { return !!this.modal || !!this.g.dialogue?.npc || !!this.g.challenge?.open || !!this.g.sparkUI?.showing; }
   get inMenus() { return this.modalOpen || this.panelOpen || !!this.g.guide?.chatOpen; }
 
   onKey(e) {
@@ -52,7 +52,7 @@ export class UI {
       return;
     }
     if (e.code === 'Escape' && this.modal) { this.closeModal(); e.preventDefault(); return; }
-    const map = { KeyI: 'pack', KeyB: 'pack', KeyG: 'gear', KeyK: 'skills', KeyJ: 'quests', KeyL: 'quests', KeyP: 'paths' };
+    const map = { KeyI: 'pack', KeyG: 'gear', KeyK: 'skills', KeyJ: 'quests', KeyL: 'quests', KeyP: 'paths' };
     if (map[e.code]) { this.panelOpen && this.tab === map[e.code] ? this.closePanel() : this.openPanel(map[e.code]); }
     if (e.code === 'Tab') { this.panelOpen ? this.closePanel() : this.openPanel(this.tab); e.preventDefault(); }
   }

@@ -33,6 +33,10 @@ export const CAST = {
   thaddeus: { voice: 'bm_george', speed: 0.94, pitch: 0.85 },
   hattie: { voice: 'af_kore', speed: 1.1, pitch: 1.15 },
   rosa: { voice: 'af_alloy', speed: 1.0, pitch: 1.0 },
+  // Skye's Secret (the daily story)
+  story: { voice: 'af_heart', speed: 0.94, pitch: 1.05 },   // narrator: Skye's voice, storytelling pace
+  magnus: { voice: 'am_puck', speed: 1.12, pitch: 1.15 },   // the show-off magpie
+  azure: { voice: 'bf_lily', speed: 0.9, pitch: 1.0 },      // Skye's grandmother
 };
 const VILLAGER_F = ['af_nicole', 'af_sarah'];
 const VILLAGER_M = ['am_eric', 'am_michael'];

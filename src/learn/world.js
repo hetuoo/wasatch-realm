@@ -352,14 +352,8 @@ export class LearnWorld {
     this.g.hud.renderTrail?.();
     if (!d.chest && L.trailComplete()) {
       d.chest = true;
-      const g = this.g;
-      const coins = 50;
-      g.player.add('coins', coins);
-      const treats = ['scone', 'trail_stew', 'venison', 'cutthroat'];
-      g.player.add(treats[(Math.random() * treats.length) | 0], 2);
-      g.hud.showBanner('🌟 Daily Trail complete!', 'A treasure chest appears in your pack');
-      g.hud.chat(`Daily Trail complete! You find ${coins} coins and some treats. Come back tomorrow for a new trail.`, 'level');
-      g.hud.sfx('fanfare');
+      // the reward itself is the Trail Treasure chest (learn/spark.js) + the next chapter of Skye's Secret
+      this.g.hud.chat('Daily Trail complete! A treasure chest is waiting for you. Come back tomorrow for a new trail.', 'level');
       emit('trail', {});
     }
   }

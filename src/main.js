@@ -28,6 +28,8 @@ import { LearnWorld } from './learn/world.js';
 import { SUBJECTS } from './learn/curriculum.js';
 import { tts } from './learn/tts.js';
 import { Voice } from './learn/voice.js';
+import { Spark } from './learn/spark.js';
+import { SparkUI } from './ui/spark-ui.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
 
@@ -160,6 +162,8 @@ async function boot() {
   g.npcs.build();
   g.world.buildStones();
   g.guide = new Guide(g);
+  g.spark = new Spark(g);
+  g.sparkUI = new SparkUI(g);
   g.ears = new Ears(g);
 
   // ---- profiles: each child has their own adventure and learning record ----
@@ -271,13 +275,14 @@ async function boot() {
     g.hud.startAmbient();
     if (!g.started) {
       g.started = true;
+      g.spark.start();
       g.hud.chat(`Welcome ${returning ? 'back' : 'to the Wasatch Realm'}, ${g.player.name}.`, 'good');
       if (!returning) {
         g.hud.chat('Talk to Wren (the ❗ nearby) to get started. Press E to talk.', 'quest');
         g.hud.chat('Controls: I pack · K skills · J quests · M map · click/F to fight.', 'dim');
       }
       setTimeout(() => { const r = g.hud.regionAt(g.controller.pos.x, g.controller.pos.z, g.controller.pos.y); g.hud.showBanner(r.name, r.sub); }, 300);
-      setTimeout(() => g.guide.greet(), 3500);
+      setTimeout(() => g.guide.greet(), returning ? 3500 : 2200);
     }
   };
   const pick = $('profiles');
@@ -370,6 +375,7 @@ async function boot() {
     g.dialogue.update();
     g.world.update(dt, t);
     g.guide.update(dt);
+    if (g.started) g.spark.update(dt, t);
     interact();
     g.particles.update(dt);
     const p = g.controller.pos;

@@ -153,7 +153,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       <div class="dbody">
         <div class="dnote"><b>Summary.</b> ${esc(plainSummary(p, L))}</div>
         <div class="dsubs">${subjCards}</div>
-        <div class="dmeta">Codex pages read: ${L.s.codex.length}/${PASSAGES.length} · Field journal entries: ${Object.keys(L.s.journal).length} · Daily goal: ${S.dailyPerSubject} correct per subject</div>
+        <div class="dmeta">Codex pages read: ${L.s.codex.length}/${PASSAGES.length} · Field journal entries: ${Object.keys(L.s.journal).length} · Daily goal: ${S.dailyPerSubject} correct per subject${(() => { const sp = L.s.spark; return sp ? ` · 🔥 Streak: ${sp.streak.n} days (best ${sp.streak.best || 0}) · Stickers: ${Object.keys(sp.stickers).length} · Skye’s Secret: chapter ${sp.story.ch} of 10, ${sp.story.found.length} feather pieces` : ''; })()}</div>
         <h3>Skills</h3>
         <table class="dtable"><tr><th></th><th>Skill (current level)</th><th>Level</th><th>Utah standards</th><th>Recent accuracy</th><th>Answered</th><th>Status</th></tr>${rows}</table>
         <h3>Recent answers</h3>
@@ -177,6 +177,8 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations (characters and Skye)</label>
           <label><input type="checkbox" id="ds-voices" ${S.voices !== false ? 'checked' : ''}> Character voices</label>
           <label>Skye\u2019s guidance <select id="ds-guide"><option value="gentle" ${S.guide !== 'focused' ? 'selected' : ''}>Gentle (nudges every few minutes)</option><option value="focused" ${S.guide === 'focused' ? 'selected' : ''}>Focused (keeps them on track)</option></select></label>
+          <label><input type="checkbox" id="ds-auto" ${S.autoNext !== false ? 'checked' : ''}> Skye moves on to the next thing by herself (3-second countdown, "Not now" pauses her)</label>
+          <label>Streak counts <select id="ds-streak"><option value="all" ${S.streakDays !== 'weekdays' ? 'selected' : ''}>every day</option><option value="weekdays" ${S.streakDays === 'weekdays' ? 'selected' : ''}>school days only (weekends never break it)</option></select></label>
           <label>Brain break after <select id="ds-break">${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === (S.breakMinutes || 20) ? 'selected' : ''}>${n} minutes</option>`).join('')}</select> of learning</label>
         </div>
         <h3>📚 Study Time (school first, then free roam)</h3>
@@ -203,7 +205,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       Object.assign(p.settings, {
         dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readMode: el.querySelector('#ds-rmode').value, proof: el.querySelector('#ds-proof').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
-        voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value,
+        voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value, autoNext: el.querySelector('#ds-auto').checked, streakDays: el.querySelector('#ds-streak').value,
         studyMode: el.querySelector('#ds-study').value, unlockTrail: el.querySelector('#ds-utrail').checked, unlockMinutes: +el.querySelector('#ds-umin').value,
         schedule: { start: el.querySelector('#ds-from').value || '09:00', end: el.querySelector('#ds-to').value || '11:00', days: [...el.querySelectorAll('.ds-day')].filter((c) => c.checked).map((c) => +c.dataset.d) },
       });

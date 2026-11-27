@@ -51,6 +51,39 @@ A little mountain bluebird who rides at the child's shoulder. She always knows *
 - **Answers questions:** **H** to type, **hold V** to talk (local Whisper `small.en`, ~1.4 s on CPU). Built-in answers for lead/next/progress/how-to;
   Claude for everything else when the key works (actions: lead, other, fun, quiz, next).
 
+## The engagement loop: Spark (`src/learn/spark.js`, `src/ui/spark-ui.js`, test `tools/flow10.mjs`)
+Duolingo-style "you're always being rewarded", pointed at **effort and learning**, with a reason to come back **tomorrow**
+rather than a reason to never stop. Rules we keep: nothing is bought, no ads, guessing earns nothing (rushed or hinted
+answers don't build a combo), every reward is earned by playing, and the day ends on a high note with a teaser for tomorrow.
+
+**The first minute (the hook):** Skye: "Something amazing happened last night. Want to hear my secret?" → Chapter 1 of
+*Skye's Secret* (read-along, words light up) → cliffhanger → Welcome Gift chest (party hat for Skye, a sticker, a Flame Shield)
+→ Skye leads to a glowing feather piece 30 seconds away in Provo (a beam of light) → found! → countdown → the tutorial.
+
+**Every lesson:** combo flame in the card (3/5/10 in a row pay coins, rising notes) → **Lesson Complete** screen: the streak flame
+lights first, then XP / first-try % / best combo / coins count up, Trail and daily-quest bars fill, a finished quest shows 🎁.
+Single quick questions (a haggle, a field note) get a small toast instead.
+
+**Momentum (Skye moves on by herself):** whenever something finishes (a lesson, a quest step, a feather piece) the Next card
+counts down 3-2-1 and Skye flies to the next thing. "Not now" pauses her for 3 minutes; how-to tips are said at once; fun
+ideas are only offered; "Later" on a chapter or feather hunt is respected. Parent switch: *Skye moves on by herself*.
+
+**Every day:** 🔥 **streak** (a day counts at the first finished lesson; Flame Shields, max 2, cover a missed day; parents can make
+weekends not count; milestones 3/7/14/30 give Skye hats + shields). 🎯 **3 daily quests** (2 learning + 1 adventure; day one is
+easy so the first chest comes fast) → a chest each, all three → Daily Chest. **Trail done** → Trail Treasure + the next chapter
+(if the last feather piece was found; max one chapter a day) + a "Today's Trail is done!" wrap with tomorrow's teaser.
+
+**Collect:** 📖 **Sticker Book (B)**: 46 stickers in 4 sets (Utah Symbols, Wild Utah, Amazing Places, the story's 10 feather
+pieces), each a true Utah fact Skye reads aloud; chests never give duplicates; a pity counter keeps the wait short; a full set
+pays 150 coins. **Skye's hats** (11, shown on her in 3D) from streaks, chests and finishing the story.
+
+**Skye's Secret** (`src/learn/data/story.js`): 10 chapters at a 2nd-grade reading level: the lake glows, Skye's Song Feather
+shatters, Magnus the show-off magpie races her for the pieces, turns out to be lonely, becomes a friend; Grandma Azure; the
+finale at Saltair. Each chapter ends on a cliffhanger and hides the next piece at a real place (Provo → Orem → Pleasant Grove →
+American Fork → Saratoga Springs → Springville → Spanish Fork → Sundance → Saltair). Season 2 can reuse the same machinery.
+
+Tuning knobs: `DQ` (quest pool and goals) and chest odds in `spark.js`; `STREAK_GIFTS`, stickers and hats in `data/stickers.js`.
+
 ## Study Time (parent mode: school first, then free roam)
 Parent dashboard → *Study Time*: Off / every session / only during school hours (days + times).
 - While on, Skye leads automatically from one learning stop to the next and a top bar shows progress.

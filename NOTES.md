@@ -29,6 +29,12 @@ visuals, read-aloud, pets) + `src/ui/challenge.js` (problem card) + `src/ui/prof
 Standards sources: `reference/utah-grade-2-3-standards.md`. Content check: `node tools/learn-test.mjs`.
 Headless tests: `tools/flow4.mjs` (puzzle, board, lore stone, study, Wren quest, paths, dashboard, picture gallery),
 `tools/flow5.mjs` (delivery errand + AI tutor; needs `npm run ai:mock` on :8787).
+Close reading at Lore Stones: `src/ui/reading.js`, test `tools/flow9.mjs`. Skye menu test: `tools/flow8.mjs`.
+Engagement loop ("Spark": streak, combo, daily quests, chests, Sticker Book `B`, Skye's hats, the daily story *Skye's Secret*,
+Lesson Complete, Skye's 3-2-1 auto-continue): `src/learn/spark.js` + `src/ui/spark-ui.js` + `src/learn/data/{stickers,story}.js`;
+state lives in the learner save under `spark`. Test: `tools/flow10.mjs` (fresh player's first minute through end of day).
+Gotcha: anything that speaks (voice.say) during a reading or story cancels it; ambient Skye lines must check `challenge.open` / `sparkUI.open`.
+After editing story/sticker/Skye text: `npm run bake-voices` (one old line, "Which word describes Brann best?", fails in Kokoro and falls back to live voice).
 Profiles: title screen → pick or create a player (each has its own save `wasatch-realm-save-v3:<id>`).
 Parents: 👪 button → 4-digit PIN → dashboard. `?auto=1&fresh=1` makes a throwaway "Tester" (age 8, grade 2; add `&grade=3`).
 

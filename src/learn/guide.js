@@ -2,6 +2,9 @@
 //   * knows the single best "next thing" at any moment (tutorial, any quest step, learning, fun)
 //   * "Lead me" (N, the Next card, or just saying "take me to the next thing"): flies there, using waystones for long trips
 //   * paces the day: praise, brain breaks, gentle nudges, celebrates the Daily Trail
+//   * MOMENTUM: when anything finishes (a lesson, a quest step, a feather piece) she counts down 3-2-1 on the Next card
+//     and flies to the next thing by herself ("Not now" pauses her). Parents can turn this off.
+//   * wears the hat the child picks in the Sticker Book; tells "Skye's Secret" and leads to its feather pieces
 //   * Study Time (parent mode): leads automatically and holds side activities until the day's milestones are met
 //   * answers questions: built-in answers + Claude when the server is on; talk with V (Whisper) or type with H
 import * as THREE from 'three';
@@ -14,6 +17,7 @@ import { TOWNS, PEAKS } from '../world/towns.js';
 import { item } from '../game/items.js';
 import { on } from '../game/events.js';
 import { shortName } from './world.js';
+import { STORY_LINES } from './data/story.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -34,6 +38,9 @@ export const SKYE_LINES = {
   unlocked: ['Study Time is done! You unlocked free roam for the rest of the day! Go have fun!'],
   studyStart: ['It’s Study Time! I’ll lead the way. Let’s go!'],
   howNext: ['Press N anytime, or say "Skye, take me to the next thing," and I’ll lead the way!'],
+  notNow: ['Okay! Press N when you’re ready, and I’ll lead the way.'],
+  arriveClue: ['There it is! Walk into the glowing feather!'],
+  keepStreak: ['One lesson keeps your flame burning. Let’s go!'],
 };
 
 // where items come from (so "gather 12 copper ore" can be led to a copper rock)
@@ -86,6 +93,30 @@ function buildBird() {
   return { root, body, wings, glow, light, trail };
 }
 
+// Skye's hats (picked in the Sticker Book). Sits on her head in body space.
+function buildHat(id) {
+  const g = new THREE.Group();
+  const L = (c, e = 0) => new THREE.MeshLambertMaterial({ color: c, flatShading: true, emissive: c, emissiveIntensity: e });
+  const add = (geo, m, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.set(rx, 0, rz); g.add(o); return o; };
+  const cyl = (r1, r2, h, n = 12) => new THREE.CylinderGeometry(r1, r2, h, n);
+  const ball = (r) => new THREE.IcosahedronGeometry(r, 1);
+  switch (id) {
+    case 'party': add(new THREE.ConeGeometry(0.075, 0.2, 10), L(0xff5fa2), 0, 0.09, 0, 1, 1, 1, 0, 0.2); add(ball(0.03), L(0xffe14a), -0.02, 0.2, 0); break;
+    case 'flower': add(new THREE.TorusGeometry(0.1, 0.018, 6, 16), L(0x4caf50), 0, 0.01, 0, 1, 1, 1, Math.PI / 2); [0xff7eb6, 0xffe14a, 0xffffff, 0xa78bfa, 0xff9a3c, 0x7fd3ff].forEach((c, i) => { const a = (i / 6) * Math.PI * 2; add(ball(0.03), L(c), Math.cos(a) * 0.1, 0.025, Math.sin(a) * 0.1); }); break;
+    case 'cowboy': add(cyl(0.17, 0.17, 0.015, 16), L(0x8a5a2b), 0, 0, 0, 1, 1, 0.85); add(cyl(0.075, 0.085, 0.1), L(0x8a5a2b), 0, 0.055, 0); add(cyl(0.087, 0.087, 0.02), L(0x3a2414), 0, 0.02, 0); break;
+    case 'wizard': add(cyl(0.15, 0.15, 0.012, 16), L(0x5b3aa8), 0, 0, 0); add(new THREE.ConeGeometry(0.09, 0.3, 10), L(0x5b3aa8), 0, 0.15, -0.02, 1, 1, 1, -0.2); add(ball(0.025), L(0xffe14a, 0.6), 0.04, 0.12, 0.05); break;
+    case 'crown': add(cyl(0.085, 0.085, 0.06, 10), L(0xffc61a, 0.25), 0, 0.03, 0); for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; add(new THREE.ConeGeometry(0.022, 0.06, 4), L(0xffc61a, 0.25), Math.cos(a) * 0.075, 0.085, Math.sin(a) * 0.075); add(ball(0.012), L(i % 2 ? 0xff3b5c : 0x3bb2ff, 0.4), Math.cos(a) * 0.087, 0.035, Math.sin(a) * 0.087); } break;
+    case 'beanie': add(new THREE.SphereGeometry(0.11, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), L(0xe04848), 0, -0.02, 0); add(cyl(0.112, 0.112, 0.035), L(0xf5f5f5), 0, -0.01, 0); add(ball(0.035), L(0xf5f5f5), 0, 0.1, 0); break;
+    case 'grad': add(new THREE.BoxGeometry(0.24, 0.02, 0.24), L(0x222228), 0, 0.06, 0, 1, 1, 1, 0, 0); add(cyl(0.08, 0.085, 0.06), L(0x222228), 0, 0.025, 0); add(new THREE.BoxGeometry(0.01, 0.1, 0.01), L(0xffd23f), 0.1, 0.02, 0.1); break;
+    case 'pirate': add(cyl(0.14, 0.12, 0.07, 3), L(0x1d1d22), 0, 0.03, 0, 1, 1, 0.75); add(ball(0.025), L(0xffffff), 0, 0.04, 0.09); break;
+    case 'chef': add(cyl(0.08, 0.08, 0.07), L(0xffffff), 0, 0.03, 0); add(ball(0.1), L(0xffffff), 0, 0.1, 0, 1, 0.75, 1); break;
+    case 'songfeather': add(ball(0.05), L(0x8fe3ff, 0.8), 0.02, 0.1, -0.05, 0.6, 3.2, 0.25, -0.5, -0.25); add(ball(0.02), L(0xffffff, 0.8), 0, 0.01, 0); break;
+    default: return null;
+  }
+  g.position.set(0, 0.265, 0.15);
+  return g;
+}
+
 export class Guide {
   constructor(g) {
     this.g = g;
@@ -122,8 +153,12 @@ export class Guide {
     });
     on('learn', (d) => { this.lastLearn = Date.now(); this.learnSince += d.res.ms || 0; });
     on('challenge', (d) => this.afterChallenge(d));
-    on('quest', () => { this.nextT = 0; });
-    on('trail', () => setTimeout(() => this.say(SKYE_LINES.trailDone[0], { buttons: [{ label: 'Yay! 🎉', fn: () => this.hide() }] }), 2500));
+    on('quest', (d) => this.onQuest(d));
+    on('clue', () => { if (this.target?.why === 'clue') this.stopLeading(); this.momentum(1); });
+    // gathering for a quest: when the tree/rock runs out, fly to the next one without being asked
+    on('gather', () => { const t = this.target; if (t?.kind === 'node' && t.quest) setTimeout(() => { const n = this.next(); if (n?.kind === 'node' && n.quest === t.quest && this.target === t) { this.target = n; this.arrived = false; } }, 400); });
+    this.pend = null;   // when to think about moving on (seconds on this.t)
+    this.cd = null;     // the 3-2-1 countdown on the Next card
   }
 
   get L() { return this.g.learner; }
@@ -171,7 +206,9 @@ export class Guide {
   // ======================================================================= THE best next thing
   // Order: finish the tutorial -> today's learning (Path quests, stones, study, puzzles, boards, quiz) -> story & fun.
   next(opts = {}) {
-    const g = this.g, Q = g.quests;
+    const g = this.g, Q = g.quests, sp = g.spark;
+    // 0. a new chapter of Skye's Secret is waiting (it's short, and it's the reward)
+    if (sp && !opts.other && sp.chapterWaiting() >= 0) { const i = sp.chapterWaiting(); return { kind: 'story', why: 'story', text: `📖 Read Chapter ${i + 1} of Skye’s Secret`, say: STORY_LINES.newChapter }; }
     // 1. brand new: meet Wren and learn the basics
     if (!Q.isDone('first_steps')) {
       const wren = g.npcs.byId.wren;
@@ -189,7 +226,9 @@ export class Guide {
       const s = this.suggest(subject);
       if (s) return s;
     }
-    // 3. story and adventure
+    // 3. a glowing piece of the Song Feather to find (Skye's Secret)
+    if (sp && !opts.other) { const c = sp.currentClue(); if (c) return { kind: 'place', why: 'clue', x: c.x, z: c.z, text: `🪶 Find ${c.name} near ${c.place}`, say: STORY_LINES.followFeather }; }
+    // 4. story and adventure
     const tracked = Q.objective && Q.tracked && Q.state[Q.tracked]?.status === 'active' ? Q.tracked : Q.active().find((id) => !Q.def(id).errand);
     if (tracked) { const t = this.questTarget(tracked); if (t) return { ...t, why: 'quest' }; }
     // an available quest from someone nearby
@@ -355,6 +394,7 @@ export class Guide {
     this.lastSubject = n.subject;
     this.hide();
     if (n.kind === 'quiz') { this.say(n.say, { hold: 3000 }); setTimeout(() => this.quiz(n.subject), 1600); return; }
+    if (n.kind === 'story') { this.target = null; const i = this.g.spark?.chapterWaiting(); if (i >= 0) this.g.sparkUI.showStory(i); return; }
     if (n.kind === 'tip' || n.x == null) { this.target = null; this.say(n.say || n.text, { hold: 8000 }); return; }
     const p = this.g.controller.pos;
     const far = Math.hypot(n.x - p.x, n.z - p.z);
@@ -375,7 +415,30 @@ export class Guide {
     this.arrived = false;
     this.say(n.say || pick(SKYE_LINES.lost), { hold: 6000 });
   }
-  stopLeading() { this.target = null; this.final = null; }
+  stopLeading() { this.target = null; this.final = null; this.cd = null; }
+  leadClue() { const c = this.g.spark?.currentClue(); if (c) this.go({ kind: 'place', why: 'clue', x: c.x, z: c.z, text: `🪶 Find ${c.name} near ${c.place}`, say: STORY_LINES.followFeather }); }
+
+  // ======================================================================= momentum
+  get autoNext() { return this.settings.autoNext !== false || this.study().active; }
+  momentum(delay = 1) { if (this.g.started) this.pend = this.t + delay; }
+  onQuest(d) {
+    this.nextT = 0;
+    if (d.status === 'started') { this.momentum(0.6); return; }
+    const t = this.target;
+    if (t && (t.quest === d.id || t.why === 'tutorial' || t.why === 'quest')) this.stopLeading();
+    this.momentum(1.2);
+  }
+  startCountdown(n) {
+    this.hide();   // the bubble would cover the Next card
+    this.cd = { n, end: this.t + (this.study().active ? 2.2 : 3.2), last: 4 };
+    this._nextHTML = null;
+  }
+  wearHat(id) {
+    const B = this.bird;
+    if (B.hat) { B.body.remove(B.hat); B.hat = null; }
+    const h = buildHat(id);
+    if (h) { B.body.add(h); B.hat = h; }
+  }
 
   // ======================================================================= talking
   say(text, { buttons = [], speak = true, hold = 9000 } = {}) {
@@ -415,7 +478,8 @@ export class Guide {
     if (this.target && this.target.why === 'learn') this.stopLeading();
     this.nextT = 0;
     setTimeout(() => {
-      if (this.g.challenge.open || this.g.dialogue.npc) return;
+      if (this.g.challenge.open) return;
+      if (this.g.dialogue.npc) { this.momentum(0.5); return; }   // a quest conversation continues; move on once it closes
       const praise = results.firstTry < results.total ? pick(SKYE_LINES.tryHard) : pick(SKYE_LINES.praise);
       const st = this.study();
       if (!st.active && this.learnSince > (this.settings.breakMinutes || 20) * MIN && !this.breakSaid) {
@@ -424,19 +488,37 @@ export class Guide {
         return;
       }
       const n = this.next();
-      if (st.active && n) { this.say(praise, { hold: 2500 }); setTimeout(() => this.go(n), 2600); }  // Study Time: keep moving
-      else if (n && n.why !== 'fun') this.offer(n, praise);
-      else this.say(praise);
+      this.say(praise, { hold: 2600 });
+      if (n && n.why !== 'fun' && this.autoNext) this.momentum(1.4);     // she moves on by herself (after the Lesson Complete screen)
+      else if (n && n.why !== 'fun') setTimeout(() => this.offer(n), 2800);
       this.cool = this.focused ? 60 : 150;
     }, 900);
   }
 
   greet() {
     // never talk over a Lore Stone reading, a quiz card, an NPC or a menu: wait until the kid is free
-    if (this.g.challenge.open || this.g.dialogue.npc || this.g.ui.modalOpen) { clearTimeout(this.greetT); this.greetT = setTimeout(() => this.greet(), 2000); return; }
+    if (this.g.challenge.open || this.g.dialogue.npc || this.g.ui.modalOpen || this.g.sparkUI?.open) { clearTimeout(this.greetT); this.greetT = setTimeout(() => this.greet(), 2000); return; }
     const st = this.study();
+    const sp = this.g.spark;
     const fresh = !this.L.s.log.length && !this.g.quests.isDone('first_steps');
+    // the very first time: a secret, a story, a gift. Hooked in the first minute.
+    if (sp && !sp.S.welcome) {
+      sp.S.welcome = true;
+      sp.unlockFirst();
+      const open = () => { this.hide(); this.g.sparkUI.showStory(0); };
+      this.say(`Tweet! Hi ${this.name}! I’m Skye, your guide. ${STORY_LINES.hook}`, { buttons: [{ label: 'Tell me! 📖', fn: open }], hold: 20000 });
+      this.cool = 60;
+      return;
+    }
     const n = this.next();
+    const sk = sp?.streakState();
+    if (!fresh && sk && sk.n > 0 && !sk.today && !st.active) {
+      const ch = sp.chapterWaiting();
+      this.say(`Welcome back, ${this.name}! Your 🔥 ${sk.n}-day streak is waiting. ${SKYE_LINES.keepStreak[0]}${ch >= 0 ? ' And a new chapter of my secret is ready!' : ''}`, { hold: 6000 });
+      if (this.autoNext) this.momentum(5);
+      this.cool = 150;
+      return;
+    }
     if (fresh) {
       this.say(`Tweet! Hi ${this.name}! I’m Skye, your guide. ${SKYE_LINES.howNext[0]}`, { buttons: [{ label: 'Lead me! ➜', fn: () => this.go(n) }] });
     } else if (st.active) {
@@ -444,6 +526,9 @@ export class Guide {
       setTimeout(() => this.go(n), 4200);
     } else if (!this.remaining().length) {
       this.say(`Welcome back, ${this.name}! You already finished today’s Trail. Free adventure time!`);
+    } else if (this.autoNext) {
+      this.say(`Tweet tweet! Welcome back, ${this.name}! Today we still need: ${this.remaining().map((r) => SUBJECTS[r.subject].path).join(', ')}.`, { hold: 6000 });
+      this.momentum(5);
     } else {
       this.offer(n, `Tweet tweet! Welcome back, ${this.name}! Today we still need: ${this.remaining().map((r) => SUBJECTS[r.subject].path).join(', ')}.`);
     }
@@ -622,6 +707,21 @@ export class Guide {
     document.getElementById('lookhint')?.classList.toggle('on', this.freeT > 40);
     // Next card: always says what the best next step is
     if (this.t - this.nextT > 3 || !this.nextCache) { this.nextT = this.t; this.nextCache = this.next(); }
+    if (this.cd) {
+      const left = Math.max(1, Math.ceil(this.cd.end - this.t));
+      const html = `<div class="nl">Next up</div><div class="nt">${esc(this.cd.n.text)}</div><div class="cdrow"><button class="go now"><span class="ring" style="--p:${Math.max(0, Math.min(1, 1 - (this.cd.end - this.t) / 3.2))}"><b>${left}</b></span>Let’s go! ➜</button>${this.study().active ? '' : '<button class="later">Not now</button>'}</div>`;
+      if (html !== this._nextHTML) {
+        this._nextHTML = html;
+        this.nextEl.innerHTML = html;
+        this.nextEl.style.display = 'block';
+        this.nextEl.classList.add('counting');
+        this.nextEl.querySelector('.now').onclick = () => { const n = this.cd.n; this.cd = null; this.go(n); };
+        const later = this.nextEl.querySelector('.later');
+        if (later) later.onclick = () => { this.cd = null; this.pend = null; this.cool = 180; this.say(SKYE_LINES.notNow[0], { hold: 4000 }); };
+      }
+      return;
+    }
+    this.nextEl.classList.remove('counting');
     const n = this.target ? this.target : this.nextCache;
     const html = n ? `<div class="nl">${this.target ? '🐦 Following Skye' : 'Next up'}</div><div class="nt">${esc(n.text)}</div>${this.target ? '<button class="stop">✕ Stop</button>' : '<button class="go">Lead me ➜ <kbd>N</kbd></button>'}` : '';
     if (html !== this._nextHTML) {
@@ -687,7 +787,7 @@ export class Guide {
       if (d < 5 && !this.arrived) {
         this.arrived = true;
         const k = this.target.kind;
-        const line = k === 'study' ? SKYE_LINES.arriveStudy[0] : k === 'node' ? 'Here! Press E to gather it.' : k === 'place' ? 'We’re here!' : k === 'waystone' ? 'Touch the waystone with E, then pick the town on the map!' : k === 'creature' ? 'There it is! Click or press F to fight. Be careful!' : pick(SKYE_LINES.arrive);
+        const line = this.target.why === 'clue' ? SKYE_LINES.arriveClue[0] : k === 'study' ? SKYE_LINES.arriveStudy[0] : k === 'node' ? 'Here! Press E to gather it.' : k === 'place' ? 'We’re here!' : k === 'waystone' ? 'Touch the waystone with E, then pick the town on the map!' : k === 'creature' ? 'There it is! Click or press F to fight. Be careful!' : pick(SKYE_LINES.arrive);
         this.say(line, { hold: 5000 });
         if (k === 'place') setTimeout(() => { if (this.target?.kind === 'place') this.target = null; }, 8000);
       }
@@ -726,8 +826,25 @@ export class Guide {
     this.renderHUD();
 
     // ---- nudges and Study Time auto-leading
-    const busy = g.challenge.open || g.dialogue.npc || g.ui.modalOpen || g.dead || g.combat.inCombatT > 0 || this.chatEl.classList.contains('on') || g.ears?.listening;
-    if (busy || this.cool > 0) return;
+    const busy = g.challenge.open || g.dialogue.npc || g.ui.modalOpen || g.sparkUI?.open || g.dead || g.combat.inCombatT > 0 || this.chatEl.classList.contains('on') || g.ears?.listening || g.hud.mapOpen;
+    if (busy) { if (this.cd) this.cd.end = Math.max(this.cd.end, this.t + 1.5); if (this.pend != null) this.pend = Math.max(this.pend, this.t + 0.6); return; }
+    // ---- momentum: something just finished -> count down on the Next card -> go
+    if (this.cd) {
+      const left = Math.ceil(this.cd.end - this.t);
+      if (left < this.cd.last && left > 0) { this.cd.last = left; g.hud.sfx('blip'); }
+      if (this.t >= this.cd.end) { const n = this.cd.n; this.cd = null; this.go(n); }
+      return;
+    }
+    if (this.pend != null && this.t >= this.pend) {
+      this.pend = null;
+      if (!this.target && this.autoNext) {
+        const n = this.next();
+        const snoozed = (n?.kind === 'story' && this.storyLater) || (n?.why === 'clue' && this.clueLater);   // the kid said "Later" to this
+        if (n && n.why !== 'fun' && n.kind !== 'tip' && !snoozed) { this.startCountdown(n); return; }
+        if (n && n.kind === 'tip') { this.go(n); return; }
+      }
+    }
+    if (this.cool > 0) return;
     if (st.active && !this.target) {
       this.cool = 25;
       const n = this.next();

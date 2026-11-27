@@ -16,7 +16,7 @@ const check = (name, got, want) => { const ok = Object.entries(want).every(([k, 
 await page.goto('http://localhost:5199/?auto=1&fresh=1&menus=1');
 await page.waitForFunction(() => window.game && window.game.started, null, { timeout: 120000 });
 await wait(4500);
-await ev(() => game.guide.hide());
+await ev(() => { game.guide.hide(); game.spark.S.welcome = true; game.spark.S.story.ch = 0; game.sparkUI.q.length = 0; if (game.sparkUI.cur) game.sparkUI.close(); });   // start past the story hook (flow10 covers it)
 await page.mouse.move(640, 300);
 await page.keyboard.press('KeyH'); await unlock(); await wait(250);
 check('H opens chat, no pause menu', await state(), { chat: true, pause: false, focus: 'INPUT' });

@@ -22,6 +22,7 @@ export class ChallengeUI {
   get learner() { return this.g.learner; }
 
   start({ items, source, sourceIcon, intro, onDone, allowLater = true, ctx = '' }) {
+    this.g.spark?.lessonStart({ items, ctx });
     this.items = items;
     this.i = 0;
     this.source = source || 'A question';

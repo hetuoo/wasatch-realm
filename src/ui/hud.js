@@ -463,7 +463,7 @@ export class HUD {
   }
 
   // ---------------- procedural sound effects (no audio files needed) ----------------
-  sfx(kind) {
+  sfx(kind, n = 0) {
     if (this.muted) return;
     try {
       this.audio ||= new AudioContext();
@@ -506,6 +506,14 @@ export class HUD {
         case 'levelup': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * 0.11, i === 5 ? 0.6 : 0.25, 'square', 0.045)); break;
         case 'fanfare': [392, 523, 659, 784, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.13, i === 6 ? 0.9 : 0.3, 'triangle', 0.08)); break;
         case 'boss': tone(70, 0, 1.6, 'sawtooth', 0.12, -30); tone(105, 0.1, 1.4, 'sawtooth', 0.08, -40); noise(1.4, 200, 0.5, 0.5, 1, 'lowpass'); break;
+        case 'combo': { const base = 523 * Math.pow(2, Math.min(n - 2, 12) / 12); [1, 1.26, 1.5].forEach((m, i) => tone(base * m, i * 0.05, 0.18, 'triangle', 0.06)); if (n >= 5) tone(base * 2, 0.15, 0.3, 'sine', 0.05); break; }
+        case 'blip': tone(1500 + Math.random() * 200, 0, 0.04, 'sine', 0.03); break;
+        case 'chest': [0, 0.09, 0.18, 0.3].forEach((t) => setTimeout(() => noise(0.06, 700, 3, 0.35, 4), t * 1000)); break;
+        case 'open': noise(0.5, 3000, 0.6, 0.25, 1.5, 'highpass'); [784, 988, 1175, 1568].forEach((f, i) => tone(f, 0.05 + i * 0.06, 0.4, 'triangle', 0.06)); break;
+        case 'reveal': [1046, 1318, 1568].forEach((f, i) => tone(f, i * 0.06, 0.3, 'sine', 0.06)); break;
+        case 'epic': [523, 659, 784, 1046, 1318, 1568, 2093].forEach((f, i) => tone(f, i * 0.07, 0.5, 'triangle', 0.06)); noise(0.8, 5000, 0.5, 0.15, 1.2, 'highpass'); break;
+        case 'flame': noise(0.7, 600, 0.6, 0.45, 1.4, 'lowpass'); tone(220, 0, 0.6, 'sine', 0.06, 440); [659, 880].forEach((f, i) => tone(f, 0.3 + i * 0.1, 0.4, 'triangle', 0.06)); break;
+        case 'dun': [294, 277, 233].forEach((f, i) => tone(f, i * 0.28, i === 2 ? 0.9 : 0.3, 'triangle', 0.08)); break;
         case 'ko': [392, 330, 262, 196].forEach((f, i) => tone(f, i * 0.22, 0.4, 'triangle', 0.08)); break;
       }
     } catch { /* audio unavailable */ }

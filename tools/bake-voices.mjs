@@ -13,6 +13,8 @@ import { tts } from '../src/learn/tts.js';
 import { PASSAGES } from '../src/learn/data/passages.js';
 import { structure } from '../src/learn/evidence.js';
 import { PROOF_LINE } from '../src/ui/reading.js';
+import { CHAPTERS, STORY_LINES } from '../src/learn/data/story.js';
+import { STICKERS } from '../src/learn/data/stickers.js';
 
 const OUT = path.resolve('public/voices');
 const TTS = process.env.TTS_URL || 'http://127.0.0.1:8788';
@@ -46,6 +48,15 @@ for (const p of PASSAGES) {
 for (const t of [PROOF_LINE, 'Your answer is right! But that sentence doesn’t prove it. Find the sentence that does.', 'The proof is in this glowing part. Read it again.',
   'You found the right part of the story! Read it again carefully. Does it match your answer?', 'Think about the WHOLE story, not just one part. Here is how each part begins.',
   'Let’s look back. The answer is in this part of the story.', 'Read this sentence very carefully.', '🔍 You proved it!']) add('skye', t);
+// Skye's Secret: every line in its character's voice (narration = 'story'), cliffhangers, teasers; sticker facts
+for (const c of CHAPTERS) {
+  for (const [who, t] of c.lines) add(who, t);
+  add('story', c.cliff);
+  add('skye', c.teaser);
+}
+for (const t of Object.values(STORY_LINES)) add('skye', t);
+for (const t of ['You finished today’s Trail! Tweet tweet hooray! The rest of the day is free adventure time!', 'You did it! You are a Keeper of the Song!']) add('skye', t);
+for (const st of STICKERS) if (st.fact) add('skye', st.fact);
 for (const voice of [...VILLAGER_F, ...VILLAGER_M]) for (const t of VILLAGER_LINES) lines.push({ v: { voice, speed: 1.0 }, text: tts.clean(t) });
 const todo = lines.filter((l) => !manifest[lineKey(l.v.voice, l.v.speed, l.text)]);
 console.log(`${lines.length} lines, ${todo.length} still to record`);

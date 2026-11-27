@@ -1,6 +1,7 @@
 import { renderVisual } from '../learn/visuals.js';
 import { tts } from '../learn/tts.js';
 import { SUBJECTS } from '../learn/curriculum.js';
+import { pref, stageOf } from '../learn/stage.js';
 import { emit } from '../game/events.js';
 import { Reading, passageOf } from './reading.js';
 
@@ -64,11 +65,21 @@ export class ChallengeUI {
     // passages are read first, page by page, before any question appears
     if (passageOf(it) && this.readId !== it.visual.id) return this.readPhase(it);
     this.cur = { it, attempts: 0, hints: 0, t0: performance.now(), solved: false, entry: '', coins: [] };
+    const stage = stageOf(this.g.profile);
+    this.listen = stage.listen;
+    // fewer answers for the youngest (keep the right one)
+    const a = it.answer;
+    if (a.type === 'choice' && a.choices.length > stage.maxChoices && !a.trimmed) {
+      const right = a.choices[a.correct], keep = a.choices.filter((c) => c !== right).slice(0, stage.maxChoices - 1);
+      const pos = Math.floor(Math.random() * stage.maxChoices);
+      keep.splice(pos, 0, right);
+      it.answer = { ...a, choices: keep, correct: pos, trimmed: true };
+    }
     const subj = SUBJECTS[it.subject];
     const dots = this.items.length > 1 ? `<div class="dots">${this.items.map((_, k) => `<i class="${k < this.i ? 'done' : k === this.i ? 'cur' : ''}"></i>`).join('')}</div>` : '';
     const isPassage = it.visual?.type === 'passage';
     this.el.innerHTML = `
-      <div class="ch-card ${isPassage ? 'wide' : ''}" style="--subj:${subj.color}">
+      <div class="ch-card ${isPassage ? 'wide' : ''} ${this.listen ? 'listen' : ''}" style="--subj:${subj.color}">
         <div class="ch-head">
           <span class="src">${this.sourceIcon} ${esc(this.source)}</span>
           <span class="path" title="${subj.school}">${subj.icon} ${subj.path}</span>
@@ -96,17 +107,34 @@ export class ChallengeUI {
     if (later) later.onclick = () => this.close(false);
     this.renderAnswer();
     if (passageOf(it)) this.passageSetup();
-    else if (this.g.profile?.settings?.readAloud !== false) setTimeout(() => this.read(false), 250);
+    else if (pref(this.g.profile, 'readAloud') !== false) setTimeout(() => this.read(false), 250);
     this.armStall();
   }
 
   read(manual) {
     if (this.cur.p) { this.g.voice.stop(); this.askQuestion(true); return; }
+    if (this.listen) return this.readListen();
     const it = this.cur.it;
     let text = it.say || it.prompt;
     if (it.visual?.type === 'passage' && manual && this.g.profile?.settings?.readPassages) text = it.visual.title + '. ' + it.visual.text + ' ... ' + text;
     if (it.answer.type === 'choice' && !it.noReadChoices) text += ' ' + it.answer.choices.map((c) => c.text).join('. Or, ') + '?';
     tts.speak(text);
+  }
+
+  // pre-readers: the intro, the question, then each answer, one at a time, with the answer lighting up as it is said
+  async readListen() {
+    const c = this.cur, it = c.it, v = this.g.voice, tok = (this.listenTok = (this.listenTok || 0) + 1);
+    const live = () => this.open && this.cur === c && !c.solved && this.listenTok === tok;
+    v.stop();
+    if (this.intro && this.i === 0 && !c.introSaid) { c.introSaid = true; await v.say(this.intro, 'skye'); if (!live()) return; }
+    await v.say(it.say || it.prompt, 'skye', { interrupt: false });
+    if (!live() || it.noReadChoices || it.answer.type !== 'choice') return;
+    for (const b of this.el.querySelectorAll('.choices button:not(:disabled)')) {
+      if (!live()) break;
+      b.classList.add('reading');
+      await v.say(b.dataset.say, 'skye', { interrupt: false });
+      b.classList.remove('reading');
+    }
   }
 
   armStall() {
@@ -128,8 +156,17 @@ export class ChallengeUI {
   renderAnswer() {
     const it = this.cur.it, a = it.answer, box = this.el.querySelector('.answer');
     if (a.type === 'choice') {
-      box.innerHTML = `<div class="choices n${a.choices.length}">${a.choices.map((c, k) => `<button data-k="${k}"><kbd>${k + 1}</kbd>${esc(c.text)}</button>`).join('')}</div>`;
-      box.querySelectorAll('button').forEach((b) => (b.onclick = () => this.submit(+b.dataset.k)));
+      // an answer that starts with a picture shows the picture big (pre-readers answer by picture)
+      const pic = (t) => { const m = String(t).match(/^((?:\p{Extended_Pictographic}|\p{Emoji_Component}|\u200d|\ufe0f|[⬆⬇➡⬅▬⚪])+)\s*(.*)$/u); return m && !/^\d/.test(t) ? { e: m[1], label: m[2] } : null; };
+      const big = it.bigText || it.letterChoices;
+      box.innerHTML = `<div class="choices n${a.choices.length} ${a.choices.some((c) => pic(c.text)) ? 'pics' : ''} ${big ? 'bigtext' : ''}">${a.choices.map((c, k) => {
+        const p = pic(c.text), say = (p ? p.label : c.text) || '';
+        return `<button data-k="${k}" data-say="${esc(say)}"><kbd>${k + 1}</kbd>${p ? `<span class="pic">${p.e}</span>${p.label ? `<span class="lbl">${esc(p.label)}</span>` : ''}` : esc(c.text)}${this.listen && say && !it.noReadChoices ? '<i class="hear" title="Hear it">🔊</i>' : ''}</button>`;
+      }).join('')}</div>`;
+      box.querySelectorAll('button').forEach((b) => (b.onclick = (e) => {
+        if (e.target.classList.contains('hear')) { e.stopPropagation(); this.listenTok = (this.listenTok || 0) + 1; this.g.voice.say(b.dataset.say, 'skye'); return; }
+        this.submit(+b.dataset.k);
+      }));
     } else if (a.type === 'number') {
       box.innerHTML = `<div class="numentry"><div class="disp">${a.prefix || ''}<span class="v">&nbsp;</span>${a.unit ? `<small>${esc(a.unit)}</small>` : ''}</div>
         <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0, '✔'].map((k) => `<button data-k="${k}" class="${k === '✔' ? 'ok' : ''}">${k}</button>`).join('')}</div></div>`;

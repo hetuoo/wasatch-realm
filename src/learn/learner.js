@@ -7,12 +7,15 @@
 import { SKILLS, SUBJECTS, SUBJECT_IDS, skillsOf, startLevel } from './curriculum.js';
 import { MATH } from './gen/math.js';
 import { READING } from './gen/reading.js';
+import { KGEN } from './gen/k.js';
+import { MATH2 } from './gen/math2.js';
 import { bankGen } from './gen/banks.js';
 import { rngFrom } from './gen/util.js';
 import { xpForLevel, levelForXp } from '../game/skills.js';
 import { emit } from '../game/events.js';
+import { band, pref } from './stage.js';
 
-const GENS = { ...MATH, ...READING };
+const GENS = { ...MATH, ...READING, ...KGEN, ...MATH2 };
 const DAY = 86400000;
 const REVIEW_GAPS = [1, 3, 7, 21];
 export const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
@@ -43,7 +46,27 @@ export class Learner {
     if (!st) {
       st = this.s.skills[id] = { lvl: startLevel(id, this.grade), streak: 0, miss: 0, n: 0, ok: 0, last: 0, mastered: {}, review: {}, hist: [] };
     }
+    // never practice below the child's band (a teen who never touched this skill starts at their level)
+    const lv = SKILLS[id].levels, lo = this.band.lo;
+    if (lv[st.lvl].g < lo && !st.n) { const i = lv.findIndex((l) => l.g >= lo); if (i > st.lvl) st.lvl = i; }
     return st;
+  }
+
+  // ---------------------------------------------------------------- the child's band (grade-appropriate content)
+  get band() { return band(this.profile); }
+  // a skill belongs to this child if any of its levels sits in their band
+  inBand(id) {
+    if (id.startsWith('k.') && this.grade >= 2) return false;   // the picture-and-sound skills are for pre-readers
+    const { lo, hi } = this.band; return SKILLS[id].levels.some((l) => l.g >= lo && l.g <= hi);
+  }
+  levelInBand(id, level) { const { lo, hi } = this.band, g = SKILLS[id].levels[level]?.g; return g != null && g >= lo - 0.2 && g <= hi + 0.2; }
+  // swap skills that don't fit this child for ones that do, keeping the subject (and the job's role if possible)
+  fit(ids, subject, role) {
+    const ok = ids.filter((id) => SKILLS[id] && this.inBand(id));
+    if (ok.length) return ok;
+    const same = skillsOf(subject).filter((id) => this.inBand(id));
+    const roled = role ? same.filter((id) => SKILLS[id].roles.includes(role)) : [];
+    return roled.length ? roled : same.length ? same : ids;
   }
 
   // ---------------------------------------------------------------- choose
@@ -51,7 +74,7 @@ export class Learner {
   tooAdvanced(id) { const st = this.sk(id); return SKILLS[id].levels[st.lvl].g > this.grade + 0.95; }
 
   pickSkill(subject, ctx = {}) {
-    let ids = ctx.skills || skillsOf(subject);
+    let ids = this.fit(ctx.skills || skillsOf(subject), subject, ctx.role);
     ids = ids.filter((id) => generator(id, this.sk(id).lvl));
     const ready = ids.filter((id) => !this.tooAdvanced(id));
     if (ready.length) ids = ready;
@@ -80,7 +103,8 @@ export class Learner {
 
   // next item for a subject (or a fixed skill), adapted to this child
   next(subjectOrSkill, ctx = {}) {
-    const skill = SKILLS[subjectOrSkill] ? subjectOrSkill : this.pickSkill(subjectOrSkill, ctx);
+    let skill = SKILLS[subjectOrSkill] ? subjectOrSkill : this.pickSkill(subjectOrSkill, ctx);
+    if (!this.inBand(skill)) skill = this.pickSkill(SKILLS[skill].subject, { ...ctx, skills: [skill] });
     const st = this.sk(skill);
     let level = st.lvl;
     const rv = this.dueReview(skill);
@@ -171,7 +195,7 @@ export class Learner {
     if (this.s.daily.key !== k) this.s.daily = { key: k, c: {}, n: 0, ms: 0, chest: false };
     return this.s.daily;
   }
-  dailyGoal() { return this.profile.settings?.dailyPerSubject ?? 4; }
+  dailyGoal() { return +pref(this.profile, 'dailyPerSubject') || 4; }
   trail() {
     const d = this.day(), goal = this.dailyGoal();
     return SUBJECT_IDS.map((s) => ({ subject: s, done: Math.min(goal, d.c[s] || 0), goal }));

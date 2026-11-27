@@ -10,6 +10,8 @@
 //                  where the answer lives, and the answers stay locked until it has been read. Guessing is slower than reading.
 //  Rushed answers (under 1.5 s after the answers appear) and answers without proof don't count toward mastery.
 import { PASSAGES } from '../learn/data/passages.js';
+import { PASSAGES2 } from '../learn/data/passages2.js';
+import { pref } from '../learn/stage.js';
 import { structure, evidenceFor } from '../learn/evidence.js';
 import { SUBJECTS } from '../learn/curriculum.js';
 
@@ -19,7 +21,7 @@ const WPM = (g) => (g <= 1 ? 55 : g <= 2 ? 75 : g <= 3 ? 95 : 115);   // slow, f
 export const RUSH_MS = 1500;
 export const PROOF_LINE = 'Prove it! Tap the sentence in the story that tells you.';
 
-export const passageOf = (it) => (it?.visual?.type === 'passage' ? PASSAGES.find((p) => p.id === it.visual.id) : null);
+export const passageOf = (it) => (it?.visual?.type === 'passage' ? [...PASSAGES, ...PASSAGES2].find((p) => p.id === it.visual.id) : null);
 
 const sentenceHTML = (s) => `<span class="s" data-s="${s.i}">${s.text.split(/\s+/).map((w, k) => `<span class="w" data-w="${k}">${esc(w)}</span>`).join(' ')}</span>`;
 // where each word ENDS as a fraction of the sentence's spoken length (longer words and pauses take longer)
@@ -32,8 +34,9 @@ function cumWeights(text) {
 
 export const Reading = {
   readSettings() {
-    const S = this.g.profile?.settings || {};
-    return { mode: S.readMode || (S.readAloud === false ? 'self' : 'along'), proof: S.proof !== false, aloud: S.readAloud !== false };
+    const p = this.g.profile;
+    // listen = pre-readers: Skye reads every page and turns it; along = words light up; self = they read it
+    return { mode: pref(p, 'readMode'), proof: pref(p, 'proof') !== false, aloud: pref(p, 'readAloud') !== false };
   },
   grade() { return this.g.profile?.grade ?? 2; },
 
@@ -90,9 +93,9 @@ export const Reading = {
         </div>
         <h2 class="rd-title">${esc(p.title)}${st.pages.length > 1 ? ` <small>page ${page + 1} of ${st.pages.length}</small>` : ''}</h2>
         <div class="rd-page">${st.pages[page].map((i) => sentenceHTML(st.sentences[i])).join(' ')}</div>
-        <div class="rd-help">${mode === 'along' ? '🎧 Listen, and follow the glowing words with your eyes.' : '👀 Read it yourself. Tap any word to hear it.'}</div>
+        <div class="rd-help">${mode === 'listen' ? '🎧 Just listen! Skye is reading the story to you.' : mode === 'along' ? '🎧 Listen, and follow the glowing words with your eyes.' : '👀 Read it yourself. Tap any word to hear it.'}</div>
         <div class="ch-foot rd-foot">
-          <button class="again">🔊 ${mode === 'along' ? 'Read it again' : 'Read it to me'}</button>
+          <button class="again">🔊 ${mode !== 'self' ? 'Read it again' : 'Read it to me'}</button>
           ${seen ? '<button class="skip" title="You have read this one before">Skip to questions</button>' : ''}
           <button class="turn" disabled><i class="fill"></i><span>${last ? 'I’m ready for the questions ▸' : 'Next page ▸'}</span></button>
         </div>
@@ -107,7 +110,7 @@ export const Reading = {
       this.g.voice.say(w.textContent.replace(/[^\w'’-]/g, ''), 'reader');
       if (!rd.gate) this.startReadTimer(); // ...and let them finish reading it themselves
     }));
-    if (mode === 'along' && this.g.voice.enabled) {
+    if ((mode === 'along' || mode === 'listen') && this.g.voice.enabled) {
       this.playPage();
       // safety net: if the voice is slow or broken, the page still opens after a generous reading time
       rd.backup = setTimeout(() => { if (this.rd === rd && !rd.gate) this.startReadTimer(1); }, this.readMs() * 1.5);
@@ -119,7 +122,10 @@ export const Reading = {
     const root = this.el.querySelector('.rd-page');
     root.querySelectorAll('.s').forEach((e) => e.classList.remove('heard'));
     const res = await this.readIds(rd.st.pages[rd.page], root, () => tok === rd.tok && this.open && this.rd === rd);
-    if (res === 'done' && tok === rd.tok) this.openGate();
+    if (res === 'done' && tok === rd.tok) {
+      this.openGate();
+      if (rd.mode === 'listen') setTimeout(() => { if (this.rd === rd && rd.tok === tok) this.turnPage(); }, 1300);   // pre-readers don't have to find the button
+    }
     else if (res === 'silent') this.startReadTimer();
   },
 

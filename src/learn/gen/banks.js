@@ -2,6 +2,8 @@
 import { choice } from './util.js';
 import { SCIENCE } from '../data/science.js';
 import { SOCIAL } from '../data/social.js';
+import { KBANK } from '../data/kbank.js';
+import { UPPER } from '../data/upper.js';
 
 const FIRST_HINT = {
   's.earth': 'Think about how water and wind shape the land.',
@@ -29,7 +31,12 @@ export function bankItem(bankItemDef, skill, r) {
   };
 }
 
-const BANKS = { ...SCIENCE, ...SOCIAL };
+// kindergarten bank items: 3 picture answers, spoken hints
+export function kBankItem(it, r) {
+  const ans = choice(r, { text: it.a }, it.w.map((t) => ({ text: t })), 3, (o) => o.text);
+  return { prompt: it.q, say: it.q, visual: null, answer: ans, hints: ['Listen again, and think about each picture.', `It is not ${ans.choices.find((c, i) => i !== ans.correct).text.replace(/^\S+ /, '')}.`, it.why], explain: it.why, k: true, picChoices: true };
+}
+const BANKS = { ...SCIENCE, ...SOCIAL, ...UPPER, ...KBANK };
 
 // ------------------------------------------------------------------ maps (generated)
 const DIR4 = ['north', 'east', 'south', 'west'];
@@ -87,6 +94,7 @@ export function bankGen(skill, level) {
   if (skill === 'ss.maps' && level <= 3) return maps[level];
   const list = BANKS[skill]?.[level];
   if (!list) return null;
+  if (KBANK[skill]) return (r) => kBankItem(r.pick(list), r);
   return (r) => bankItem(r.pick(list), skill, r);
 }
 export function bankList(skill, level) { return BANKS[skill]?.[level] || null; }

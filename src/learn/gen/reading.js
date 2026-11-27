@@ -1,6 +1,7 @@
 // Reading generators: phonics/spelling, word parts, word meanings, comprehension.
 import { choice } from './util.js';
 import { PASSAGES } from '../data/passages.js';
+import { PASSAGES2 } from '../data/passages2.js';
 
 // [word, picture, misspellings]
 const SPELL = [
@@ -157,7 +158,7 @@ export function passageItem(p, qi, r) {
   return {
     prompt: q.q, visual: { type: 'passage', title: p.title, text: p.text, id: p.id },
     answer: choice(r, { text: q.a }, q.w.map((t) => ({ text: t })), 4, (o) => o.text),
-    hints: [`Look back at the passage. The answer is in there.`, q.t === 'main' ? `What is the WHOLE passage about, not just one part?` : q.t === 'why' || q.t === 'cause' ? `Find the part that tells the reason. Words like "because" and "so" help.` : q.t === 'order' ? `Find the words first, next, then, finally.` : `Read the part about ${q.q.split(' ').slice(-3).join(' ').replace('?', '')} again.`, `The answer is: ${q.a}.`],
+    hints: [`Look back at the passage. The answer is in there.`, q.t === 'main' ? `What is the WHOLE passage about, not just one part?` : q.t === 'why' || q.t === 'cause' ? `Find the part that tells the reason. Words like "because" and "so" help.` : q.t === 'order' ? `Find the words first, next, then, finally.` : q.t === 'infer' ? `The answer isn’t stated directly. What do the clues add up to?` : q.t === 'theme' ? `What lesson or big idea does the whole text show?` : q.t === 'structure' ? `Look at how the text is put together: time order, cause and effect, compare?` : q.t === 'purpose' ? `Why did the author include this? What does it add?` : q.t === 'evidence' ? `Which detail PROVES the idea, not just mentions the topic?` : `Read the part about ${q.q.split(' ').slice(-3).join(' ').replace('?', '')} again.`, `The answer is: ${q.a}.`],
     qtype: q.t, qi,
   };
 }
@@ -169,4 +170,19 @@ const comp = [0, 1, 2, 3, 4].map((lv) => (r) => {
   return passageItem(p, r.pick(idx), r);
 });
 
-export const READING = { 'r.phonics': phonics, 'r.words': words, 'r.vocab': vocab, 'r.comp': comp };
+// ------------------------------------------------------------------ close reading (grades 4-8): the deeper passages
+const COMP2_TYPES = [['detail', 'cause', 'feel'], ['main', 'theme', 'cause', 'vocab'], ['infer', 'evidence', 'cause'], ['structure', 'purpose', 'infer'], ['evidence', 'main', 'theme', 'purpose']];
+export function passage2For(level, r, avoid = []) {
+  const maxG = [4.6, 5.6, 6.6, 7.5, 9][level];
+  let pool = PASSAGES2.filter((p) => p.g <= maxG && !avoid.includes(p.id));
+  if (!pool.length) pool = PASSAGES2.filter((p) => p.g <= maxG);
+  return r.pick(pool);
+}
+const comp2 = [0, 1, 2, 3, 4].map((lv) => (r) => {
+  const p = passage2For(lv, r);
+  let idx = p.qs.map((q, i) => (COMP2_TYPES[lv].includes(q.t) ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) idx = p.qs.map((_, i) => i);
+  return passageItem(p, r.pick(idx), r);
+});
+
+export const READING = { 'r.phonics': phonics, 'r.words': words, 'r.vocab': vocab, 'r.comp': comp, 'r.comp2': comp2 };

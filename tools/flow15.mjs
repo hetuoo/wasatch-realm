@@ -1,4 +1,4 @@
-// Adventure mode (no school layer) + the dive-in from the title. node tools/flow15.mjs <outdir>
+// Adventure mode (no school layer, Skye as a quiet scout) + the dive-in from the title. node tools/flow15.mjs <outdir>
 import { createRequire } from 'module';
 import fs from 'fs';
 const require = createRequire(import.meta.url);
@@ -17,7 +17,7 @@ await page.waitForTimeout(2500);
 const st = await page.evaluate(() => ({ adv: game.adventure, body: document.body.classList.contains('adventure'), skye: getComputedStyle(document.getElementById('skye')).display,
   spark: !!document.querySelector('#spark.on'), fov: game.camera.fov, dive: !!game.title.dive }));
 ok(st.adv && st.body, 'adventure profile switches the school layer off', JSON.stringify(st));
-ok(st.skye === 'none', 'Skye is hidden');
+ok(st.skye !== 'none', 'Skye is still there (quiet scout)');
 ok(!st.spark, 'no welcome gift / story cards');
 ok(!st.dive && Math.abs(st.fov - 60) < 0.01, 'dive finished at the normal camera');
 const clr = await page.evaluate(() => window.__minClear);

@@ -1169,8 +1169,8 @@ body { font-family: Figtree, system-ui, sans-serif; }
 .cr-name { border-radius: 4px !important; }
 
 /* ---- Adventure mode (no school layer) */
-body.adventure #skye, body.adventure #nextcard, body.adventure #trail, body.adventure #compass, body.adventure #sparkbar, body.adventure #studybar,
-body.adventure #skye-chat, body.adventure #tb-study, body.adventure #tb-skye, body.adventure #hints .school, body.adventure #panel .tabs button[data-tab="paths"] { display: none !important; }
+body.adventure #trail, body.adventure #compass, body.adventure #sparkbar, body.adventure #studybar,
+body.adventure #tb-study, body.adventure #hints .school, body.adventure #panel .tabs button[data-tab="paths"] { display: none !important; }
 .cr-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cr-modes button { text-align: left; padding: 12px 14px; border-radius: 4px; border: 2px solid #d8c9a8; background: #fffdf8; cursor: pointer; color: var(--ink); font-family: Figtree, sans-serif; }
 .cr-modes button b { display: block; font-family: var(--display); font-size: 19px; margin-bottom: 3px; }
@@ -1207,3 +1207,6 @@ body.adventure #skye-chat, body.adventure #tb-study, body.adventure #tb-skye, bo
 #mp-say button:hover { border-color: var(--gold); background: rgba(232, 184, 74, .15); }
 #mp-say input { width: 100%; font: 600 15px Figtree; padding: 9px 11px; border-radius: 3px; border: 1px solid var(--trim); background: rgba(0, 0, 0, .3); color: var(--snow); }
 #chat .msg.say { color: #fff; background: rgba(27, 37, 48, .7); }
+
+.wstatus { margin: 10px 0 0; font-weight: 700; font-size: 14px; min-height: 1em; color: var(--muted); }
+.wstatus.good { color: var(--sage); } .wstatus.bad { color: #f09a7a; }

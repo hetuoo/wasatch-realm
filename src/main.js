@@ -34,7 +34,8 @@ import { Voice } from './learn/voice.js';
 import { Spark } from './learn/spark.js';
 import { SparkUI } from './ui/spark-ui.js';
 import { Gamepad } from './game/gamepad.js';
-import { stageOf } from './learn/stage.js';
+import { stageOf, skyeLevel } from './learn/stage.js';
+import { T as SKYE_T } from './learn/data/skye-talk.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
 import { Post, defaultTier } from './world/post.js';
@@ -224,6 +225,7 @@ async function boot() {
     // Adventure players (teens/grown-ups who just want the RPG) get no school layer: no Skye, trail, stickers or study
     g.adventure = p.mode === 'adventure';
     document.body.classList.toggle('adventure', g.adventure);
+    g.syncSkyeSetting?.();
     // rebuild the adventurer in this child's colours
     scene.remove(g.character.root);
     g.character = new Character(toCharacter(p.outfit || {}, p.role === 'parent'), { showCape: false });
@@ -396,10 +398,14 @@ async function boot() {
   const radios = [...document.querySelectorAll('input[name=world]')], wpass = document.querySelector('.wpass');
   const wantWorld = () => radios.find((r) => r.checked)?.value || 'solo';
   const pick0 = params.get('world') || store.get('wasatch-world') || 'solo';
-  for (const r of radios) { r.checked = r.value === pick0; r.onchange = () => { store.set('wasatch-world', wantWorld()); wpass.style.display = wantWorld() === 'freeroam' ? '' : 'none'; if (g.started) g.goOnline(); }; }
-  wpass.value = params.get('pass') || store.get('wasatch-pass', sessionStorage) || '';
+  for (const r of radios) { r.checked = r.value === pick0; r.onchange = () => { store.set('wasatch-world', wantWorld()); wpass.style.display = wantWorld() === 'freeroam' ? '' : 'none'; if (wantWorld() === 'freeroam' && !g.started) setTimeout(() => wpass.focus(), 30); if (g.started) g.goOnline(); else setWStatus(''); }; }
+  wpass.value = params.get('pass') || store.get('wasatch-pass') || '';
+  const wstatus = document.querySelector('.wstatus');
+  const setWStatus = (t, cls = '') => { wstatus.textContent = t; wstatus.className = 'wstatus ' + cls; };
   wpass.style.display = pick0 === 'freeroam' ? '' : 'none';
-  wpass.onchange = () => { store.set('wasatch-pass', wpass.value, sessionStorage); if (g.started && wantWorld() === 'freeroam') g.goOnline(); };
+  let passT = 0;
+  wpass.oninput = () => { store.set('wasatch-pass', wpass.value); clearTimeout(passT); if (g.started && wantWorld() === 'freeroam') passT = setTimeout(() => g.goOnline(), 700); };
+  wpass.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { clearTimeout(passT); if (g.started) g.goOnline(); else setWStatus('Saved. You join Free Roam when you pick your adventurer.'); } };
   const badge = $('mp-badge');
   const drawBadge = () => {
     const n = g.net;
@@ -413,18 +419,20 @@ async function boot() {
   g.net.onStatus = drawBadge;
   g.goOnline = async () => {
     const w = wantWorld();
-    if (w === 'solo') { g.net.disconnect(); return; }
+    if (w === 'solo') { g.net.disconnect(); setWStatus('Playing solo.'); return; }
+    if (w === 'freeroam' && !wpass.value.trim()) { g.net.disconnect(); setWStatus('Type the Free Roam password to join.', 'bad'); g.hud.chat('Free Roam needs the password: open Play online.', 'warn'); return; }
+    setWStatus('Connecting…');
     const look = g.profile?.outfit || {};
     const r = await g.net.connect(w, { pass: wpass.value, name: g.player.name, look });
-    if (r.ok) g.hud.chat(w === 'school' ? `You joined the School World as ${r.name}. Press T to say hi!` : 'You joined Free Roam. Press T to talk, Z for your mic.', 'good');
-    else g.hud.chat(`Could not join online: ${r.why}`, 'warn');
+    if (r.ok) { g.hud.chat(w === 'school' ? `You joined the School World as ${r.name}. Press T to say hi!` : 'You joined Free Roam. Press T to talk, Z for your mic.', 'good'); setWStatus(`Connected to ${w === 'school' ? 'the School World' : 'Free Roam'}.`, 'good'); }
+    else { g.hud.chat(`Could not join online: ${r.why}`, 'warn'); setWStatus(r.why || 'Could not connect.', 'bad'); }
     drawBadge();
   };
   // ---- say menu (T): phrases + emotes; free roam can also type
   const sayBox = $('mp-say');
   const EMO = { wave: '👋 Wave', cheer: '🎉 Cheer', dance: '💃 Dance', point: '👉 Point', laugh: '😄 Laugh', heart: '❤️ Heart', thumbs: '👍 Nice', sit: '🪑 Sit' };
   const PHR = ['Hi!', 'Follow me!', 'Wait for me!', 'Over here!', 'Let’s explore!', 'Good job!', 'Thank you!', 'Want to go fishing?', 'Let’s race!', 'Help!', 'I found something cool!', 'Bye!'];
-  const closeSay = () => { sayBox.classList.remove('on'); g.relock(); };
+  const closeSay = () => { sayBox.classList.remove('on'); g.sayOpen = false; g.relock(); };
   const openSay = () => {
     const n = g.net, free = n.world === 'freeroam';
     const phrases = (n.phrases || PHR).map((t) => [t, n.phrases ? n.phrases.indexOf(t) : -1]);
@@ -432,6 +440,7 @@ async function boot() {
       <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>
       <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>`;
     sayBox.classList.add('on');
+    g.sayOpen = true;               // releasing the mouse for the menu must not pause the game
     document.exitPointerLock?.();
     sayBox.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => { if (+b.dataset.i >= 0) n.sayPhrase(+b.dataset.i); else n.sayText(b.dataset.t); closeSay(); }));
     sayBox.querySelectorAll('[data-e]').forEach((b) => (b.onclick = () => { n.emote(b.dataset.e); closeSay(); }));
@@ -452,6 +461,16 @@ async function boot() {
     try { localStorage.setItem('wasatch-gfx', e.target.value); localStorage.removeItem('wasatch-lowgfx'); } catch {}
     location.reload();
   };
+  // Skye's level (per player): light / medium / heavy
+  const skyeSel = $('skyelvl');
+  g.syncSkyeSetting = () => { skyeSel.disabled = !g.profile; skyeSel.value = skyeLevel(g.profile); $('skyenote').style.display = g.profile ? 'none' : ''; };
+  skyeSel.onchange = () => {
+    if (!g.profile) return;
+    g.profile.settings = { ...g.profile.settings, skye: skyeSel.value };
+    profiles.update(g.profile);
+    g.guide.say(SKYE_T[{ light: 'skyeLight', medium: 'skyeMedium', heavy: 'skyeHeavy' }[skyeSel.value]], { hold: 4000 });
+  };
+  g.syncSkyeSetting();
   $('sens').value = g.controller.sens;
   $('sens').oninput = (e) => { g.controller.sens = +e.target.value; try { localStorage.setItem('wasatch-sens', e.target.value); } catch {} };
   $('mute').onchange = (e) => { g.hud.muted = e.target.checked; };
@@ -469,9 +488,9 @@ async function boot() {
     else if (e.code === 'Escape' && !document.pointerLockElement && !g.ui.inMenus && !g.sparkUI.open && menu.classList.contains('hidden')) { menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block'; }
   });
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement && g.started && !g.ui.inMenus && !g.hud.mapOpen && !g.dead && (!params.has('auto') || params.has('menus'))) {
+    if (!document.pointerLockElement && g.started && !g.sayOpen && !g.ui.inMenus && !g.hud.mapOpen && !g.dead && (!params.has('auto') || params.has('menus'))) {
       setTimeout(() => {
-        if (document.pointerLockElement || g.ui.inMenus || g.hud.mapOpen) return;
+        if (document.pointerLockElement || g.sayOpen || g.ui.inMenus || g.hud.mapOpen) return;
         menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block';
       }, 60);
     }
@@ -522,7 +541,7 @@ async function boot() {
     g.dialogue.update();
     g.world.update(dt, t);
     g.pad.update(dt);
-    if (!g.adventure) g.guide.update(dt);
+    g.guide.update(dt);
     if (g.started && !g.adventure) g.spark.update(dt, t);
     interact();
     g.particles.update(dt);

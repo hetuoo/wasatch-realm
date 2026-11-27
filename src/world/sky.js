@@ -186,7 +186,7 @@ export class Sky {
       for (let i = 0; i < n; i++) {
         const t = n === 1 ? 0.5 : i / (n - 1);
         const rad = (7 + rnd() * 6) * big * (1 - Math.abs(t - 0.5) * 0.9);
-        const g = new THREE.IcosahedronGeometry(rad, 1).toNonIndexed();
+        const g = new THREE.IcosahedronGeometry(rad, 1);          // already non-indexed
         const ox = (t - 0.5) * n * 7 * big + (rnd() - 0.5) * 4, oz = (rnd() - 0.5) * 9 * big, oy = rad * 0.25 + rnd() * 3;
         const p = g.attributes.position.array;
         for (let k = 0; k < p.length; k += 3) {
@@ -206,14 +206,16 @@ export class Sky {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('center', new THREE.Float32BufferAttribute(cen, 3));
     g.setAttribute('rank', new THREE.Float32BufferAttribute(rank, 1));
+    g.computeVertexNormals();      // non-indexed: one flat normal per facet (no screen-space derivatives in the shader)
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: this.cloudU, fog: true, transparent: true, depthWrite: false,
       vertexShader: `
         #include <common>
         #include <fog_pars_vertex>
         uniform float uTime, uCover; attribute vec3 center; attribute float rank;
-        varying vec3 vW; varying float vH; varying float vShow;
+        varying vec3 vW; varying float vH; varying float vShow; varying vec3 vN;
         void main(){
+          vN = normal;
           float speed = 2.0 + fract(rank * 97.0) * 2.5;
           vec3 c = center; c.x = mod(c.x + uTime * speed + 1900.0, 3800.0) - 1900.0;
           vec3 local = position - center;
@@ -230,9 +232,10 @@ export class Sky {
       fragmentShader: `
         #include <common>
         #include <fog_pars_fragment>
-        uniform vec3 uLit, uDark, uRim, uSunDir; varying vec3 vW; varying float vH; varying float vShow;
+        uniform vec3 uLit, uDark, uRim, uSunDir; varying vec3 vW; varying float vH; varying float vShow; varying vec3 vN;
         void main(){
-          vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+          if (vShow < 0.01) discard;                      // hidden clouds are collapsed: draw nothing
+          vec3 n = normalize(vN + 1e-5);
           float l = clamp(dot(n, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
           l = l * 0.75 + vH * 0.35;                       // tops brighter, flat bellies darker
           vec3 col = mix(uDark, uLit, clamp(l, 0.0, 1.0));

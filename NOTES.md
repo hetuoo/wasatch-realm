@@ -51,6 +51,9 @@ trim and topo contours, chamfered sandstone buttons, paper pages for anything ki
 art (story vistas per chapter, faceted badges, the chest) instead of emoji. Two ways to play, chosen in the creator:
 **Questworld School** (`mode: 'school'`, everything) or **Adventure** (`mode: 'adventure'`: body.adventure hides Skye,
 trail, stickers, study, Paths, NPC puzzles; for teens/adults who want the RPG). `?mode=adventure` for the auto tester.
+Skye levels (Settings → Skye, per player, `settings.skye`; `skyeLevel()` + `SKYE_LEVELS` in learn/stage.js): light (text only, quiet,
+no read-aloud; default for Adventure/teens/adults), medium (speaks her own lines, not her running commentary), heavy
+(everything; young kids). Pre-readers always hear questions. Adventure players keep Skye as a scout (guide.spk = no school).
 Picking a player dives the camera from the flyover to the player (`Title.diveUpdate`). Test: `tools/flow15.mjs`.
 - Title (`src/ui/title.js`): the camera flies around Utah Valley at golden hour behind the menu; logo, player cards with
   3D portraits (`src/ui/stage3d.js` `portrait()`), ✏️ edit look, bottom bar (How to play / Settings / Parents / Full screen).
@@ -97,11 +100,13 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
 ## Online play (multiplayer)
 `server/mp.mjs` (WebSocket `/mp`, attached to ai-proxy; dev vite proxies it) + `src/net/mp.js`. Title → 🌐 Play online.
 - **School World**: everyone. Nickname (Brave Fox...), never the real name; only `PHRASES` + emotes; no text, no voice.
-- **Free Roam**: password in `~/.config/wasatch/freeroam.pass` (or WASATCH_FREEROAM_PASS); real names, typed chat (120
+- **Free Roam** (the full open test world): password in `~/.config/wasatch/freeroam.pass` (user set it to password123, 2026-11-27; or WASATCH_FREEROAM_PASS); real names, typed chat (120
   chars), proximity voice: WebRTC browser-to-browser (STUN only, no TURN yet: a few strict networks won't connect),
   HRTF panner, audible within 45 units. Z = mic, T = say menu. 8 wrong passwords per IP per 10 min.
 - Server clamps speed/bounds, 40 players per world, drops silent sockets after 30 s. Progress stays in each player's save.
-- Test: `tools/flow16.mjs` (two players, both worlds, fake mic). URL `?world=school|freeroam&pass=...&name=...`.
+- Play online panel shows a live status; the world + password are remembered per browser (localStorage).
+- Say menu (T) sets `g.sayOpen` so releasing the mouse for it doesn't pause.
+- Test: `tools/flow16.mjs` (two players, both worlds, fake mic), `tools/flow17.mjs` (grown-up Adventure, Skye levels, T, joining Free Roam from the pause menu). URL `?world=school|freeroam&pass=...&name=...`.
 - Not yet: emote animations (shown as a bubble), remote players' ride models, TURN relay for voice.
 
 ## Voices

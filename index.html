@@ -55,7 +55,7 @@
     <div id="hints">
       <span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span>
       <span><b>E</b> interact</span><span><b>Click/F</b> attack</span><span><b>I</b> pack</span><span><b>K</b> skills</span>
-      <span><b>J</b> quests</span><span class="school"><b>P</b> paths</span><span class="school"><b>Q</b> study</span><span class="school"><b>N</b> lead me</span><span class="school"><b>B</b> sticker book</span><span class="school"><b>H</b>/<b>V</b> Skye</span><span><b>M</b> map</span><span><b>Esc</b> menu</span>
+      <span><b>J</b> quests</span><span class="school"><b>P</b> paths</span><span class="school"><b>Q</b> study</span><span><b>N</b> lead me</span><span class="school"><b>B</b> sticker book</span><span><b>H</b>/<b>V</b> Skye</span><span><b>M</b> map</span><span><b>Esc</b> menu</span>
       <span class="padhint"><b>L</b> move (click = run)</span><span class="padhint"><b>R</b> look</span><span class="padhint"><b>A</b> jump</span><span class="padhint"><b>X</b> use / talk</span><span class="padhint"><b>RT</b> attack</span><span class="padhint"><b>LT</b> study</span><span class="padhint"><b>Y</b> Skye</span><span class="padhint"><b>LB</b> stickers</span><span class="padhint"><b>RB</b> pack</span><span class="padhint"><b>View</b> map</span><span class="padhint"><b>Menu</b> pause</span>
     </div>
   </div>
@@ -124,6 +124,7 @@
         <label class="world"><input type="radio" name="world" value="freeroam"><b>Free Roam</b><span>Friends and family with the password. Your own name, typing, and voice chat with people near you.</span>
           <input class="wpass" type="password" placeholder="Password" autocomplete="off"></label>
       </div>
+      <p class="wstatus"></p>
       <p class="t-dnote">Your progress always stays in your own save. Online, other players just explore the same Utah with you.</p>
     </div>
     <div class="t-drawer" id="d-how"><div class="t-dhead">🎮 How to play<button class="x" data-close>✕</button></div>
@@ -144,6 +145,8 @@
         <label>Mouse speed <input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1" /></label>
         <label><input type="checkbox" id="mute" /> Mute all sound</label>
         <label>Graphics <select id="gfx"><option value="high">High: sharpest picture and shadows, glowing lights</option><option value="medium">Medium: glowing lights, smooth edges</option><option value="low">Low: fastest (phones, older computers)</option></select></label>
+        <label>Skye <select id="skyelvl"><option value="light">Light: quiet, text only, shows the way when asked</option><option value="medium">Medium: says the important things</option><option value="heavy">Heavy: reads everything aloud, chats a lot (young kids)</option></select></label>
+        <small id="skyenote" class="t-dnote" style="margin:0">Skye’s setting belongs to the player you pick.</small>
       </div>
       <p class="credit">Terrain: real elevation data (AWS Terrain Tiles / USGS) for Salt Lake &amp; Utah County. Everything you do is saved on this device only.</p>
     </div>

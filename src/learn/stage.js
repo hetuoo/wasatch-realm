@@ -26,11 +26,32 @@ export function stageId(p) {
 }
 export function stageOf(p) { const id = stageId(p); return { id, ...STAGES[id] }; }
 
-// A setting the parent chose, or the stage's default for it
+// How much Skye does (Settings → Skye): light = quiet text bubbles, no reading aloud (grown-ups, teens, Adventure);
+// medium = she speaks her own important lines; heavy = everything read aloud and lots of chatter (young kids).
+export const SKYE_LEVELS = {
+  light: { skyeTalk: 'quiet', readAloud: false, autoNext: false, hook: false, countdown: 0 },
+  medium: { skyeTalk: 'some', readAloud: false, autoNext: false },
+  heavy: { skyeTalk: 'chatty', readAloud: true },
+};
+export function skyeLevel(p) {
+  const v = p?.settings?.skye;
+  if (SKYE_LEVELS[v]) return v;
+  const st = stageId(p);
+  if (p?.mode === 'adventure' || st === 'adult' || st === 'teen') return 'light';
+  return st === 'tween' ? 'medium' : 'heavy';
+}
+
+// A setting the parent chose, or the Skye level's value (when one was chosen, or for Adventure), or the stage's default
 export function pref(p, key) {
   const v = p?.settings?.[key];
   if (v !== undefined && v !== null && v !== '') return v;
-  return STAGES[stageId(p)][key];
+  const st = stageId(p);
+  if (p?.settings?.skye || p?.mode === 'adventure') {
+    const L = SKYE_LEVELS[skyeLevel(p)];
+    // children who can't read yet always hear the questions, whatever Skye's level
+    if (key in L && !(key === 'readAloud' && (st === 'pre' || st === 'early'))) return L[key];
+  }
+  return STAGES[st][key];
 }
 
 // the grade band a child's practice comes from (the adaptive engine moves within it)

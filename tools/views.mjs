@@ -25,6 +25,8 @@ const VIEWS = [
   ['lake-sunset', 'vineyard', 18.4, 1.6, 60, 12, 4],
   ['slc-night', 'saltlakecity', 21.5, 2.2, 75, 30, 3],
   ['forest', 'sundance', 13, 3.0, 40, 10, 6],
+  ['sky-day', 'orem', 14, 1.0, 80, 4, 45],
+  ['sky-dusk', 'lehi', 19.0, 3.4, 80, 4, 35],
 ];
 await page.evaluate(() => {
   const r = game.renderer.render.bind(game.renderer);

@@ -29,6 +29,8 @@ export function createWater(terrain, shared) {
   uniforms.uData.value = t.dataTex;
   uniforms.uTime = shared.uTime; uniforms.uSun = shared.uSunCol; uniforms.uAmb = shared.uAmbCol;
   uniforms.uSunDir = shared.uSunDir; uniforms.uNight = shared.uNight;
+  uniforms.uSkyTop = (shared.uSkyTop ||= { value: new THREE.Color() }); uniforms.uSkyHor = (shared.uSkyHor ||= { value: new THREE.Color() });
+  uniforms.uCloud = (shared.uCloud ||= { value: 0.45 });
 
   const mat = new THREE.ShaderMaterial({
     uniforms, fog: true, transparent: true,
@@ -56,7 +58,7 @@ export function createWater(terrain, shared) {
     fragmentShader: /* glsl */ `
       #include <common>
       #include <fog_pars_fragment>
-      uniform vec3 uSun, uAmb, uSunDir; uniform float uTime, uNight;
+      uniform vec3 uSun, uAmb, uSunDir, uSkyTop, uSkyHor; uniform float uTime, uNight, uCloud;
       varying vec3 vWorld; varying float vDepth; varying float vLake;
       void main() {
         vec3 n = normalize(cross(dFdx(vWorld), dFdy(vWorld)));
@@ -68,10 +70,17 @@ export function createWater(terrain, shared) {
         float d = clamp(vDepth / 4.5, 0.0, 1.0);
         vec3 col = mix(shallow, deep, d);
         float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-        col = col * (uAmb * 1.6 + uSun * 0.7) + fres * 0.25 * (uAmb + uSun * 0.3);
+        col = col * (uAmb * 1.6 + uSun * 0.7);
+        // reflect the sky: horizon colour at grazing angles, zenith colour looking down; sunsets show in the lake
+        vec3 r = reflect(-v, n);
+        vec3 sky = mix(uSkyHor, uSkyTop, smoothstep(0.0, 0.7, r.y));
+        col = mix(col, sky * (1.0 - uCloud * 0.25), clamp(0.12 + fres * 0.85, 0.0, 0.8));
         vec3 h = normalize(uSunDir + v);
         float spec = pow(max(dot(n, h), 0.0), 120.0);
-        col += uSun * spec * 2.0;
+        // glitter path toward the sun: sparkles on the facing facets
+        float sp = fract(sin(dot(floor(vWorld.xz * 1.5 + uTime * 0.6), vec2(12.9898, 78.233))) * 43758.5453);
+        float glit = pow(max(dot(r, uSunDir), 0.0), 40.0) * step(0.7, sp);
+        col += uSun * (spec * 2.0 + glit * 1.6) * (1.0 - uCloud * 0.6) * step(0.0, uSunDir.y);
         // shore foam
         float foam = 1.0 - smoothstep(0.05, 0.55, vDepth + sin(uTime * 2.0 + vWorld.x * 0.5 + vWorld.z * 0.4) * 0.12);
         col = mix(col, (uAmb + uSun) * 0.95, foam * 0.8);

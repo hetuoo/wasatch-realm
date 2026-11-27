@@ -105,8 +105,13 @@ trees in hollows and the grass/minimap colours), building bases darken toward th
 terrain colour bands (sage on dry benches, soft-edged scrub oak groves instead of per-face confetti, less facet jitter),
 half-road edge triangles (no stair-step roads), and `src/world/detail.js`: shader detail on towns + terrain (stone courses
 on grey walls, cobbles on plazas, shingle rows on roofs, faint grain; fades out by 90 units). `node tools/views.mjs <dir>`
-renders six fixed scenic shots for before/after. Settings → Graphics, or `?gfx=low|medium|high`. Tried three's GTAO ambient occlusion: it blackened
+renders eight fixed scenic shots (two of the sky) for before/after; add `weather=0.9` etc. as the query. Settings → Graphics, or `?gfx=low|medium|high`. Tried three's GTAO ambient occlusion: it blackened
 the terrain at this world's scale (40 m/unit, 4.2 km far plane), removed; AO is a todo (baked vertex AO is the likely route).
+Sky + weather (2026-11-27, `world/sky.js`): painted fbm clouds on the sky dome (lit/shade colours follow the sun),
+sunset glow on the sun's side of the horizon, sun path 6:00-19:15 matched to the colour keys (no stars in an orange sky),
+twinkling stars. `sky.weather` 0 clear .. 1 overcast drifts on its own (~90 real minutes per cycle); overcast dims the sun
+and greys the sky; above ~0.8 it rains (streak box that follows the player, closer fog). `?weather=0..1` locks it for tests.
+The lakes reflect the sky colours (`shared.uSkyTop/uSkyHor`) and get a glitter path toward the sun.
 Character options contact sheets: `node tools/looks-sheet.mjs <outdir>` (all hair/hats/tops/faces/capes).
 
 ## Controls

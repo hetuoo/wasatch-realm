@@ -3,6 +3,7 @@
 //
 //   ANTHROPIC_API_KEY=... node server/ai-proxy.mjs            (dev: Vite proxies /api here)
 //   node server/ai-proxy.mjs --serve dist                     (production: also serves the built game)
+//   node server/ai-proxy.mjs --public --voices --serve dist   (public site: NO AI chat, NO microphone, voices only)
 //
 import http from 'node:http';
 import fs from 'node:fs';
@@ -15,6 +16,18 @@ const PORT = +(process.env.PORT || 8787);
 const MODEL = process.env.NPC_MODEL || 'claude-opus-5-5';
 const serveIdx = process.argv.indexOf('--serve');
 const STATIC_DIR = serveIdx > 0 ? path.resolve(process.argv[serveIdx + 1] || 'dist') : null;
+
+// Public mode: strangers' kids play here, so nothing they type or say leaves the server, and no third party hears names.
+const PUBLIC = process.argv.includes('--public') || process.env.PUBLIC === '1';
+// ElevenLabs (Skye's natural voice) for live lines such as the player's name; recorded lines don't need it.
+const EL_KEY = (() => {
+  if (PUBLIC) return null;
+  if (process.env.ELEVENLABS_API_KEY) return process.env.ELEVENLABS_API_KEY.trim();
+  for (const f of [path.join(os.homedir(), '.config/wasatch/elevenlabs.key'), path.join(os.homedir(), '.config/jev/elevenlabs.key')]) { try { return fs.readFileSync(f, 'utf8').trim(); } catch {} }
+  return null;
+})();
+const { EL_VOICES, EL_MODEL } = await import('../src/learn/cast.js');
+if (PUBLIC) console.log('[public] AI chat, tutor and microphone are OFF');
 
 const client = new Anthropic();
 
@@ -275,14 +288,32 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/api/tts' && req.method === 'POST') {
     try {
-      const body = await readBody(req);
-      const r = await fetch(TTS_URL + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      const j = JSON.parse(await readBody(req));
+      const text = String(j.text || '').slice(0, 600);
+      const el = EL_VOICES[j.voice];
+      if (el && EL_KEY) {
+        const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${el.id}?output_format=mp3_44100_96`, {
+          method: 'POST', headers: { 'xi-api-key': EL_KEY, 'content-type': 'application/json' },
+          body: JSON.stringify({ text, model_id: 'eleven_flash_v2_5', voice_settings: { ...el.settings, speed: Math.min(1.2, Math.max(0.7, +j.speed || 1)) } }),
+        });
+        if (r.ok) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          res.writeHead(200, { 'content-type': 'audio/mpeg', 'content-length': buf.length, 'cache-control': 'public, max-age=31536000' });
+          return res.end(buf);
+        }
+        console.error('[tts] ElevenLabs', r.status);
+      }
+      // Kokoro (local): the line's own voice, or the fallback voice for an ElevenLabs speaker
+      const kv = el ? j.fb : j;
+      if (!kv?.voice) throw new Error('no voice');
+      const r = await fetch(TTS_URL + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice: kv.voice, speed: kv.speed }) });
       if (!r.ok) throw new Error('tts ' + r.status);
       const buf = Buffer.from(await r.arrayBuffer());
       res.writeHead(200, { 'content-type': 'audio/wav', 'content-length': buf.length, 'cache-control': 'public, max-age=31536000' });
       return res.end(buf);
     } catch { res.writeHead(503); return res.end(); }
   }
+  if (PUBLIC && /^\/api\/(stt|guide|npc|tutor)$/.test(url.pathname)) { res.writeHead(403, { 'content-type': 'application/json' }); return res.end('{}'); }
   if (url.pathname === '/api/stt' && req.method === 'POST') {
     const chunks = []; let size = 0;
     req.on('data', (c) => { size += c.length; if (size > 3_000_000) req.destroy(); else chunks.push(c); });
@@ -309,7 +340,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/api/health') {
     res.writeHead(200, { 'content-type': 'application/json' });
     await checkVoices(); await checkEars();
-    return res.end(JSON.stringify({ ok: keyOk === true, model: MODEL, voices: voicesOk, ears: earsOk, reason: keyOk === false ? 'no valid API key on the server' : undefined }));
+    return res.end(JSON.stringify({ ok: !PUBLIC && keyOk === true, model: MODEL, voices: voicesOk || !!EL_KEY, el: !!EL_KEY, ears: !PUBLIC && earsOk, public: PUBLIC, reason: PUBLIC ? 'public site: AI chat is off' : keyOk === false ? 'no valid API key on the server' : undefined }));
   }
   if (url.pathname === '/api/npc' && req.method === 'POST') {
     const ip = req.socket.remoteAddress || '?';

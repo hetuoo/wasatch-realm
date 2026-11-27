@@ -5,13 +5,13 @@ import { clamp } from '../util/noise.js';
 // ============================================================================================
 // RIDES: the transportation ladder. Every ride is unlocked by something that happened in REAL
 // life, confirmed by a parent in the 👪 dashboard (behind the PIN). Nothing is bought or ground out.
-// Parents start with the truck. Add a ride: give it an entry here, then a model in BUILDERS.
-//   built: false = shows in the garage and can be confirmed, the model comes in a later update.
+// Parents start with the truck. Add a ride: an entry here + a spec in SPECS (model, handling, camera).
+//   built: false = shows in the garage and can be confirmed, the ride itself comes in a later update.
 // ============================================================================================
 export const RIDES = [
-  { id: 'scooter', icon: '🛴', name: 'Scooter', milestone: 'Rides a scooter or balance bike all the way around the block', speed: 'faster than running', built: false },
-  { id: 'bike', icon: '🚲', name: 'Bike', milestone: 'Rides a bike with no training wheels', speed: 'twice as fast as running', built: false },
-  { id: 'trail', icon: '🚵', name: 'Trail bike', milestone: 'Rides a real dirt trail, or up a big hill without stopping', speed: 'fast, and climbs mountains', built: false },
+  { id: 'scooter', icon: '🛴', name: 'Scooter', milestone: 'Rides a scooter or balance bike all the way around the block', speed: 'faster than running', built: true },
+  { id: 'bike', icon: '🚲', name: 'Bike', milestone: 'Rides a bike with no training wheels', speed: 'twice as fast as running', built: true },
+  { id: 'trail', icon: '🚵', name: 'Trail bike', milestone: 'Rides a real dirt trail, or up a big hill without stopping', speed: 'fast, and climbs mountains', built: true },
   { id: 'canoe', icon: '🛶', name: 'Canoe', milestone: 'Swims the length of a pool on their own', speed: 'crosses Utah Lake', built: false },
   { id: 'tacoma', icon: '🛻', name: '2025 Tacoma', milestone: 'Has a real driver’s license (grown-ups start with it)', speed: 'the fastest thing in the Realm', built: true, color: 'Underground grey' },
 ];
@@ -266,50 +266,499 @@ class TruckAudio {
   }
 }
 
-// ------------------------------------------------------------------ driving
-// Arcade truck physics tuned for fun: grippy until you pull the handbrake (Space), then it slides;
-// drifting and big air charge the boost (Shift). Real terrain under every wheel, so the body pitches
-// and rolls over the Wasatch and the suspension soaks up landings.
-const TUNE = {
-  accel: 24, brake: 46, reverse: 15, topRoad: 47, topDirt: 39, topBoost: 61, boostAccel: 26,
-  grip: 9, gripDirt: 6.5, gripDrift: 1.3, turn: 2.15, gravity: 30, mph: 2.0,
-};
-const GEARS = [0, 11, 21, 31, 43, 56, 999];
+// ------------------------------------------------------------------ bikes + scooter
+// Built at kid size (rider ~0.93 tall); the Ride scales the whole thing to whoever is riding it.
+const _up = new THREE.Vector3(0, 1, 0);
+function tube(B, a, b, r, color) {
+  const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), d = Bv.clone().sub(A), len = d.length();
+  const m = new THREE.Matrix4().compose(A.clone().add(Bv).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(_up, d.normalize()), new THREE.Vector3(1, 1, 1));
+  B.add(new THREE.CylinderGeometry(r, r, len, 6), m, new THREE.Color(color));
+}
+function bikeWheel(R, knobby, rimColor, glow) {
+  const W = new GeoBuilder();
+  W.add(new THREE.TorusGeometry(R - 0.045, knobby ? 0.06 : 0.042, 5, 18).rotateY(Math.PI / 2), I, new THREE.Color(0x1b1b1d));
+  if (knobby) for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; W.add(new THREE.BoxGeometry(0.1, 0.04, 0.05), mat(0, Math.cos(a) * (R - 0.0), Math.sin(a) * R, 0, 1, 1, 1, -a), new THREE.Color(0x111112)); }
+  W.add(new THREE.TorusGeometry(R - 0.09, 0.016, 4, 18).rotateY(Math.PI / 2), I, new THREE.Color(rimColor));
+  for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI; W.add(new THREE.BoxGeometry(0.008, (R - 0.09) * 2, 0.008), mat(0, 0, 0, 0, 1, 1, 1, a), new THREE.Color(0xc8ccd0)); }
+  W.add(new THREE.CylinderGeometry(0.035, 0.035, 0.1, 8).rotateZ(Math.PI / 2), I, new THREE.Color(0x9aa0a6));
+  const mesh = new THREE.Mesh(W.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.castShadow = true;
+  if (glow) {   // light-up scooter wheels
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(R * 0.55, R * 0.18, 5, 12).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ color: glow }));
+    mesh.add(ring);
+  }
+  return mesh;
+}
+function finishModel(B, extra = []) {
+  const root = new THREE.Group(), body = new THREE.Group();
+  root.add(body);
+  const mesh = new THREE.Mesh(B.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  mesh.castShadow = true; body.add(mesh);
+  for (const e of extra) body.add(e);
+  const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.5, 14), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.25, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.04; shadow.scale.set(0.7, 1.9, 1); root.add(shadow);
+  return { root, body, shadow, wheels: [] };
+}
 
+function buildBike(color = 0x3f7fd0, trail = false) {
+  const R = 0.36, wb = 0.54, B = new GeoBuilder();
+  const frame = color, dark = new THREE.Color(color).multiplyScalar(0.6).getHex();
+  const BB = [0, 0.36, -0.02], seat = [0, 0.86, -0.2], headTop = [0, 0.94, 0.36], headBot = [0, 0.74, 0.42], rear = [0, R, -wb];
+  tube(B, BB, seat, 0.03, frame); tube(B, seat, headTop, trail ? 0.034 : 0.028, frame); tube(B, BB, headBot, trail ? 0.04 : 0.032, frame);
+  for (const sx of [-1, 1]) { tube(B, [sx * 0.05, BB[1], BB[2]], [sx * 0.06, rear[1], rear[2]], 0.018, frame); tube(B, [sx * 0.03, seat[1] - 0.02, seat[2]], [sx * 0.06, rear[1], rear[2]], 0.016, frame); }
+  tube(B, headBot, headTop, 0.04, dark);
+  tube(B, seat, [0, 1.0, -0.25], 0.022, 0x9aa0a6);                                                       // seat post
+  B.add(shape((sx, sy, sz) => [sx * (sz < 0 ? 0.085 : 0.04), sy < 0 ? 0.99 : 1.05, sz < 0 ? -0.38 : -0.1]), I, new THREE.Color(0x1d1d20));  // saddle
+  B.add(new THREE.CylinderGeometry(0.09, 0.09, 0.015, 14).rotateZ(Math.PI / 2), mat(0.07, BB[1], BB[2]), new THREE.Color(0x8a8e94));  // chainring
+  tube(B, [0.07, BB[1] + 0.07, BB[2]], [0.07, rear[1] + 0.03, rear[2]], 0.007, 0x333336);              // chain
+  tube(B, [0.07, BB[1] - 0.07, BB[2]], [0.07, rear[1] - 0.03, rear[2]], 0.007, 0x333336);
+  if (!trail) { B.add(new THREE.TorusGeometry(R + 0.02, 0.02, 3, 10, Math.PI * 0.6).rotateY(Math.PI / 2).rotateX(-0.2), mat(0, R, -wb), new THREE.Color(dark)); }  // rear fender
+  else B.add(new THREE.BoxGeometry(0.03, 0.18, 0.14), mat(0, 0.6, -0.05), new THREE.Color(0x222226));  // rear shock
+  // reflector + kickstand
+  B.add(new THREE.BoxGeometry(0.06, 0.04, 0.02), mat(0, 0.98, -0.42), new THREE.Color(0xd02a1a));
+  const M = finishModel(B);
+  // crank (spins with the pedals)
+  const crank = new THREE.Group(); crank.position.set(0, BB[1], BB[2]);
+  const C = new GeoBuilder();
+  for (const sx of [-1, 1]) {
+    C.add(new THREE.BoxGeometry(0.02, 0.17, 0.03), mat(sx * 0.1, sx * 0.075, 0), new THREE.Color(0x3a3d40));
+    C.add(new THREE.BoxGeometry(0.1, 0.025, 0.07), mat(sx * 0.15, sx * 0.15, 0), new THREE.Color(0x1d1d20));
+  }
+  crank.add(new THREE.Mesh(C.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  M.body.add(crank); M.crank = crank;
+  // front end on a steering pivot: fork, handlebar, wheel
+  const steer = new THREE.Group(); steer.position.set(...headBot);
+  const F = new GeoBuilder();
+  for (const sx of [-1, 1]) tube(F, [sx * 0.04, 0.02, 0], [sx * 0.06, R - headBot[1], wb - headBot[2]], trail ? 0.026 : 0.018, trail ? 0x2a2a2e : frame);
+  tube(F, [0, 0.2, -0.06], [0, 0.42, -0.08], 0.022, 0x9aa0a6);                                           // stem
+  tube(F, [-(trail ? 0.34 : 0.28), 0.42, -0.1], [(trail ? 0.34 : 0.28), 0.42, -0.1], 0.02, trail ? 0x1d1d20 : 0x9aa0a6);  // bar
+  for (const sx of [-1, 1]) tube(F, [sx * (trail ? 0.26 : 0.2), 0.42, -0.1], [sx * (trail ? 0.35 : 0.29), 0.42, -0.1], 0.03, trail ? 0xe06a2a : 0x1d1d20);  // grips
+  F.add(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 8), mat(0.15, 0.45, -0.1), new THREE.Color(0xf0c33c));  // bell
+  if (!trail) F.add(new THREE.TorusGeometry(R + 0.02, 0.02, 3, 10, Math.PI * 0.6).rotateY(Math.PI / 2).rotateX(-1.1), mat(0, R - headBot[1], wb - headBot[2]), new THREE.Color(dark));
+  else F.add(new THREE.BoxGeometry(0.18, 0.14, 0.02), mat(0, 0.3, 0.02), new THREE.Color(0xf2efe6));        // number plate
+  steer.add(new THREE.Mesh(F.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  M.body.add(steer);
+  const fw = bikeWheel(R, trail, trail ? 0x2a2a2e : 0xb8bcc2); fw.position.set(0, R - headBot[1], wb - headBot[2]); steer.add(fw);
+  const rw = bikeWheel(R, trail, trail ? 0x2a2a2e : 0xb8bcc2); rw.position.set(0, R, -wb); M.body.add(rw);
+  // wheels for the physics/pose code: the bike's wheels ride with the body (no separate suspension)
+  M.wheels = [{ steer, spin: fw, x: 0, z: wb, front: true, onBody: true }, { steer: null, spin: rw, x: 0, z: -wb, front: false, onBody: true }];
+  M.R = R;
+  return M;
+}
+
+function buildScooter(color = 0xe06aa0) {
+  const R = 0.1, wb = 0.32, B = new GeoBuilder();
+  B.add(new THREE.BoxGeometry(0.16, 0.04, 0.62), mat(0, 0.17, 0), new THREE.Color(color));
+  B.add(new THREE.BoxGeometry(0.15, 0.01, 0.5), mat(0, 0.195, -0.02), new THREE.Color(0x202024));      // grip tape
+  B.add(new THREE.TorusGeometry(R + 0.02, 0.015, 3, 8, Math.PI * 0.7).rotateY(Math.PI / 2).rotateX(-0.3), mat(0, R + 0.02, -wb), new THREE.Color(0x9aa0a6));  // rear brake
+  tube(B, [0, 0.17, 0.26], [0, 0.22, 0.32], 0.03, 0x9aa0a6);
+  const M = finishModel(B);
+  const steer = new THREE.Group(); steer.position.set(0, 0.22, 0.32);
+  const F = new GeoBuilder();
+  tube(F, [0, 0, 0], [0, 0.8, 0.03], 0.025, 0xb8bcc2);
+  tube(F, [-0.22, 0.8, 0.03], [0.22, 0.8, 0.03], 0.02, 0xb8bcc2);
+  for (const sx of [-1, 1]) tube(F, [sx * 0.14, 0.8, 0.03], [sx * 0.23, 0.8, 0.03], 0.03, color);
+  for (const sx of [-1, 1]) tube(F, [sx * 0.03, 0, 0], [sx * 0.03, R - 0.22, 0], 0.012, 0x9aa0a6);
+  steer.add(new THREE.Mesh(F.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  M.body.add(steer);
+  const fw = bikeWheel(R + 0.03, false, color, 0x7af0ff); fw.position.set(0, R - 0.22, 0); steer.add(fw);
+  const rw = bikeWheel(R + 0.03, false, color, 0xff7ad8); rw.position.set(0, R, -wb); M.body.add(rw);
+  M.wheels = [{ steer, spin: fw, x: 0, z: wb, front: true, onBody: true }, { steer: null, spin: rw, x: 0, z: -wb, front: false, onBody: true }];
+  M.R = R + 0.03;
+  M.shadow.scale.set(0.45, 1.1, 1);
+  return M;
+}
+
+// ------------------------------------------------------------------ bike sounds: tyre hum, freewheel clicks, bell
+class BikeAudio {
+  constructor(hud) { this.hud = hud; this.on = false; this.clickT = 0; }
+  start() {
+    if (this.on) return;
+    try {
+      const a = (this.hud.audio ||= new AudioContext());
+      if (a.state === 'suspended') a.resume();
+      const buf = a.createBuffer(1, a.sampleRate * 2, a.sampleRate), d = buf.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      const noise = a.createBufferSource(); noise.buffer = buf; noise.loop = true;
+      const hum = a.createBiquadFilter(); hum.type = 'bandpass'; hum.frequency.value = 300; hum.Q.value = 1.2;
+      const humG = a.createGain(); humG.gain.value = 0;
+      const wind = a.createBiquadFilter(); wind.type = 'lowpass'; wind.frequency.value = 300;
+      const windG = a.createGain(); windG.gain.value = 0;
+      noise.connect(hum).connect(humG).connect(this.hud.master || a.destination);
+      noise.connect(wind).connect(windG).connect(this.hud.master || a.destination);
+      noise.start();
+      Object.assign(this, { a, noise, humG, windG, hum, on: true });
+    } catch { this.on = false; }
+  }
+  click() {
+    const a = this.a, now = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = 'square'; o.frequency.value = 2600 + Math.random() * 400;
+    g.gain.setValueAtTime(0.012, now); g.gain.exponentialRampToValueAtTime(0.0005, now + 0.02);
+    o.connect(g).connect(this.hud.master || a.destination); o.start(now); o.stop(now + 0.03);
+  }
+  update({ speed, coasting, rough, dt }) {
+    if (!this.on) return;
+    const t = this.a.currentTime, muted = this.hud.muted;
+    this.humG.gain.setTargetAtTime(muted ? 0 : Math.min(speed / 20, 1) * (0.03 + rough * 0.03), t, 0.08);
+    this.hum.frequency.setTargetAtTime(200 + speed * 18, t, 0.1);
+    this.windG.gain.setTargetAtTime(muted ? 0 : Math.min(speed / 26, 1) ** 2 * 0.08, t, 0.1);
+    if (coasting && speed > 1.5 && !muted) { this.clickT -= dt; if (this.clickT <= 0) { this.clickT = 1 / (speed * 1.8); this.click(); } }
+  }
+  stop() {
+    if (!this.on) return;
+    const t = this.a.currentTime;
+    this.humG.gain.setTargetAtTime(0, t, 0.05); this.windG.gain.setTargetAtTime(0, t, 0.05);
+    const n = this.noise; setTimeout(() => { try { n.stop(); } catch {} }, 400);
+    this.on = false;
+  }
+  horn(down) {   // the bell: ding-ding on press
+    if (!down || !this.a || this.hud.muted) return;
+    const a = this.a, now = a.currentTime;
+    for (const [t0, f] of [[0, 2100], [0.16, 2100]]) {
+      const o = a.createOscillator(), o2 = a.createOscillator(), g = a.createGain();
+      o.type = 'triangle'; o.frequency.value = f; o2.type = 'sine'; o2.frequency.value = f * 2.76;
+      g.gain.setValueAtTime(0.0001, now + t0); g.gain.linearRampToValueAtTime(0.09, now + t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0005, now + t0 + 0.6);
+      o.connect(g); o2.connect(g); g.connect(this.hud.master || a.destination);
+      o.start(now + t0); o2.start(now + t0); o.stop(now + t0 + 0.65); o2.stop(now + t0 + 0.65);
+    }
+  }
+  thud(v) {
+    if (!this.a || this.hud.muted) return;
+    const a = this.a, now = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(180, now); o.frequency.exponentialRampToValueAtTime(60, now + 0.15);
+    g.gain.setValueAtTime(Math.min(0.2, 0.05 + v * 0.012), now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    o.connect(g).connect(this.hud.master || a.destination); o.start(now); o.stop(now + 0.2);
+  }
+}
+
+// ------------------------------------------------------------------ the rides: model + handling + camera
+// tune: accel/brake/reverse (u/s²), top speeds (u/s; road / dirt / boost or sprint), grip (how fast slides die),
+// turn (rad/s at full lock), climb (how much hills pull on you), mph (speedo factor), hop (bike jump speed).
+// The world is 40 m per unit across but the characters are people-sized, so speeds are "game fast", not real.
+export const SPECS = {
+  tacoma: {
+    kind: 'truck', name: 'Tacoma', K: () => TRUCK.K, build: () => buildTacoma(), wheelbase: TRUCK.axle, track: TRUCK.track, R: TRUCK.R,
+    tune: { accel: 32, brake: 52, reverse: 16, top: 61, topDirt: 53, topBoost: 84, boostAccel: 36, grip: 9, gripDirt: 6.5, gripDrift: 1.3, turn: 2.2, climb: 0.75, mph: 2.0 },
+    seat: TRUCK.seat, cam: { dist: 13.5, focus: 2.3 }, collide: { offs: [1.75, -1.8, 0], r: [1.1, 1.1, 1.05] }, door: 2.1, getOut: 6, fells: true,
+    prompt: 'Get in your Tacoma', sub: '2025 · Underground grey', arrive: 'Your Tacoma pulls up.',
+    keys: [['W', 'S', 'gas · brake'], ['A', 'D', 'steer'], ['Space', 'drift'], ['Shift', 'boost'], ['F', 'horn'], ['E', 'get out']], touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
+  },
+  bike: {
+    kind: 'bike', name: 'bike', K: (size) => clamp(size / 0.93, 0.85, 1.35) * 1.3, build: (o) => buildBike(o.color), wheelbase: 0.54, track: 0, R: 0.36,
+    tune: { accel: 13, brake: 28, reverse: 2.5, top: 17, topDirt: 14, topBoost: 23, boostAccel: 9, grip: 14, gripDirt: 11, turn: 2.8, climb: 1.0, mph: 1.0, hop: 8.6 },
+    seat: { x: 0, y: 1.03, z: -0.24 }, cam: { dist: 8.4, focus: 1.35 }, collide: { offs: [0.5, -0.5], r: [0.32, 0.32] }, door: 0.75, getOut: 99,
+    prompt: 'Hop on your bike', sub: 'Space hops · A/D in the air spins', arrive: 'Your bike rolls up. Ding ding!',
+    keys: [['W', 'S', 'pedal · brake'], ['A', 'D', 'steer'], ['Space', 'hop'], ['Shift', 'pedal hard'], ['F', 'bell'], ['E', 'hop off']], touch: { jump: '⤒', atk: '🔔', boost: '⚡' }, meter: 'PEDAL',
+  },
+  trail: {
+    kind: 'bike', name: 'trail bike', K: (size) => clamp(size / 0.93, 0.85, 1.35) * 1.3, build: (o) => buildBike(o.color ?? 0xe06a2a, true), wheelbase: 0.54, track: 0, R: 0.36,
+    tune: { accel: 15, brake: 30, reverse: 2.5, top: 20, topDirt: 19.5, topBoost: 27, boostAccel: 10, grip: 13, gripDirt: 13, turn: 2.8, climb: 0.55, mph: 1.0, hop: 9.8 },
+    seat: { x: 0, y: 1.03, z: -0.24 }, cam: { dist: 8.6, focus: 1.35 }, collide: { offs: [0.5, -0.5], r: [0.32, 0.32] }, door: 0.75, getOut: 99,
+    prompt: 'Hop on your trail bike', sub: 'climbs mountains · big hops', arrive: 'Your trail bike skids up!',
+    keys: [['W', 'S', 'pedal · brake'], ['A', 'D', 'steer'], ['Space', 'hop'], ['Shift', 'pedal hard'], ['F', 'bell'], ['E', 'hop off']], touch: { jump: '⤒', atk: '🔔', boost: '⚡' }, meter: 'PEDAL',
+  },
+  scooter: {
+    kind: 'scooter', name: 'scooter', K: (size) => clamp(size / 0.93, 0.85, 1.35) * 1.15, build: (o) => buildScooter(o.color), wheelbase: 0.32, track: 0, R: 0.13,
+    tune: { accel: 9, brake: 22, reverse: 2, top: 12.5, topDirt: 9, topBoost: 15.5, boostAccel: 6, grip: 15, gripDirt: 11, turn: 3.0, climb: 1.1, mph: 1.0, hop: 7.2 },
+    seat: { x: 0, y: 0.2, z: -0.05 }, stand: true, cam: { dist: 7, focus: 1.5 }, collide: { offs: [0.3, -0.3], r: [0.32, 0.32] }, door: 0.8, getOut: 99,
+    prompt: 'Hop on your scooter', sub: 'Space hops · A/D in the air spins', arrive: 'Your scooter zooms up, wheels glowing!',
+    keys: [['W', 'S', 'kick · brake'], ['A', 'D', 'steer'], ['Space', 'hop'], ['Shift', 'kick hard'], ['F', 'bell'], ['E', 'hop off']], touch: { jump: '⤒', atk: '🔔', boost: '⚡' }, meter: 'KICK',
+  },
+};
+const GEARS = [0, 13, 25, 37, 50, 64, 999];
+const PAINTS = [0x3f7fd0, 0xc8463a, 0x3f8f5a, 0xe0a020, 0x8a5ad8, 0xe06aa0, 0x3aa8a8, 0xe06a2a, 0x2a2e3a, 0xf2efe6];
+const GRAVITY = 30;
+
+class Ride {
+  constructor(g, id, opts = {}) {
+    this.g = g; this.id = id; this.spec = SPECS[id];
+    this.K = this.spec.K(opts.size || 1);
+    this.m = this.spec.build(opts);
+    this.m.root.scale.setScalar(this.K);
+    g.scene.add(this.m.root);
+    this.pos = new THREE.Vector3(); this.v = new THREE.Vector3();
+    this.yaw = 0; this.yawRate = 0; this.vy = 0; this.steer = 0; this.grounded = true; this.airT = 0; this._sgPrev = 0;
+    this.susp = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0 }; this._airPitch = 0; this._airRoll = 0;
+    this.boost = 1; this.drift = 0; this.drifting = false; this.driftCharge = 0; this.lastSkid = [null, null]; this.dustT = 0;
+    this.crank = 0; this.kick = 0; this.spin = 0;
+    if (this.spec.kind === 'truck') {
+      this.headLight = new THREE.SpotLight(0xfff2d6, 0, 70, 0.55, 0.5, 1.2);
+      this.headLight.position.set(0, 1.3, 2.6); this.headLight.target.position.set(0, 0, 18);
+      this.m.body.add(this.headLight, this.headLight.target);
+    }
+  }
+  get two() { return this.spec.kind !== 'truck'; }
+  groundAt(x, z) { return Math.max(this.g.terrain.heightAt(x, z), this.g.colliders.platformHeight(x, z)); }
+  wheelPts() {
+    const S = this.spec, K = this.K;
+    return S.kind === 'truck' ? [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => [sx * S.track * K, sz * S.wheelbase * K]) : [[0, S.wheelbase * K], [0, -S.wheelbase * K]];
+  }
+  smoothGround() {
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz, lz = -fx;
+    let h = this.groundAt(this.pos.x, this.pos.z), n = 1;
+    for (const [x, z] of this.wheelPts()) { h += this.groundAt(this.pos.x + lx * x + fx * z, this.pos.z + lz * x + fz * z); n++; }
+    return h / n;
+  }
+  place(x, z, yaw) {
+    const p = { x, z };
+    this.g.colliders.resolve(p, (this.two ? 0.5 : 1.4) * this.K);
+    this.pos.set(p.x, 0, p.z);
+    this.yaw = yaw; this.v.set(0, 0, 0); this.vy = 0; this.yawRate = 0; this.steer = 0;
+    this.pos.y = this.smoothGround(); this._sgPrev = this.pos.y; this.grounded = true;
+    Object.assign(this.susp, { y: this.two ? 0.15 : 0.4, vy: 0, p: 0, vp: 0, r: 0, vr: 0 });
+    this.pose(0.016, null, true, true);
+  }
+  doorPoint() {
+    const lx = Math.cos(this.yaw), lz = -Math.sin(this.yaw), d = this.spec.door * this.K;
+    const p = { x: this.pos.x + lx * d + Math.sin(this.yaw) * 0.3, z: this.pos.z + lz * d + Math.cos(this.yaw) * 0.3 };
+    this.g.colliders.resolve(p, 0.5);
+    return p;
+  }
+  remove() { this.g.scene.remove(this.m.root); }
+
+  // ---------- one physics step while someone rides it
+  step(dt, inp, G) {
+    const g = this.g, T = g.terrain, S = this.spec, U = S.tune, two = this.two;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
+    let vF = this.v.x * fx + this.v.z * fz, vR = this.v.x * rx + this.v.z * rz;
+    const k = Math.round(T.gx(this.pos.x)), j = Math.round(T.gz(this.pos.z));
+    const onRoad = !!(T.road[T.idx(k, j)] || T.plaza[T.idx(k, j)]);
+    const ground0 = this.groundAt(this.pos.x, this.pos.z), depth = T.waterLevelAt(this.pos.x, this.pos.z) - ground0;
+    const st = inp.st;
+    this.steer += (st - this.steer) * (1 - Math.exp(-dt * (st ? (this.grounded ? 7 : 16) : 10)));
+    // boost (truck) / sprint (bikes, uses the walking stamina so it shows on the same bar)
+    const c = g.controller;
+    let boosting = false;
+    if (two) {
+      if (c.exhausted && c.stamina > 0.3) c.exhausted = false;
+      boosting = inp.boost && inp.thr > 0 && !c.exhausted && c.stamina > 0 && this.grounded;
+      if (boosting) c.stamina = Math.max(0, c.stamina - dt / 6); else c.stamina = Math.min(1, c.stamina + dt / 5);
+      if (c.stamina <= 0) c.exhausted = true;
+      this.boost = c.stamina;
+    } else boosting = inp.boost && this.boost > 0.02 && inp.thr > 0 && this.grounded;
+    const sp = Math.abs(vF);
+    if (this.grounded) {
+      const top = boosting ? U.topBoost : onRoad ? U.top : U.topDirt;
+      if (inp.thr > 0 && vF > -1) vF += (U.accel * (1 - clamp(vF / top, 0, 1) ** 1.6) + (boosting ? U.boostAccel : 0)) * inp.thr * dt;
+      if (inp.brk > 0) { if (vF > 0.6) vF -= U.brake * inp.brk * dt; else vF = Math.max(vF - U.accel * 0.6 * inp.brk * dt, -U.reverse); }
+      if (inp.thr > 0 && vF < -0.6) vF += U.brake * inp.thr * dt;
+      if (!inp.thr && !inp.brk) vF -= Math.sign(vF) * Math.min(Math.abs(vF), ((two ? 0.8 : 2.2) + Math.abs(vF) * 0.05) * dt);
+      if (vF > top) vF += (top - vF) * (1 - Math.exp(-dt * 1.5));
+      const hand = inp.hand && !two;
+      if (hand) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 7 * dt);
+      const authority = clamp(sp / (two ? 3 : 7), 0, 1) * (1 - Math.min(sp / (two ? 60 : 95), 0.55));
+      let want = -this.steer * U.turn * authority * Math.sign(vF || 1);
+      if (hand && sp > 8) want *= 1.55;
+      if (!two && Math.abs(vR) > 3) want *= 1.15;
+      this.yawRate += (want - this.yawRate) * (1 - Math.exp(-dt * 8));
+      if (hand && sp > 8) this.drifting = true;
+      else if (Math.abs(vR) < 2.5 || sp < 6) this.drifting = false;
+      const slideGrip = hand ? U.gripDrift : this.drifting && Math.abs(this.steer) > 0.3 ? 2.4 : onRoad ? U.grip : U.gripDirt;
+      vR *= Math.exp(-slideGrip * dt);
+      if (depth > 0.3) { const d = clamp(depth, 0, 2); vF *= Math.exp(-d * (two ? 2.5 : 1.4) * dt); vR *= Math.exp(-d * 2 * dt); }
+      // hop (bikes + scooter)
+      if (two && inp.hopPressed && sp > 0.5) { this.vy = U.hop; this.grounded = false; this.pos.y += 0.05; this._hop = true; G.sfx('hop'); }
+    } else {
+      if (two) {
+        // in the air: A/D spins the whole bike (tricks!)
+        this.yawRate += (-this.steer * 11.5 - this.yawRate) * (1 - Math.exp(-dt * 18));
+        this.spin += this.yawRate * dt;
+      } else { this.yawRate *= Math.exp(-dt * 1.5); this.yawRate += -this.steer * 0.6 * dt; }
+    }
+    // velocity stays in the world while the nose turns; next frame the difference shows up as slide (vR)
+    this.v.set(fx * vF + rx * vR, 0, fz * vF + rz * vR);
+    this.yaw += this.yawRate * dt;
+    if (this.grounded) {
+      const n = T.normalAt(this.pos.x, this.pos.z);
+      this.v.x += n.x * GRAVITY * U.climb * dt; this.v.z += n.z * GRAVITY * U.climb * dt;
+    }
+    // truck boost meter / drift scoring
+    this.drift = !two && Math.abs(vR) > 3.2 && this.grounded ? Math.min(1, this.drift + dt * 3) : Math.max(0, this.drift - dt * 4);
+    if (!two) {
+      if (boosting) this.boost = Math.max(0, this.boost - dt / 3.2);
+      else this.boost = Math.min(1, this.boost + dt / 14 + this.drift * dt * 0.28);
+      if (this.drift > 0.5) this.driftCharge += dt; else if (this.driftCharge > 0) { if (this.driftCharge > 1.4) G.pop(this.driftCharge > 3 ? 'MEGA DRIFT!' : 'DRIFT!'); this.driftCharge = 0; }
+    }
+
+    // move, collide
+    const prev = this.pos.clone();
+    this.pos.x += this.v.x * dt; this.pos.z += this.v.z * dt;
+    this.pos.x = clamp(this.pos.x, -T.W / 2 + 6, T.W / 2 - 6); this.pos.z = clamp(this.pos.z, -T.D / 2 + 6, T.D / 2 - 6);
+    this.collide(G);
+    const wl = T.waterLevelAt(this.pos.x, this.pos.z);
+    if (wl - this.groundAt(this.pos.x, this.pos.z) > (two ? 0.9 : 2.3)) {
+      this.pos.x = prev.x; this.pos.z = prev.z;
+      this.v.multiplyScalar(-0.2);
+      if (!this._deepT || performance.now() - this._deepT > 4000) { this._deepT = performance.now(); G.pop(two ? 'Too deep! (A canoe could do it…)' : 'Too deep for the truck!'); }
+    }
+    // vertical: ballistic over the ground averaged under the wheels, with extra "downforce" while the tyres touch
+    const gy = this.groundAt(this.pos.x, this.pos.z), sg = this.smoothGround(), speed = Math.hypot(this.v.x, this.v.z);
+    const wasAir = !this.grounded;
+    this.vy -= (GRAVITY + (this.grounded ? 34 : 0)) * dt;
+    this.pos.y += this.vy * dt;
+    let impact = Math.max(0, -this.vy);
+    if (this.pos.y <= sg) {
+      const groundRate = (sg - this._sgPrev) / Math.max(dt, 1e-3);
+      impact = Math.max(0, groundRate - this.vy);
+      this.pos.y = sg;
+      this.vy = clamp(groundRate, -40, 40);
+    }
+    this._sgPrev = sg;
+    if (this._hop && this.vy <= 0) this._hop = false;    // past the top of the hop (rolling uphill must not count as still hopping)
+    this.grounded = this.pos.y - sg < (two ? 0.12 : 0.35) && !(this._hop && this.pos.y > sg + 0.01);
+    // touching down (even if we only settled within a hair of the ground) always counts as a landing
+    if (wasAir && this.grounded) this.land(impact, G);
+    if (this.grounded) { this._hop = false; this.airT = 0; } else this.airT += dt;
+    if (this.pos.y < gy - 0.2) this.pos.y = gy - 0.2;
+
+    // pedals / kicks follow the wheels
+    if (this.spec.kind === 'bike' && inp.thr > 0) this.crank += Math.max((vF / (0.36 * this.K)) * 0.55, 3) * dt;   // pedals turn while you pedal; still while coasting
+    if (this.spec.kind === 'scooter') this.kick = inp.thr > 0 && this.grounded ? this.kick + dt * (boosting ? 7 : 5) : 0;
+    this.pose(dt, inp, onRoad);
+    G.fx(this, dt, inp, speed, onRoad, depth, boosting);
+    return { vF, vR, speed, onRoad, boosting };
+  }
+
+  land(impact, G) {
+    this.susp.vy -= impact * (this.two ? 0.05 : 0.11);
+    if (impact > 7) { G.shake = Math.min(1, impact / 30); G.audio().thud(impact); this.g.particles.burst(this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 0xc9b58e, Math.min(26, 4 + impact), this.two ? 1 : 1.6, 0.6); }
+    if (this.two) {
+      // tricks: how far did we spin? land facing the way you're going or you skid out
+      const turns = Math.abs(this.spin) / (Math.PI * 2);
+      const sp = Math.hypot(this.v.x, this.v.z), fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
+      const along = sp > 0.5 ? (this.v.x * fx + this.v.z * fz) / sp : 1;
+      if (turns > 0.82 && along > 0.5) { G.pop(turns > 1.8 ? '720!!' : '360!'); G.trick(turns > 1.8 ? 2 : 1); }
+      else if (turns > 0.38 && along < -0.3) { G.pop('FAKIE 180!'); G.trick(0.5); }
+      else if (this.airT > 0.9) G.pop(this.airT > 1.6 ? `HUGE AIR! ${this.airT.toFixed(1)}s` : `AIR ${this.airT.toFixed(1)}s`);
+      if (along < 0.2 && sp > 4 && turns < 0.38) G.pop('Whoa!');
+      // a bike rolls where it points
+      const keep = Math.max(0, this.v.x * fx + this.v.z * fz) * (along > 0.5 ? 0.95 : 0.5);
+      this.v.set(fx * keep, 0, fz * keep);
+      this.spin = 0; this.yawRate = 0;
+    } else if (this.airT > 0.7) { G.pop(this.airT > 1.6 ? `HUGE AIR! ${this.airT.toFixed(1)}s` : `AIR ${this.airT.toFixed(1)}s`); this.boost = Math.min(1, this.boost + this.airT * 0.25); }
+  }
+
+  // nose and tail circles pushed out of buildings/rocks/trees; plants: bushes brush past, the truck knocks trees down
+  collide(G) {
+    const col = this.g.colliders, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), S = this.spec, K = this.K;
+    const speed = Math.hypot(this.v.x, this.v.z), skip = [];
+    for (const off of [S.collide.offs[0] * K, 0]) {
+      const px = this.pos.x + fx * off, pz = this.pos.z + fz * off;
+      for (const c of col.near(px, pz)) {
+        const n = c.node;
+        if (!n || c.off || Math.hypot(c.x - px, c.z - pz) > c.r + (S.fells ? 1.2 : 0.4) * K) continue;
+        if (n.type === 'bush' || n.type === 'fruit' || !n.alive) { c.off = true; skip.push(c); if (n.alive && speed > 4 && Math.random() < 0.3) this.g.particles.burst(new THREE.Vector3(c.x, n.y + 0.8, c.z), 0x5e9a3a, 3, 0.8, 0.5); continue; }
+        if (S.fells && speed > 16) G.fell(this, n, speed);
+      }
+    }
+    let hit = null;
+    S.collide.offs.forEach((o, i) => {
+      const off = o * K, p = { x: this.pos.x + fx * off, z: this.pos.z + fz * off }, ox = p.x, oz = p.z;
+      col.resolve(p, S.collide.r[i] * K);
+      const dx = p.x - ox, dz = p.z - oz;
+      if (dx || dz) { this.pos.x += dx; this.pos.z += dz; hit = { x: (hit?.x || 0) + dx, z: (hit?.z || 0) + dz }; }
+    });
+    for (const c of skip) c.off = false;
+    if (!hit) return;
+    const l = Math.hypot(hit.x, hit.z) || 1, nx = hit.x / l, nz = hit.z / l;
+    const vn = this.v.x * nx + this.v.z * nz;
+    if (vn < 0) {
+      this.v.x -= 1.35 * vn * nx; this.v.z -= 1.35 * vn * nz;
+      const big = this.two ? 6 : 9;
+      if (-vn > big) {
+        G.shake = Math.min(1, -vn / (this.two ? 18 : 35));
+        G.audio().thud(-vn);
+        this.g.particles.burst(new THREE.Vector3(this.pos.x - nx, this.pos.y + 0.8, this.pos.z - nz), 0x9a9a9a, 8, 1, 0.5);
+        if (-vn > (this.two ? 10 : 22)) G.pop(this.two ? 'Oof!' : 'BONK!');
+      }
+      this.yawRate += (Math.random() - 0.5) * Math.min(-vn, 20) * 0.05;
+    }
+  }
+
+  // body pitch/roll over the wheels + springy suspension; bikes lean into turns instead of rolling with the ground
+  pose(dt, inp = null, onRoad = true, parked = false) {
+    const t = this.m, K = this.K, two = this.two;
+    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz, lz = -fx;
+    const pts = this.wheelPts();
+    const hs = pts.map(([x, z]) => this.groundAt(this.pos.x + lx * x + fx * z, this.pos.z + lz * x + fz * z) - this.pos.y);
+    const S = this.susp;
+    const wb = this.spec.wheelbase * K;
+    let pitchT, rollT, yT;
+    if (two) {
+      pitchT = Math.atan2(hs[0] - hs[1], wb * 2); yT = (hs[0] + hs[1]) / 2;
+      const vF = this.v.x * fx + this.v.z * fz;
+      rollT = this.ridden ? clamp(-this.yawRate * Math.abs(vF) * 0.045, -0.55, 0.55) : -0.14;   // leans into turns; on its kickstand when parked
+      if (!this.grounded) { pitchT = clamp(this.vy * 0.02, -0.3, 0.3); rollT *= 0.5; yT = Math.max(yT, 0); }
+    } else {
+      const front = (hs[0] + hs[1]) / 2, rear = (hs[2] + hs[3]) / 2, left = (hs[0] + hs[2]) / 2, right = (hs[1] + hs[3]) / 2;
+      pitchT = Math.atan2(front - rear, wb * 2); rollT = Math.atan2(left - right, this.spec.track * 2 * K); yT = (front + rear) / 2;
+      if (!this.grounded) { pitchT = clamp(this.vy * 0.012, -0.25, 0.2) + this._airPitch; rollT = this._airRoll; yT = Math.max(yT, 0); }
+      else { this._airPitch = pitchT; this._airRoll = rollT; }
+      if (inp && this.grounded) {
+        const vF = this.v.x * fx + this.v.z * fz;
+        pitchT += inp.thr * 0.035 - (inp.brk && vF > 2 ? 0.05 : 0);
+        rollT += this.yawRate * Math.abs(vF) * 0.0028;
+        if (!onRoad) yT += Math.sin(performance.now() * 0.031) * 0.012 * Math.min(Math.abs(vF) / 20, 1);
+      }
+    }
+    const spring = (x, v, target, kS, kD) => { const a = (target - x) * kS - v * kD; v += a * dt; x += v * dt; return [x, v]; };
+    if (parked) { S.y = yT; S.p = pitchT; S.r = rollT; }
+    [S.y, S.vy] = spring(S.y, S.vy, yT, 160, 13);
+    [S.p, S.vp] = spring(S.p, S.vp, pitchT, 120, 12);
+    [S.r, S.vr] = spring(S.r, S.vr, clamp(rollT, -0.6, 0.6), two ? 60 : 140, two ? 11 : 12);
+    t.root.position.copy(this.pos);
+    t.root.rotation.y = this.yaw;
+    t.body.position.y = S.y / K;
+    t.body.rotation.set(-S.p, 0, S.r, 'YXZ');
+    const vF = this.v.x * fx + this.v.z * fz;
+    t.wheels.forEach((w, i) => {
+      if (!w.onBody) {
+        const bodyY = S.y + Math.sin(S.p) * w.z * K + Math.sin(S.r) * w.x * K;
+        const gyw = this.grounded ? hs[i] : -9;
+        w.steer.position.y = (clamp(gyw, bodyY - 0.36, bodyY + 0.25) + this.spec.R * K) / K;
+      }
+      w.spin.rotation.x += (vF / ((t.R || this.spec.R) * K)) * dt;
+      if (w.front && w.steer) w.steer.rotation.y = -this.steer * (two ? 0.4 : 0.55) * (1 - Math.min(Math.abs(vF) / 120, 0.5));
+    });
+    if (t.crank) t.crank.rotation.x = this.crank;
+    t.shadow.visible = this.pos.y - this.groundAt(this.pos.x, this.pos.z) < 3;
+  }
+}
+
+// ------------------------------------------------------------------ the garage: who has what, which ride you're on, HUD, sound, camera
 export class Garage {
   constructor(g) {
     this.g = g;
-    this.truck = null;           // the parked/driven truck, when one has been called
-    this.driving = false;
-    this.boost = 1;
+    this.rides = new Map();      // id -> Ride, once called
+    this.cur = null;             // the ride you're on
+    this.last = null;
     this.skids = new Skids(g.scene);
-    this.audio = new TruckAudio(g.hud);
-    this.camT = 0; this.shake = 0; this.dustT = 0; this.airT = 0; this.drift = 0; this.driftCharge = 0;
-    this.v = new THREE.Vector3(); this.pos = new THREE.Vector3(); this.yaw = 0; this.yawRate = 0; this.vy = 0; this.steer = 0;
-    this.grounded = true; this._airPitch = 0; this._airRoll = 0;
-    this.susp = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0 };
-    this.lastSkid = [null, null];
+    this.engine = new TruckAudio(g.hud);
+    this.bikeAudio = new BikeAudio(g.hud);
+    this.camT = 0; this.shake = 0; this.tricks = 0;
     this.hud = this.buildHUD();
     addEventListener('keydown', (e) => {
       if (!g.started || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
-      if (e.code === 'KeyR' && !e.repeat) { if (e.shiftKey || !this.usable().length) this.openGarage(); else if (!this.driving) this.summon(); }
+      if (e.code === 'KeyR' && !e.repeat && !g.ui.modalOpen) { if (e.shiftKey || !this.usable().length) this.openGarage(); else if (!this.cur) this.summon(this.last && this.has(this.last) ? this.last : undefined, true); }
+      if (e.code === 'Space' && this.cur) this._hopQ = true;
     });
   }
+  get driving() { return !!this.cur; }
+  audio() { return this.cur?.two ? this.bikeAudio : this.engine; }
 
   // ---------------- who has what
   unlocks() { return this.g.profile?.unlocks || {}; }
   has(id) { return !!this.unlocks()[id]; }
   usable() { return RIDES.filter((r) => r.built && this.has(r.id)); }
+  ride(id) { return this.rides.get(id); }
 
   buildHUD() {
     const el = document.createElement('div');
     el.id = 'drive';
     el.innerHTML = `<div class="dr-speed"><b>0</b><span>mph</span></div><div class="dr-gear">P</div>
-      <div class="dr-boost"><i></i><label>BOOST</label></div>
-      <div class="dr-keys"><span><b>W</b><b>S</b> gas · brake</span><span><b>A</b><b>D</b> steer</span><span><b>Space</b> drift</span><span><b>Shift</b> boost</span><span><b>F</b> horn</span><span><b>E</b> get out</span></div>
-      <div class="dr-pop"></div>`;
+      <div class="dr-boost"><i></i><label>BOOST</label></div><div class="dr-keys"></div><div class="dr-pop"></div>`;
     document.getElementById('hud').appendChild(el);
-    // touch: boost and horn buttons appear while driving; a car button calls your ride
+    const lines = document.createElement('div'); lines.id = 'speedlines'; document.getElementById('hud').appendChild(lines);
     const t = document.getElementById('touch');
     const mk = (id, txt) => { const b = document.createElement('button'); b.className = 'tb'; b.id = id; b.textContent = txt; t.appendChild(b); return b; };
     const boost = mk('tb-boost', '🔥'), car = mk('tb-car', '🛻');
@@ -317,123 +766,143 @@ export class Garage {
       b.addEventListener('touchstart', (e) => { e.preventDefault(); this.g.controller.keys.add(code); dispatchEvent(new KeyboardEvent('keydown', { code })); });
       b.addEventListener('touchend', (e) => { e.preventDefault(); this.g.controller.keys.delete(code); dispatchEvent(new KeyboardEvent('keyup', { code })); });
     };
-    hold(boost, 'ShiftLeft'); hold(car, 'KeyR');
-    return { el, speed: el.querySelector('.dr-speed b'), gear: el.querySelector('.dr-gear'), boost: el.querySelector('.dr-boost i'), pop: el.querySelector('.dr-pop') };
+    hold(boost, 'ShiftLeft');
+    car.addEventListener('touchstart', (e) => { e.preventDefault(); if (this.usable().length > 1) this.openGarage(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' })); });
+    return { el, lines, car, speed: el.querySelector('.dr-speed b'), gear: el.querySelector('.dr-gear'), boost: el.querySelector('.dr-boost i'), meter: el.querySelector('.dr-boost label'), keys: el.querySelector('.dr-keys'), pop: el.querySelector('.dr-pop') };
   }
   pop(text) {
     const p = this.hud.pop;
     p.textContent = text; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
   }
+  sfx(kind) { if (kind === 'hop') this.g.hud.sfx('blip'); }
+  trick(n) { this.tricks += n; this.g.hud.sfx('coins'); this.g.particles.burst(this.cur.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xffd84a, 14, 1.2, 1); }
 
   // ---------------- the garage screen (Shift+R, or R when nothing is unlocked yet)
   openGarage() {
-    const g = this.g, name = g.profile?.name || 'you';
+    const g = this.g, first = (g.profile?.name || 'you').split(' ')[0];
     const rows = RIDES.map((r) => {
       const got = this.has(r.id), when = got ? new Date(this.unlocks()[r.id]).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      const btn = got && r.built ? `<button class="go" data-call="${r.id}">Call it here</button>` : got ? '<em>Unlocked! Being built in the workshop…</em>' : '<em>🔒 Real-life unlock</em>';
-      return `<div class="gr-row ${got ? 'got' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b> <small>${r.speed}</small><p>${got ? `Unlocked ${when}` : `Unlocks when ${name.split(' ')[0]} ${r.milestone.charAt(0).toLowerCase() + r.milestone.slice(1)}.`}</p></div>${btn}</div>`;
+      const btn = got && r.built ? `<button class="go" data-call="${r.id}">${this.cur?.id === r.id ? 'Riding' : 'Ride it'}</button>` : got ? '<em>Unlocked! Being built in the workshop…</em>' : '<em class="lock">🔒 Real-life unlock</em>';
+      const paint = got && r.built && r.id !== 'tacoma' ? `<div class="gr-paint" data-ride="${r.id}">${PAINTS.map((c) => `<button data-c="${c}" style="--c:#${c.toString(16).padStart(6, '0')}" class="${this.colorOf(r.id) === c ? 'on' : ''}" title="Paint it"></button>`).join('')}</div>` : '';
+      return `<div class="gr-row ${got ? 'got' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b> <small>${r.speed}</small><p>${got ? `Unlocked ${when}` : `Unlocks when ${first} ${r.milestone.charAt(0).toLowerCase() + r.milestone.slice(1)}.`}</p>${paint}</div>${btn}</div>`;
     }).join('');
     g.ui.openModal('garage', `<div class="mhead">🏁 Garage<button class="x">✕</button></div><div class="mbody garage">
-      <p class="gr-note">Rides here are unlocked by things you do <b>in real life</b>. When you do one, show a grown-up, and they can unlock it in the 👪 parent area.</p>${rows}</div>`);
-    g.ui.modalEl.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => { g.ui.closeModal(); this.summon(b.dataset.call); g.relock?.(); }));
+      <p class="gr-note">Rides here are unlocked by things you do <b>in real life</b>. When you do one, show a grown-up, and they can unlock it in the 👪 parent area.</p>${rows}
+      ${this.tricks ? `<p class="gr-note">⭐ Tricks landed this trip: <b>${Math.round(this.tricks * 2) / 2}</b></p>` : ''}</div>`);
+    g.ui.modalEl.querySelectorAll('.gr-paint button').forEach((b) => (b.onclick = () => this.paint(b.parentElement.dataset.ride, +b.dataset.c)));
+    g.ui.modalEl.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => {
+      g.ui.closeModal();
+      if (this.cur?.id === b.dataset.call) return g.relock?.();
+      if (this.cur && !this.exit(true)) return;
+      this.summon(b.dataset.call, true); g.relock?.();
+    }));
   }
 
-  // ---------------- park / call / get in / get out
-  ensureTruck() {
-    if (this.truck) return this.truck;
-    this.truck = buildTacoma();
-    this.g.scene.add(this.truck.root);
-    this.headLight = new THREE.SpotLight(0xfff2d6, 0, 70, 0.55, 0.5, 1.2);
-    this.headLight.position.set(0, 1.3, 2.6); this.headLight.target.position.set(0, 0, 18);
-    this.truck.body.add(this.headLight, this.headLight.target);
-    return this.truck;
+  // ---------------- paint (kids pick their bike's colour in the garage)
+  colorOf(id) {
+    const o = this.g.profile?.outfit || {}, saved = (this.g.profile?.rideColors || {})[id];
+    return saved ?? (id === 'bike' ? o.tunic ?? 0x3f7fd0 : id === 'scooter' ? o.accent ?? o.tunic ?? 0xe06aa0 : id === 'trail' ? 0xe06a2a : undefined);
   }
-  groundAt(x, z) { return Math.max(this.g.terrain.heightAt(x, z), this.g.colliders.platformHeight(x, z)); }
-  place(x, z, yaw) {
-    this.ensureTruck();
-    const p = { x, z };
-    this.g.colliders.resolve(p, 1.4 * TRUCK.K);
-    this.pos.set(p.x, this.groundAt(p.x, p.z), p.z);
-    this.yaw = yaw; this.v.set(0, 0, 0); this.vy = 0; this.yawRate = 0;
-    this.pos.y = this.smoothGround(); this._sgPrev = this.pos.y; this.grounded = true;
-    Object.assign(this.susp, { y: 0.4, vy: 0, p: 0, vp: 0, r: 0, vr: 0 });   // drops in with a little bounce
-    this.pose(0.016);
+  paint(id, c) {
+    const p = this.g.profile; if (!p) return;
+    (p.rideColors ||= {})[id] = c;
+    this.g.profiles?.update(p);
+    const r = this.rides.get(id);
+    if (r && r !== this.cur) { const { x, z } = r.pos, yaw = r.yaw; r.remove(); this.rides.delete(id); this.place(id, x, z, yaw); }
+    else if (r === this.cur) this._repaint = id;
+    this.g.hud.sfx('blip');
+    this.openGarage();
   }
-  summon(id = this.usable()[0]?.id) {
+
+  // ---------------- park / call / get on / get off
+  ensure(id) {
+    let r = this.rides.get(id);
+    const size = this.g.character?.size || 1;
+    if (r && Math.abs(r.K - SPECS[id].K(size)) > 0.01) { r.remove(); r = null; this.rides.delete(id); }   // a different rider: resize
+    if (!r) {
+      r = new Ride(this.g, id, { size, color: this.colorOf(id) });
+      this.rides.set(id, r);
+    }
+    return r;
+  }
+  place(id, x, z, yaw) { const r = this.ensure(id); r.place(x, z, yaw); return r; }
+  summon(id = this.usable()[0]?.id, mount = false) {
     const g = this.g, c = g.controller;
     if (!id || !ride(id)?.built || !this.has(id)) { this.openGarage(); return; }
-    if (this.driving) return;
-    // park it beside you, facing the way the camera looks
-    const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) };
-    this.place(c.pos.x + right.x * 5 + Math.sin(c.yaw) * 2.5, c.pos.z + right.z * 5 + Math.cos(c.yaw) * 2.5, c.yaw);
-    g.particles.burst(this.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0xd8c8a8, 18, 1.4, 0.6);
+    if (this.cur) return;
+    const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) }, two = SPECS[id].kind !== 'truck';
+    const r = this.place(id, c.pos.x + right.x * (two ? 1.2 : 5) + Math.sin(c.yaw) * (two ? 0.6 : 2.5), c.pos.z + right.z * (two ? 1.2 : 5) + Math.cos(c.yaw) * (two ? 0.6 : 2.5), c.yaw);
+    g.particles.burst(r.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0xd8c8a8, two ? 10 : 18, 1.4, 0.6);
     g.hud.sfx('blip');
-    g.hud.chat('Your Tacoma pulls up. Press E to get in.', 'good');
+    if (mount) this.enter(r); else g.hud.chat(`${SPECS[id].arrive} Press E to get on.`, 'good');
   }
   candidates(x, z, out) {
-    if (!this.truck || this.driving || !this.has('tacoma')) return;
-    const d = Math.hypot(x - this.pos.x, z - this.pos.z);
-    if (d < 6.5) out.push({ d: d - 2.5, label: 'Get in your Tacoma', sub: '2025 · Underground grey', run: () => this.enter() });
-  }
-  enter() {
-    const g = this.g, c = g.controller, ch = g.character;
-    if (this.driving || !this.truck) return;
-    g.actions.cancel(true);
-    this.driving = true;
-    document.body.classList.add('driving');
-    this.savedDist = c.distTarget;
-    c.distTarget = Math.max(13.5, c.distTarget);
-    this.truck.body.add(ch.root);
-    ch.root.position.set(TRUCK.seat.x, TRUCK.seat.y - (0.98 * (ch.outfit.scale || 1)) / TRUCK.K + 0.04, TRUCK.seat.z);
-    ch.root.rotation.set(0, 0, 0);
-    ch.root.scale.setScalar(1 / TRUCK.K);
-    ch.seated = true;
-    if (ch.blob) ch.blob.visible = false;
-    this.camYaw = c.yaw; this.camT = 0;
-    this.audio.start();
-    this.hud.el.classList.add('on');
-    this.relabel(true);
-    g.hud.sfx('blip');
-  }
-  exit() {
-    const g = this.g, c = g.controller, ch = g.character;
-    if (!this.driving) return;
-    const sp = this.v.length();
-    if (sp > 6) { this.pop('Slow down to get out!'); return; }
-    this.driving = false;
-    document.body.classList.remove('driving');
-    this.audio.stop();
-    this.hud.el.classList.remove('on');
-    this.relabel(false);
-    g.scene.add(ch.root);
-    ch.root.scale.setScalar(1);
-    ch.seated = false;
-    c.distTarget = this.savedDist || 7.5;
-    const p = this.doorPoint();
-    c.teleport(p.x, p.z);
-    c.facing = this.yaw + Math.PI / 2;
-    this.v.set(0, 0, 0); this.yawRate = 0;
-    this.truck.flame.visible = false;
-    this.truck.tail.emissiveIntensity = 0.15;
-  }
-
-  // touch buttons say what they do in the truck: jump = drift, attack = horn
-  relabel(on) {
-    for (const [id, txt] of [['tb-jump', '↯'], ['tb-atk', '📯']]) {
-      const b = document.getElementById(id); if (!b) continue;
-      if (on) { b.dataset.walk ??= b.textContent; b.textContent = txt; } else if (b.dataset.walk) b.textContent = b.dataset.walk;
+    if (this.cur) return;
+    for (const r of this.rides.values()) {
+      if (!this.has(r.id)) continue;
+      const d = Math.hypot(x - r.pos.x, z - r.pos.z), reach = r.two ? 2.2 : 6.5;
+      if (d < reach) out.push({ d: d - (r.two ? 0.5 : 2.5), label: r.spec.prompt, sub: r.spec.sub, run: () => this.enter(r) });
     }
   }
-
-  // where you stand after stepping out of the driver's door (truck's local +x is the driver side)
-  doorPoint() {
-    const lx = Math.cos(this.yaw), lz = -Math.sin(this.yaw);
-    const p = { x: this.pos.x + lx * 2.1 * TRUCK.K + Math.sin(this.yaw) * 0.3, z: this.pos.z + lz * 2.1 * TRUCK.K + Math.cos(this.yaw) * 0.3 };
-    this.g.colliders.resolve(p, 0.5);
-    return p;
+  enter(r) {
+    const g = this.g, c = g.controller, ch = g.character, S = r.spec;
+    if (this.cur) return;
+    if (Math.abs(r.K - S.K(ch.size || 1)) > 0.01) { const { x, z } = r.pos, yaw = r.yaw; r = this.place(r.id, x, z, yaw); }
+    g.actions.cancel(true);
+    this.cur = r; this.last = r.id; r.ridden = true;
+    document.body.classList.add('driving'); document.body.dataset.ride = S.kind;
+    this.savedDist = c.distTarget;
+    c.distTarget = Math.max(S.cam.dist, Math.min(c.distTarget, S.cam.dist + 4));
+    r.m.body.add(ch.root);
+    ch.root.position.set(S.seat.x, S.stand ? S.seat.y : S.seat.y - (0.98 * (ch.size || 1)) / r.K + 0.04, S.seat.z);
+    ch.root.rotation.set(0, 0, 0);
+    ch.root.scale.setScalar(1 / r.K);
+    ch.seated = S.kind === 'truck'; ch.ride = S.kind;
+    if (ch.blob) ch.blob.visible = false;
+    this.camYaw = c.yaw; this.camT = 0;
+    this.audio().start();
+    this.hud.el.classList.add('on');
+    this.hud.meter.textContent = S.meter;
+    this.hud.keys.innerHTML = S.keys.map((k) => `<span>${k.slice(0, -1).map((x) => `<b>${x}</b>`).join('')} ${k[k.length - 1]}</span>`).join('');
+    this.relabel(S.touch);
+    if (r.two) r.boost = c.stamina;
+    g.hud.sfx('blip');
   }
+  exit(quiet = false) {
+    const g = this.g, c = g.controller, ch = g.character, r = this.cur;
+    if (!r) return true;
+    if (r.v.length() > r.spec.getOut) { if (!quiet) this.pop('Slow down to get out!'); return false; }
+    this.audio().stop(); this.engine.horn(false);
+    this.cur = null; r.ridden = false;
+    document.body.classList.remove('driving'); delete document.body.dataset.ride;
+    this.hud.el.classList.remove('on'); this.hud.lines.style.opacity = 0;
+    this.relabel(null);
+    g.scene.add(ch.root);
+    ch.root.scale.setScalar(1);
+    ch.seated = false; ch.ride = null;
+    c.distTarget = this.savedDist || 7.5;
+    c.fovAdd = undefined; c.focusH = undefined;
+    const p = r.doorPoint();
+    c.teleport(p.x, p.z);
+    c.facing = r.yaw + Math.PI / 2;
+    if (r.two) { const sp = r.v.length(); c.vel.set(r.v.x, 0, r.v.z); if (sp > 3) r.v.multiplyScalar(0.3); }   // jump off at speed and the bike rolls on a little
+    r.v.set(0, 0, 0); r.yawRate = 0; r.spin = 0; r.vy = 0;
+    if (r.m.flame) r.m.flame.visible = false;
+    if (r.m.tail) r.m.tail.emissiveIntensity = 0.15;
+    r.place(r.pos.x, r.pos.z, r.yaw);
+    if (this._repaint === r.id) { this._repaint = null; const { x, z } = r.pos, yaw = r.yaw; r.remove(); this.rides.delete(r.id); this.place(r.id, x, z, yaw); }
+    return true;
+  }
+  // touch buttons say what they do on this ride
+  relabel(t) {
+    for (const [id, key] of [['tb-jump', 'jump'], ['tb-atk', 'atk'], ['tb-boost', 'boost']]) {
+      const b = document.getElementById(id); if (!b) continue;
+      if (t) { b.dataset.walk ??= b.textContent; b.textContent = t[key]; } else if (b.dataset.walk) b.textContent = b.dataset.walk;
+    }
+  }
+  doorPoint() { return this.cur ? this.cur.doorPoint() : null; }
 
-  // ---------------- input
+  // ---------------- input (keyboard, touch stick, controller)
   input() {
     const c = this.g.controller, k = c.keys;
     let thr = 0, brk = 0, st = 0;
@@ -451,281 +920,119 @@ export class Garage {
       const rt = gp.buttons[7]?.value || 0, lt = gp.buttons[6]?.value || 0;
       if (rt > 0.05) thr = rt;
       if (lt > 0.05) brk = lt;
-      if (!rt && !lt && c.padMove && c.padMove.y < -0.4) thr = -c.padMove.y;   // stick up also drives
+      if (!rt && !lt && c.padMove && c.padMove.y < -0.4) thr = -c.padMove.y;
       padBoost = !!gp.buttons[1]?.pressed;
       padHorn = !!gp.buttons[11]?.pressed;
     }
     const horn = k.has('KeyF') || padHorn;
-    if (horn !== this._horn) { this.audio.horn(horn); this._horn = horn; }
-    return { thr, brk, st, hand: k.has('Space'), boost: k.has('ShiftLeft') || k.has('ShiftRight') || padBoost };
+    if (horn !== this._horn) { this.audio().horn(horn); this._horn = horn; }
+    const hopPressed = !!this._hopQ; this._hopQ = false;
+    return { thr, brk, st, hand: k.has('Space'), hopPressed, boost: k.has('ShiftLeft') || k.has('ShiftRight') || padBoost };
   }
 
-  // ---------------- every frame while driving (replaces the walking controller)
+  // ---------------- every frame
   update(dt) {
-    if ((this._rideT = (this._rideT || 0) - dt) <= 0) { this._rideT = 1; document.body.classList.toggle('has-ride', this.usable().length > 0); }
-    if (!this.truck) return;
-    if (!this.driving) { this.pose(dt); return; }
-    const g = this.g, T = this.g.terrain, c = g.controller;
+    if ((this._rideT = (this._rideT || 0) - dt) <= 0) {
+      this._rideT = 1;
+      const u = this.usable();
+      document.body.classList.toggle('has-ride', u.length > 0);
+      if (u.length) this.hud.car.textContent = (RIDES.find((r) => r.id === this.last) || u[u.length - 1]).icon;
+    }
+    for (const r of this.rides.values()) if (r !== this.cur) r.pose(dt, null, true);
+    const r = this.cur;
+    if (!r) return;
+    const g = this.g, c = g.controller;
     const enabled = c.enabled && !g.dead;
-    const inp = enabled ? this.input() : { thr: 0, brk: 0, st: 0, hand: false, boost: false };
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
-    let vF = this.v.x * fx + this.v.z * fz, vR = this.v.x * rx + this.v.z * rz;
-    const k = Math.round(T.gx(this.pos.x)), j = Math.round(T.gz(this.pos.z));
-    const onRoad = !!(T.road[T.idx(k, j)] || T.plaza[T.idx(k, j)]);
-    const water = T.waterLevelAt(this.pos.x, this.pos.z), ground0 = this.groundAt(this.pos.x, this.pos.z), depth = water - ground0;
+    const inp = enabled ? this.input() : { thr: 0, brk: 0, st: 0, hand: false, boost: false, hopPressed: false };
+    const { vF, vR, speed, onRoad, boosting } = r.step(dt, inp, this);
 
-    // steering: quick in, quicker back to centre; less lock at speed
-    const stTarget = inp.st;
-    this.steer += (stTarget - this.steer) * (1 - Math.exp(-dt * (stTarget ? 7 : 10)));
-    const boosting = inp.boost && this.boost > 0.02 && inp.thr > 0 && this.grounded;
-    if (this.grounded) {
-      const top = boosting ? TUNE.topBoost : onRoad ? TUNE.topRoad : TUNE.topDirt;
-      if (inp.thr > 0 && vF > -1) vF += (TUNE.accel * (1 - clamp(vF / top, 0, 1) ** 1.6) + (boosting ? TUNE.boostAccel : 0)) * inp.thr * dt;
-      if (inp.brk > 0) { if (vF > 0.6) vF -= TUNE.brake * inp.brk * dt; else vF = Math.max(vF - TUNE.accel * 0.6 * inp.brk * dt, -TUNE.reverse); }
-      if (inp.thr > 0 && vF < -0.6) vF += TUNE.brake * inp.thr * dt;
-      if (!inp.thr && !inp.brk) vF -= Math.sign(vF) * Math.min(Math.abs(vF), (2.2 + Math.abs(vF) * 0.05) * dt);
-      if (vF > top) vF += (top - vF) * (1 - Math.exp(-dt * 1.5));
-      if (inp.hand) vF -= Math.sign(vF) * Math.min(Math.abs(vF), 7 * dt);
-      // turning: speed-sensitive, bigger with the handbrake
-      const sp = Math.abs(vF);
-      const authority = clamp(sp / 7, 0, 1) * (1 - Math.min(sp / 95, 0.55));
-      let want = -this.steer * TUNE.turn * authority * Math.sign(vF || 1);
-      if (inp.hand && sp > 8) want *= 1.55;
-      if (Math.abs(vR) > 3) want *= 1.15;
-      this.yawRate += (want - this.yawRate) * (1 - Math.exp(-dt * 8));
-      // tyres: grip pulls the slide back in line, the handbrake lets it go
-      // a drift starts with the handbrake and holds while you keep steering into it; ordinary turns stay grippy
-      if (inp.hand && sp > 8) this.drifting = true;
-      else if (Math.abs(vR) < 2.5 || sp < 6) this.drifting = false;
-      const slideGrip = inp.hand ? TUNE.gripDrift : this.drifting && Math.abs(this.steer) > 0.3 ? 2.4 : onRoad ? TUNE.grip : TUNE.gripDirt;
-      vR *= Math.exp(-slideGrip * dt);
-      // wading
-      if (depth > 0.4) { const d = clamp(depth, 0, 2); vF *= Math.exp(-d * 1.4 * dt); vR *= Math.exp(-d * 2 * dt); }
-    } else {
-      this.yawRate *= Math.exp(-dt * 1.5);
-      this.yawRate += -this.steer * 0.6 * dt;   // a little air control
-    }
-    // velocity stays in the world while the nose turns; next frame the difference shows up as slide (vR)
-    this.v.set(fx * vF + rx * vR, 0, fz * vF + rz * vR);
-    this.yaw += this.yawRate * dt;
-    // gravity along slopes
-    if (this.grounded) {
-      const n = T.normalAt(this.pos.x, this.pos.z);
-      this.v.x += n.x * TUNE.gravity * 0.75 * dt; this.v.z += n.z * TUNE.gravity * 0.75 * dt;
-    }
-    // boost: drains while used, refills by itself and much faster from drifts and air
-    this.drift = Math.abs(vR) > 3.2 && this.grounded ? Math.min(1, this.drift + dt * 3) : Math.max(0, this.drift - dt * 4);
-    if (boosting) this.boost = Math.max(0, this.boost - dt / 3.2);
-    else this.boost = Math.min(1, this.boost + dt / 14 + this.drift * dt * 0.28);
-    if (this.drift > 0.5) this.driftCharge += dt; else if (this.driftCharge > 0) { if (this.driftCharge > 1.4) this.pop(this.driftCharge > 3 ? 'MEGA DRIFT!' : 'DRIFT!'); this.driftCharge = 0; }
-
-    // move + vertical
-    const prev = this.pos.clone();
-    this.pos.x += this.v.x * dt; this.pos.z += this.v.z * dt;
-    this.pos.x = clamp(this.pos.x, -T.W / 2 + 6, T.W / 2 - 6); this.pos.z = clamp(this.pos.z, -T.D / 2 + 6, T.D / 2 - 6);
-    this.collide(prev);
-    // too deep: water stops you like a wall (a canoe is for that!)
-    const wl = T.waterLevelAt(this.pos.x, this.pos.z);
-    if (wl - this.groundAt(this.pos.x, this.pos.z) > 2.3) {
-      this.pos.x = prev.x; this.pos.z = prev.z;
-      this.v.multiplyScalar(-0.2);
-      if (!this._deepT || performance.now() - this._deepT > 4000) { this._deepT = performance.now(); this.pop('Too deep for the truck!'); }
-    }
-    // vertical: always ballistic over a SMOOTHED ground (average under the four wheels), with extra
-    // suspension "downforce" while the tyres touch. Small bumps get soaked up; real crests at speed launch you.
-    const gy = this.groundAt(this.pos.x, this.pos.z);
-    const sg = this.smoothGround();
-    const speed = Math.hypot(this.v.x, this.v.z);
-    const wasAir = !this.grounded;
-    this.vy -= (TUNE.gravity + (this.grounded ? 34 : 0)) * dt;
-    this.pos.y += this.vy * dt;
-    if (this.pos.y <= sg) {
-      const groundRate = (sg - this._sgPrev) / Math.max(dt, 1e-3);
-      if (wasAir) {
-        const impact = Math.max(0, groundRate - this.vy);
-        this.susp.vy -= impact * 0.11;
-        if (impact > 7) { this.shake = Math.min(1, impact / 30); this.audio.thud(impact); this.g.particles.burst(this.pos.clone().add(new THREE.Vector3(0, 0.3, 0)), 0xc9b58e, Math.min(26, 6 + impact), 1.6, 0.6); }
-        if (this.airT > 0.7) { this.pop(this.airT > 1.6 ? `HUGE AIR! ${this.airT.toFixed(1)}s` : `AIR ${this.airT.toFixed(1)}s`); this.boost = Math.min(1, this.boost + this.airT * 0.25); }
-      }
-      this.pos.y = sg;
-      this.vy = clamp(groundRate, -40, 40);     // carry the climb: over a sharp crest at speed this becomes air
-    }
-    this._sgPrev = sg;
-    const above = this.pos.y - sg;
-    this.grounded = above < 0.35;
-    if (this.grounded) this.airT = 0; else this.airT += dt;
-    if (this.pos.y < gy - 0.2) this.pos.y = gy - 0.2;   // never sink into a peak between the wheels
-    this.pose(dt, inp, onRoad);
-    this.fx(dt, inp, speed, onRoad, depth, boosting);
-
-    // keep the rest of the game pointed at the truck
-    c.pos.copy(this.pos);
-    c.vel.copy(this.v);
-    c.facing = this.yaw;
+    c.pos.copy(r.pos); c.vel.copy(r.v); c.facing = r.yaw;
     c.swimming = false; c.grounded = true; c.sprint = false;
-    this.g.character.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, seated: true, steer: this.steer });
-    this.chase(dt, speed, boosting);
+    const air = !r.grounded;
+    g.character.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, seated: r.spec.kind === 'truck', steer: r.steer, ride: r.spec.kind, crank: r.crank, kick: r.kick, air, coast: !inp.thr });
+    this.chase(dt, speed, boosting, r);
 
     // HUD + sound
-    const mph = Math.round(Math.abs(vF) * TUNE.mph);
-    const gear = vF < -0.5 ? 'R' : speed < 0.5 && !inp.thr ? 'N' : String(GEARS.findIndex((s, i) => Math.abs(vF) < GEARS[i + 1]) + 1);
-    this.hud.speed.textContent = mph; this.hud.gear.textContent = gear;
-    this.hud.boost.style.width = Math.round(this.boost * 100) + '%';
+    const mph = Math.round(Math.abs(vF) * r.spec.tune.mph);
+    this.hud.speed.textContent = mph;
+    if (r.two) this.hud.gear.textContent = vF < -0.5 ? 'R' : r.spec.kind === 'scooter' ? '🛴' : '🚲';
+    else this.hud.gear.textContent = vF < -0.5 ? 'R' : speed < 0.5 && !inp.thr ? 'N' : String(GEARS.findIndex((s, i) => Math.abs(vF) < GEARS[i + 1]) + 1);
+    this.hud.boost.style.width = Math.round(r.boost * 100) + '%';
     this.hud.el.classList.toggle('boosting', boosting);
-    const gi = Math.max(0, GEARS.findIndex((s, i) => Math.abs(vF) < GEARS[i + 1]));
-    const lo = GEARS[gi], hi = Math.min(GEARS[gi + 1], 70);
-    let rpm = gear === 'N' ? (inp.thr ? 0.7 : 0.08) : 0.18 + 0.82 * clamp((Math.abs(vF) - lo) / (hi - lo), 0, 1);
-    if (!this.grounded) rpm = Math.min(1, (this._rpm || 0.5) + dt * (inp.thr ? 2 : -1));
-    this._rpm = rpm;
-    this.audio.update({ rpm, load: inp.thr, screech: clamp((Math.abs(vR) - 2.5) / 8, 0, 1) * (this.grounded ? 1 : 0), speed, rough: onRoad ? 0.15 : 1, boost: boosting });
-  }
-
-  smoothGround() {
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz, lz = -fx, a = TRUCK.axle * TRUCK.K, w = TRUCK.track * TRUCK.K;
-    let h = this.groundAt(this.pos.x, this.pos.z);
-    for (const [sx, sz] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) h += this.groundAt(this.pos.x + lx * w * sx + fx * a * sz, this.pos.z + lz * w * sx + fz * a * sz);
-    return h / 5;
-  }
-
-  // the truck is a fat capsule: push its nose and tail out of buildings, rocks and trees
-  collide(prev) {
-    const col = this.g.colliders, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
-    const speed = Math.hypot(this.v.x, this.v.z), skip = [];
-    // plants: bushes brush past; trees go down if you hit them fast (a stump is left, it grows back)
-    for (const off of [1.75 * TRUCK.K, 0]) {
-      const px = this.pos.x + fx * off, pz = this.pos.z + fz * off;
-      for (const c of col.near(px, pz)) {
-        const n = c.node;
-        if (!n || c.off || Math.hypot(c.x - px, c.z - pz) > c.r + 1.2 * TRUCK.K) continue;
-        if (n.type === 'bush' || n.type === 'fruit' || !n.alive) { c.off = true; skip.push(c); if (n.alive && speed > 4 && Math.random() < 0.3) this.g.particles.burst(new THREE.Vector3(c.x, n.y + 0.8, c.z), 0x5e9a3a, 3, 0.8, 0.5); continue; }
-        if (speed > 16) this.fell(n, speed);
-      }
-    }
-    let hit = null;
-    for (const off of [1.75 * TRUCK.K, -1.8 * TRUCK.K, 0]) {
-      const p = { x: this.pos.x + fx * off, z: this.pos.z + fz * off }, ox = p.x, oz = p.z;
-      col.resolve(p, (off ? 1.1 : 1.05) * TRUCK.K);
-      const dx = p.x - ox, dz = p.z - oz;
-      if (dx || dz) { this.pos.x += dx; this.pos.z += dz; hit = { x: (hit?.x || 0) + dx, z: (hit?.z || 0) + dz }; }
-    }
-    for (const c of skip) c.off = false;
-    if (!hit) return;
-    const l = Math.hypot(hit.x, hit.z) || 1, nx = hit.x / l, nz = hit.z / l;
-    const vn = this.v.x * nx + this.v.z * nz;
-    if (vn < 0) {
-      this.v.x -= 1.35 * vn * nx; this.v.z -= 1.35 * vn * nz;   // bounce a little
-      if (-vn > 9) {
-        this.shake = Math.min(1, -vn / 35);
-        this.audio.thud(-vn);
-        this.g.particles.burst(new THREE.Vector3(this.pos.x - nx * 2, this.pos.y + 1, this.pos.z - nz * 2), 0x9a9a9a, 10, 1.2, 0.5);
-        if (-vn > 22) this.pop('BONK!');
-      }
-      this.yawRate += (Math.random() - 0.5) * Math.min(-vn, 20) * 0.05;
+    this.hud.el.classList.toggle('tired', r.two && c.exhausted);
+    // speed lines: the truck going flat out, or boosting
+    const rush = r.two ? 0 : clamp((speed - 42) / 30, 0, 1) * 0.6 + (boosting ? 0.4 : 0);
+    this.hud.lines.style.opacity = rush.toFixed(2);
+    if (r.two) this.bikeAudio.update({ speed, coasting: !inp.thr, rough: onRoad ? 0.2 : 1, dt });
+    else {
+      const gi = Math.max(0, GEARS.findIndex((s, i) => Math.abs(vF) < GEARS[i + 1]));
+      const lo = GEARS[gi], hi = Math.min(GEARS[gi + 1], 85);
+      let rpm = this.hud.gear.textContent === 'N' ? (inp.thr ? 0.7 : 0.08) : 0.18 + 0.82 * clamp((Math.abs(vF) - lo) / (hi - lo), 0, 1);
+      if (air) rpm = Math.min(1, (this._rpm || 0.5) + dt * (inp.thr ? 2 : -1));
+      this._rpm = rpm;
+      this.engine.update({ rpm, load: inp.thr, screech: clamp((Math.abs(vR) - 2.5) / 8, 0, 1) * (air ? 0 : 1), speed, rough: onRoad ? 0.15 : 1, boost: boosting });
     }
   }
 
-  fell(n, speed) {
+  fell(r, n, speed) {
     const g = this.g, c = n.collider;
     g.veg.deplete(n);
     c.off = true;
-    this.v.multiplyScalar(0.78);
+    r.v.multiplyScalar(0.78);
     this.shake = Math.max(this.shake, 0.45);
-    this.audio.thud(speed * 0.6);
+    this.engine.thud(speed * 0.6);
     g.particles.burst(new THREE.Vector3(n.x, n.y + 1.6, n.z), 0x4f8a34, 16, 1.6, 0.9);
     g.particles.burst(new THREE.Vector3(n.x, n.y + 0.6, n.z), 0x8a6a42, 6, 1.0, 0.6);
     this.felled = (this.felled || 0) + 1;
     if (this.felled % 5 === 1) this.pop('TIMBER!');
-    // regrow after a while (same as a chopped tree)
     const regrow = () => {
       const p = g.controller.pos;
-      if (Math.hypot(p.x - n.x, p.z - n.z) < 12) { setTimeout(regrow, 5000); return; }   // not on top of you
+      if (Math.hypot(p.x - n.x, p.z - n.z) < 12) { setTimeout(regrow, 5000); return; }
       g.veg.respawn(n); c.off = false;
     };
     setTimeout(regrow, 60000 + Math.random() * 30000);
   }
 
-  // body pitch/roll over the four wheels + springy suspension
-  pose(dt, inp = null, onRoad = true) {
-    const t = this.truck; if (!t) return;
-    const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz, lz = -fx;     // local +x in world
-    const gy = this.grounded ? this.pos.y : this.pos.y;
-    const K = TRUCK.K;
-    const hs = t.wheels.map((w) => this.groundAt(this.pos.x + lx * w.x * K + fx * w.z * K, this.pos.z + lz * w.x * K + fz * w.z * K) - gy);
-    const front = (hs[0] + hs[1]) / 2, rear = (hs[2] + hs[3]) / 2, left = (hs[0] + hs[2]) / 2, right = (hs[1] + hs[3]) / 2;
-    const S = this.susp;
-    // targets from the ground + weight transfer (squat when accelerating, dive when braking, lean in turns)
-    let pitchT = Math.atan2(front - rear, TRUCK.axle * 2 * K), rollT = Math.atan2(left - right, TRUCK.track * 2 * K), yT = (front + rear) / 2;
-    if (!this.grounded) { pitchT = clamp(this.vy * 0.012, -0.25, 0.2) + this._airPitch; rollT = this._airRoll; yT = Math.max(yT, 0); }
-    else { this._airPitch = pitchT; this._airRoll = rollT; }
-    if (inp && this.grounded) {
-      const vF = this.v.x * fx + this.v.z * fz;
-      pitchT += inp.thr * 0.035 - (inp.brk && vF > 2 ? 0.05 : 0);
-      rollT += this.yawRate * Math.abs(vF) * 0.0028;   // lean out of the turn
-      if (!onRoad) yT += Math.sin(performance.now() * 0.031) * 0.012 * Math.min(Math.abs(vF) / 20, 1);
-    }
-    const spring = (x, v, target, kS, kD) => { const a = (target - x) * kS - v * kD; v += a * dt; x += v * dt; return [x, v]; };
-    [S.y, S.vy] = spring(S.y, S.vy, yT, 160, 13);
-    [S.p, S.vp] = spring(S.p, S.vp, pitchT, 120, 12);
-    [S.r, S.vr] = spring(S.r, S.vr, clamp(rollT, -0.5, 0.5), 140, 12);
-    t.root.position.copy(this.pos);
-    t.root.rotation.y = this.yaw;
-    t.body.position.y = S.y / K;
-    t.body.rotation.set(-S.p, 0, S.r, 'YXZ');
-    // wheels sit on the ground under each corner, within suspension travel of the body
-    const vF = this.v.x * fx + this.v.z * fz;
-    t.wheels.forEach((w, i) => {
-      const bodyY = S.y + Math.sin(S.p) * w.z * K + Math.sin(S.r) * w.x * K;
-      const gyw = this.grounded ? hs[i] : -9;
-      w.steer.position.y = (clamp(gyw, bodyY - 0.36, bodyY + 0.25) + TRUCK.R * K) / K;
-      w.spin.rotation.x += (vF / (TRUCK.R * K)) * dt;
-      if (w.front) w.steer.rotation.y = -this.steer * 0.55 * (1 - Math.min(Math.abs(vF) / 120, 0.5));
-    });
-    t.shadow.visible = this.pos.y - this.groundAt(this.pos.x, this.pos.z) < 3;
-  }
-
-  fx(dt, inp, speed, onRoad, depth, boosting) {
-    const t = this.truck, g = this.g, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz, lz = -fx;
+  fx(r, dt, inp, speed, onRoad, depth, boosting) {
+    const t = r.m, g = this.g, fx = Math.sin(r.yaw), fz = Math.cos(r.yaw), lx = fz, lz = -fx, K = r.K;
     const night = g.shared.uNight.value;
-    t.head.emissiveIntensity = 0.35 + night * 2.2;
-    t.tail.emissiveIntensity = inp.brk ? 1.6 : 0.15 + night * 0.7;
-    this.headLight.intensity = night * 140;
-    t.flame.visible = boosting;
-    if (boosting) { const s = 0.8 + Math.random() * 0.6; t.flame.scale.set(1, s, 1); }
-    // skid marks from the rear tyres while sliding
-    const sliding = this.drift > 0.3 || (inp.hand && speed > 8) || (inp.brk && speed > 20);
-    [2, 3].forEach((wi, n) => {
-      const w = t.wheels[wi];
-      const p = new THREE.Vector3(this.pos.x + (lx * w.x + fx * w.z) * TRUCK.K, 0, this.pos.z + (lz * w.x + fz * w.z) * TRUCK.K);
-      p.y = this.groundAt(p.x, p.z) + 0.04;
-      if (sliding && this.grounded) { if (this.lastSkid[n]) this.skids.add(this.lastSkid[n], p, 0.15); this.lastSkid[n] = p; }
-      else this.lastSkid[n] = null;
+    if (t.head) { t.head.emissiveIntensity = 0.35 + night * 2.2; t.tail.emissiveIntensity = inp.brk ? 1.6 : 0.15 + night * 0.7; r.headLight.intensity = night * 140; }
+    if (t.flame) { t.flame.visible = boosting; if (boosting) t.flame.scale.set(1, 0.8 + Math.random() * 0.6, 1); }
+    // skid marks while sliding / skidding to a stop
+    const sliding = r.drift > 0.3 || (inp.hand && !r.two && speed > 8) || (inp.brk && speed > (r.two ? 6 : 20));
+    const rear = r.two ? [[0, -r.spec.wheelbase * K]] : [[r.spec.track * K, -r.spec.wheelbase * K], [-r.spec.track * K, -r.spec.wheelbase * K]];
+    rear.forEach(([x, z], n) => {
+      const p = new THREE.Vector3(r.pos.x + lx * x + fx * z, 0, r.pos.z + lz * x + fz * z);
+      p.y = r.groundAt(p.x, p.z) + 0.04;
+      if (sliding && r.grounded) { if (r.lastSkid[n]) this.skids.add(r.lastSkid[n], p, r.two ? 0.05 : 0.15); r.lastSkid[n] = p; }
+      else r.lastSkid[n] = null;
     });
-    // dust off-road, smoke when drifting, spray in water
-    this.dustT -= dt;
-    if (this.dustT <= 0 && this.grounded && speed > 6) {
-      this.dustT = 0.045;
-      const back = new THREE.Vector3(this.pos.x - fx * 2.4 * TRUCK.K + lx * (Math.random() - 0.5) * 1.8, this.pos.y + 0.3, this.pos.z - fz * 2.4 * TRUCK.K + lz * (Math.random() - 0.5) * 1.8);
-      if (depth > 0.3) g.particles.burst(back, 0xbfe3ff, 3, 0.9, 0.7);
-      else if (this.drift > 0.3) g.particles.burst(back, 0xe6e2da, 2, 0.6, 0.35);
-      else if (!onRoad && speed > 14) g.particles.burst(back, 0xc8b08a, 1, 0.5, 0.3);
+    r.dustT -= dt;
+    if (r.dustT <= 0 && r.grounded && speed > 6) {
+      r.dustT = r.two ? 0.09 : 0.045;
+      const back = new THREE.Vector3(r.pos.x - fx * (r.two ? 0.6 : 2.4) * K + lx * (Math.random() - 0.5) * (r.two ? 0.3 : 1.8), r.pos.y + 0.2, r.pos.z - fz * (r.two ? 0.6 : 2.4) * K + lz * (Math.random() - 0.5) * (r.two ? 0.3 : 1.8));
+      if (depth > 0.2) g.particles.burst(back, 0xbfe3ff, r.two ? 2 : 3, 0.9, 0.7);
+      else if (r.drift > 0.3) g.particles.burst(back, 0xe6e2da, 2, 0.6, 0.35);
+      else if (!onRoad && speed > (r.two ? 8 : 14)) g.particles.burst(back, 0xc8b08a, 1, 0.5, 0.3);
     }
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 2.5);
   }
 
-  // chase camera: swings in behind the truck unless you're looking around
-  chase(dt, speed, boosting) {
-    const c = this.g.controller;
-    if (this.camYaw != null && Math.abs(c.yaw - this.camYaw) > 1e-4) this.camT = 1.6;   // mouse / stick moved the camera
+  // chase camera: swings in behind the ride unless you're looking around
+  chase(dt, speed, boosting, r) {
+    const c = this.g.controller, S = r.spec;
+    if (this.camYaw != null && Math.abs(c.yaw - this.camYaw) > 1e-4) this.camT = 1.6;
     this.camT -= dt;
-    if (this.camT <= 0 && speed > 1.5) {
-      const vF = this.v.x * Math.sin(this.yaw) + this.v.z * Math.cos(this.yaw);
-      const target = vF < -2 ? this.yaw : this.yaw + this.yawRate * 0.12;
+    if (this.camT <= 0 && speed > 1.5 && (r.grounded || !r.two)) {
+      const vF = r.v.x * Math.sin(r.yaw) + r.v.z * Math.cos(r.yaw);
+      const target = vF < -2 ? r.yaw : r.yaw + r.yawRate * 0.12;
       let d = target - c.yaw; d = Math.atan2(Math.sin(d), Math.cos(d));
-      c.yaw += d * (1 - Math.exp(-dt * 3.2));
-      c.pitch += (0.26 - c.pitch) * (1 - Math.exp(-dt * 2));
+      c.yaw += d * (1 - Math.exp(-dt * (r.two ? 2.6 : 3.2)));
+      c.pitch += ((r.two ? 0.3 : 0.26) - c.pitch) * (1 - Math.exp(-dt * 2));
     }
-    c.focusH = 2.3;
-    c.fovAdd = Math.min(speed / 66, 1) * 14 + (boosting ? 8 : 0);
+    c.focusH = S.cam.focus * (r.two ? r.K : 1);
+    const topish = r.two ? S.tune.topBoost : 82;
+    c.fovAdd = Math.min(speed / topish, 1) * (r.two ? 10 : 16) + (boosting ? (r.two ? 4 : 9) : 0);
     c.updateCamera(dt, speed);
     if (this.shake > 0) {
       const s = this.shake * 0.35;
@@ -734,9 +1041,15 @@ export class Garage {
     this.camYaw = c.yaw;
   }
 
-  // ---------------- save / load
-  toJSON() { return this.truck ? { id: 'tacoma', x: this.pos.x, z: this.pos.z, yaw: this.yaw } : null; }
+  // ---------------- save / load (every ride stays where you left it)
+  toJSON() {
+    const rides = {};
+    for (const [id, r] of this.rides) rides[id] = { x: r.pos.x, z: r.pos.z, yaw: r.yaw };
+    return { rides, last: this.last };
+  }
   load(data) {
-    if (data && this.has(data.id)) this.place(data.x, data.z, data.yaw || 0);
+    if (!data?.rides) return;
+    this.last = data.last || null;
+    for (const [id, p] of Object.entries(data.rides)) if (SPECS[id] && this.has(id)) this.place(id, p.x, p.z, p.yaw || 0);
   }
 }

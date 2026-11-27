@@ -4,9 +4,13 @@ import { rankOf } from '../learn/world.js';
 import { PASSAGES } from '../learn/data/passages.js';
 import { STAGES, stageOf, pref } from '../learn/stage.js';
 import { RIDES } from '../game/vehicles.js';
+import { portrait } from './stage3d.js';
+import { openCreator } from './creator.js';
 
-const KEY = 'wasatch-profiles', PIN = 'wasatch-parent-pin';
-export const SAVE_PREFIX = 'wasatch-realm-save-v3:';
+// v2 profiles / v4 saves: the fresh start before going live (2026-11-26). Older players are cleared on first load.
+const KEY = 'wasatch-profiles-v2', PIN = 'wasatch-parent-pin';
+export const SAVE_PREFIX = 'wasatch-realm-save-v4:';
+const OLD = ['wasatch-profiles', 'wasatch-realm-save-v2', 'wasatch-realm-save-v1'], OLD_PREFIX = ['wasatch-realm-save-v3:'];
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ls = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -14,18 +18,20 @@ const ls = {
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
 
-export const SHIRTS = [0x3f8f5a, 0x3f7fd0, 0xc8463a, 0x8a5ad8, 0xe0a020, 0xe06aa0, 0x3aa8a8, 0x6a6a7a];
-export const HAIRS = [0x2a1a10, 0x5a3a22, 0x8a5a2a, 0xc8a060, 0xa04a20, 0x1a1a1a, 0xd8d8d8, 0x7a3aa0];
-export const SKINS = [0xf4d0b0, 0xf0c09a, 0xe0a882, 0xc68a62, 0x9a6a48, 0x6a4a32];
-export const HATS = [['explorer', '🤠'], ['cap', '🧢'], ['hood', '🧥'], ['bonnet', '👒'], ['wizard', '🧙'], ['none', '🙂']];
-const hex = (n) => '#' + n.toString(16).padStart(6, '0');
 
 export function gradeLabel(g) { return g === 0 ? 'Kindergarten' : `Grade ${g}`; }
 
 export class Profiles {
   constructor() {
+    this.clearOld();
     this.list = ls.get(KEY) || [];
     this.migrate();
+  }
+  clearOld() {
+    try {
+      for (const k of OLD) localStorage.removeItem(k);
+      for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && OLD_PREFIX.some((p) => k.startsWith(p))) localStorage.removeItem(k); }
+    } catch {}
   }
   migrate() {
     // v2: reading support, Skye's guidance and the daily goal follow the child's stage unless a parent changed them,
@@ -43,11 +49,6 @@ export class Profiles {
       S.v = 2; changed = true;
     }
     if (changed) this.persist();
-    const old = ls.get('wasatch-realm-save-v2');
-    if (!this.list.length && old) {
-      const p = this.create({ name: old.player?.name || 'Adventurer', age: 12, grade: 4, outfit: {} });
-      ls.set(SAVE_PREFIX + p.id, old);
-    }
   }
   persist() { ls.set(KEY, this.list); }
   get(id) { return this.list.find((p) => p.id === id); }
@@ -58,6 +59,7 @@ export class Profiles {
       id: Math.random().toString(36).slice(2, 10), name: name.slice(0, 20) || 'Adventurer', age, grade, outfit, created: Date.now(),
       settings: { gentle: young, aiChat: true, voices: true, breakMinutes: 20, v: 2 },   // everything else follows the stage (learn/stage.js)
       unlocks: {},   // rides unlocked by real-life milestones (id -> when a parent confirmed it)
+      rideColors: {},
     };
     if (role === 'parent') { p.role = 'parent'; p.unlocks.tacoma = Date.now(); p.settings.studyMode = 'off'; }
     this.list.push(p); this.persist();
@@ -80,50 +82,24 @@ export class Profiles {
 }
 
 // ------------------------------------------------------------------ profile picker (title screen)
-export function renderPicker(el, profiles, { onPick, onNew }) {
-  const cards = profiles.list.map((p) => {
-    const L = profiles.learnerFor(p);
-    const o = p.outfit || {};
-    return `<button class="pcard" data-id="${p.id}">
-      <span class="pav" style="background:${hex(o.tunic ?? SHIRTS[0])}"><i style="background:${hex(o.skin ?? SKINS[1])}"></i><b>${(HATS.find((h) => h[0] === o.hat) || HATS[0])[1]}</b></span>
+export function renderPicker(el, profiles, { onPick, onNew, onEdit }) {
+  const kids = profiles.list.filter((p) => p.role !== 'parent'), grown = profiles.list.filter((p) => p.role === 'parent');
+  const card = (p) => {
+    const L = p.role === 'parent' ? null : profiles.learnerFor(p);
+    const rides = RIDES.filter((r) => p.unlocks?.[r.id] && r.built).map((r) => r.icon).join('');
+    const sv = profiles.readSave(p.id), lvl = sv?.player ? '' : '<i class="pc-new">NEW</i>';
+    return `<div class="pcard ${p.role === 'parent' ? 'grown' : ''}" data-id="${p.id}" tabindex="-1">
+      <button class="pc-play" data-id="${p.id}" data-say="Play as ${esc(p.name)}"><span class="pav"><img alt="" src="${portrait(p.outfit || {}, p.role === 'parent')}"></span>
       <span class="pname">${esc(p.name)}</span>
-      <span class="pmeta">${p.role === 'parent' ? '👪 Grown-up · 🛻 Tacoma' : `${gradeLabel(p.grade)} · Scholar ${L.scholarLevel}`}</span>
-    </button>`;
-  }).join('');
-  el.innerHTML = `<div class="plist">${cards}<button class="pcard new" id="pnew"><span class="pav plus">+</span><span class="pname">New player</span><span class="pmeta">Make an adventurer</span></button></div>`;
-  el.querySelectorAll('.pcard[data-id]').forEach((b) => (b.onclick = () => onPick(profiles.get(b.dataset.id))));
+      <span class="pmeta">${p.role === 'parent' ? '👪 Grown-up' : `${gradeLabel(p.grade)} · Scholar ${L.scholarLevel}`}</span>
+      ${rides ? `<span class="prides">${rides}</span>` : ''}${lvl}<span class="pgo">▶ Play</span></button>
+      <button class="pc-edit" data-edit="${p.id}" title="Change look" data-say="Change look">✏️</button></div>`;
+  };
+  el.innerHTML = `<div class="plist">${kids.map(card).join('')}${grown.map(card).join('')}
+    <button class="pcard new" id="pnew" data-say="New player"><span class="pav plus">＋</span><span class="pname">New player</span><span class="pmeta">Make your adventurer</span></button></div>`;
+  el.querySelectorAll('.pc-play').forEach((b) => (b.onclick = () => onPick(profiles.get(b.dataset.id))));
+  el.querySelectorAll('.pc-edit').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); onEdit?.(profiles.get(b.dataset.edit)); }));
   el.querySelector('#pnew').onclick = onNew;
-}
-
-export function renderNewProfile(el, { onCreate, onCancel, parent = false }) {
-  const st = { tunic: SHIRTS[1], hair: HAIRS[1], skin: SKINS[1], hat: parent ? 'cap' : 'explorer', beard: false };
-  const sw = (name, arr) => `<div class="sw" data-k="${name}">${arr.map((c) => `<button style="background:${hex(c)}" data-v="${c}" class="${st[name] === c ? 'on' : ''}"></button>`).join('')}</div>`;
-  el.innerHTML = `<div class="pnew">
-    ${parent ? '<h3 style="margin:0 0 6px">👪 Your grown-up character</h3><p class="note" style="margin:0 0 8px">Parents play as themselves and start with a 2025 Tacoma. Rides for the kids unlock when they do the real thing (you confirm it in this dashboard).</p>' : ''}
-    <label>Name <input id="np-name" maxlength="20" placeholder="${parent ? 'Your name (or Mom, Dad…)' : 'Adventurer name'}" autocomplete="off"></label>
-    <div class="row2" ${parent ? 'style="display:none"' : ''}><label>Age <select id="np-age">${[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map((a) => `<option ${a === 8 ? 'selected' : ''}>${a}</option>`).join('')}</select></label>
-    <label>School grade <select id="np-grade">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => `<option value="${g}" ${g === 2 ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label></div>
-    <div class="note" id="np-note" ${parent ? 'style="display:none"' : ''}></div>
-    <div class="look"><div>Shirt ${sw('tunic', SHIRTS)}</div><div>Hair ${sw('hair', HAIRS)}</div><div>Skin ${sw('skin', SKINS)}</div>
-    <div>Hat <div class="sw hats" data-k="hat">${HATS.map(([h, e]) => `<button data-v="${h}" class="${st.hat === h ? 'on' : ''}">${e}</button>`).join('')}</div></div>
-    ${parent ? '<div>Beard <div class="sw hats" data-k="beard"><button data-v="0" class="on">🙂</button><button data-v="1">🧔</button></div></div>' : ''}</div>
-    <div class="btnrow"><button id="np-cancel" class="ghost">Back</button><button id="np-ok" class="go">Create ✔</button></div></div>`;
-  const note = () => {
-    const g = +el.querySelector('#np-grade').value;
-    el.querySelector('#np-note').textContent = g < 2 ? 'Heads up: the lessons here are built for grades 2–3. Younger players will get the easiest levels; Questworld is made for kindergarten.' : g > 3 ? 'The lessons here cover grades 2–3. Older players will move through them quickly and can enjoy the adventure.' : 'Lessons follow the Utah Core for this grade and adapt as they play.';
-  };
-  el.querySelector('#np-age').onchange = (e) => { const a = +e.target.value; el.querySelector('#np-grade').value = Math.max(0, Math.min(8, a - 6)); note(); };
-  el.querySelector('#np-grade').onchange = note; note();
-  el.querySelectorAll('.sw').forEach((box) => box.querySelectorAll('button').forEach((b) => (b.onclick = () => {
-    const k = box.dataset.k; st[k] = k === 'hat' ? b.dataset.v : k === 'beard' ? b.dataset.v === '1' : +b.dataset.v;
-    box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-  })));
-  el.querySelector('#np-cancel').onclick = onCancel;
-  el.querySelector('#np-ok').onclick = () => {
-    const name = el.querySelector('#np-name').value.trim() || 'Adventurer';
-    onCreate({ name, age: +el.querySelector('#np-age').value, grade: +el.querySelector('#np-grade').value, outfit: { ...st }, ...(parent ? { role: 'parent' } : {}) });
-  };
-  setTimeout(() => el.querySelector('#np-name').focus(), 50);
 }
 
 // ------------------------------------------------------------------ parent dashboard
@@ -221,14 +197,13 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label><input type="checkbox" id="ds-utrail" ${S.unlockTrail !== false ? 'checked' : ''}> Unlock needs today\u2019s Daily Trail finished</label>
           <label>Unlock needs <select id="ds-umin">${[0, 15, 30, 45, 60, 90, 120].map((n) => `<option value="${n}" ${n === (S.unlockMinutes ?? 60) ? 'selected' : ''}>${n ? n + ' minutes' : 'no minimum'}</option>`).join('')}</select> of active learning</label>
         </div>
-        <div class="dbtns"><button id="ds-export">⬇ Export progress (JSON)</button><button id="ds-reset" class="danger">Reset ${esc(p.name)}’s learning</button><button id="ds-del" class="danger">Delete player</button><button id="ds-pin">Change PIN</button></div>
+        <div class="dbtns"><button id="ds-export">⬇ Export progress (JSON)</button><button id="ds-reset" class="danger">Reset ${esc(p.name)}’s learning</button><button id="ds-del" class="danger">Delete player</button><button id="ds-pin">Change PIN</button><button id="ds-wipe" class="danger">Start over: delete every player</button></div>
         <p class="dfoot">Everything is stored on this device only. Standards: Utah Core (Math 2016 file, ELA May 2023, SEEd June 2023, Social Studies Dec 2022). Grade bars count the skill levels tagged to that grade that have been mastered (3 right in a row, no hints).</p>
       </div></div>`;
     el.querySelector('.x').onclick = onClose;
     el.querySelectorAll('.dtabs button[data-id]').forEach((b) => (b.onclick = () => { sel = b.dataset.id; draw(); }));
     el.querySelector('#ds-addparent').onclick = () => {
-      const box = document.createElement('div'); box.className = 'dash'; el.innerHTML = ''; el.appendChild(box);
-      renderNewProfile(box, { parent: true, onCancel: draw, onCreate: (data) => { const np = profiles.create(data); sel = np.id; draw(); onChanged?.(np); } });
+      openCreator({ parent: true, onCancel: draw, onDone: (data) => { const np = profiles.create(data); sel = np.id; draw(); onChanged?.(np); } });
     };
     // real-life unlocks: a grown-up confirms the milestone, the ride appears in that player's garage
     el.querySelectorAll('[data-unlock]').forEach((b) => (b.onclick = () => {
@@ -271,6 +246,11 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       if (!confirm(`Delete ${p.name} completely? This cannot be undone.`)) return;
       profiles.remove(p.id); sel = profiles.list[0]?.id; draw(); onChanged?.(p, true);
     };
+    el.querySelector('#ds-wipe').onclick = () => {
+      if (!confirm('Delete EVERY player and all their progress on this device? This cannot be undone.')) return;
+      for (const x of [...profiles.list]) profiles.remove(x.id);
+      onChanged?.(p, true);
+    };
     el.querySelector('#ds-pin').onclick = async () => {
       const pin = prompt('New 4-digit parent PIN:');
       if (pin && /^\d{4}$/.test(pin)) { await profiles.setPin(pin); alert('PIN changed.'); }
@@ -281,13 +261,13 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
 
 function ridesHTML(p) {
   const U = p.unlocks || {};
-  const rows = RIDES.filter((r) => p.role !== 'parent' || r.id === 'tacoma').map((r) => {
+  const rows = RIDES.map((r) => {
     const got = U[r.id];
     return `<div class="drow ${got ? 'got' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b>${r.built ? '' : ' <small>(the ride itself arrives in a coming update)</small>'}<br><small>${esc(r.milestone)}</small></div>
       ${got ? `<span class="st done">✔ Unlocked ${new Date(got).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span><button class="ghost" data-relock="${r.id}">Undo</button>` : `<button data-unlock="${r.id}">✔ They did it for real</button>`}</div>`;
   }).join('');
   return `<h3 style="margin-top:0">🏁 Rides: unlocked in real life</h3>
-    <p class="dfoot" style="margin-top:0">${p.role === 'parent' ? 'Your own rides. You start with the Tacoma.' : `When ${esc(p.name)} does one of these for real, confirm it here and the ride shows up in their garage (R or Shift+R in the game). Nothing can be bought.`}</p>
+    <p class="dfoot" style="margin-top:0">${p.role === 'parent' ? 'Your own rides. You start with the Tacoma; unlock a bike or scooter too if you ride with the kids.' : `When ${esc(p.name)} does one of these for real, confirm it here and the ride shows up in their garage (R or Shift+R in the game). Nothing can be bought.`}</p>
     <div class="drides">${rows}</div>`;
 }
 

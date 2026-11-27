@@ -9,7 +9,11 @@ export const OUTFIT = {
   skin: 0xf0c09a, hair: 0x5a3a22, hairStyle: 'short', beard: false, hat: 'explorer', hatColor: 0x8a6a3a,
   tunic: 0x3f8f5a, tunicDark: 0x2f6e45, belt: 0x6b4226, pants: 0x5b4a7a, boots: 0x4a3222,
   cape: 0xc8463a, pack: true, apron: null, skirt: null, scale: 1,
+  // player-creator options (all optional; NPCs use the defaults)
+  build: 'regular', height: 1, eyes: 0x2a1f1a, brows: true, mouth: 'smile', freckles: false, blush: false, glasses: null,
+  top: 'tunic', accent: null, scarf: null,
 };
+const BUILD = { slim: 0.86, regular: 1, sturdy: 1.16 };
 
 export const TOOL_TIER_COLORS = { 1: 0xc98a4a, 2: 0xa8acb0, 3: 0xdfe4ea, 4: 0x8fe6ff };
 
@@ -18,6 +22,7 @@ const G = {
   cyl: (rt, rb, h, s) => new THREE.CylinderGeometry(rt, rb, h, s),
   ico: (r, d = 0) => new THREE.IcosahedronGeometry(r, d),
   cone: (r, h, s) => new THREE.ConeGeometry(r, h, s),
+  torus: (r, t, rs, ts, arc = Math.PI * 2) => new THREE.TorusGeometry(r, t, rs, ts, arc),
 };
 
 function pivot(parent, x, y, z) {
@@ -30,9 +35,12 @@ function pivot(parent, x, y, z) {
 export class Character {
   constructor(outfit = {}, opts = {}) {
     const o = (this.outfit = { ...OUTFIT, ...outfit });
+    if (o.beard === true) o.beard = 'full';
+    const bw = BUILD[o.build] || 1;
+    this.size = o.scale * (o.height || 1);
     this.root = new THREE.Group();
     this.body = pivot(this.root, 0, 0, 0);
-    this.body.scale.setScalar(o.scale);
+    this.body.scale.setScalar(this.size);
     this.hips = pivot(this.body, 0, 0.98, 0);
     this.torso = pivot(this.hips, 0, 0.02, 0);
     this.capePivot = pivot(this.torso, 0, 0.72, -0.27);
@@ -44,17 +52,39 @@ export class Character {
 
     // ---- torso ----
     const T = this.torso;
-    add(T, G.cyl(0.33, 0.29, 0.72, 7), mat(0, 0.38, 0), o.tunic);
-    add(T, G.cyl(0.31, 0.36, 0.26, 7), mat(0, 0.02, 0), o.tunicDark);
-    add(T, G.cyl(0.315, 0.315, 0.1, 7), mat(0, 0.16, 0), o.belt);
-    add(T, G.box(0.14, 0.12, 0.06), mat(0, 0.16, 0.31), 0xe8c050);
-    add(T, G.cyl(0.2, 0.3, 0.1, 7), mat(0, 0.76, 0), o.tunicDark);
-    if (o.skirt) add(T, G.cyl(0.34, 0.48, 0.62, 8), mat(0, -0.22, 0), o.skirt);
+    const top = o.top || 'tunic', acc = o.accent ?? o.tunicDark;
+    add(T, G.cyl(0.33 * bw, 0.29 * bw, 0.72, 7), mat(0, 0.38, 0), o.tunic);
+    add(T, G.cyl(0.31 * bw, 0.36 * bw, 0.26, 7), mat(0, 0.02, 0), top === 'overalls' ? o.pants : top === 'dress' ? o.tunic : o.tunicDark);
+    if (top === 'tunic' || top === 'jacket') {
+      add(T, G.cyl(0.315 * bw, 0.315 * bw, 0.1, 7), mat(0, 0.16, 0), o.belt);
+      add(T, G.box(0.14, 0.12, 0.06), mat(0, 0.16, 0.31 * bw), 0xe8c050);
+    }
+    add(T, G.cyl(0.2 * bw, 0.3 * bw, 0.1, 7), mat(0, 0.76, 0), top === 'hoodie' ? o.tunic : o.tunicDark);
+    if (top === 'hoodie') {
+      add(T, G.ico(0.24, 1), mat(0, 0.78, -0.2 * bw, 0, 1.2 * bw, 0.7, 0.8), o.tunic);                        // hood down on the back
+      add(T, G.box(0.36 * bw, 0.16, 0.05), mat(0, 0.3, 0.29 * bw), acc);                                      // front pocket
+      for (const sx of [-1, 1]) add(T, G.box(0.025, 0.16, 0.025), mat(sx * 0.06, 0.62, 0.31 * bw), 0xf2f2f2); // drawstrings
+    } else if (top === 'jacket') {
+      add(T, G.box(0.16 * bw, 0.62, 0.05), mat(0, 0.44, 0.3 * bw), acc);                                      // shirt under the open jacket
+      for (const sx of [-1, 1]) add(T, G.box(0.12, 0.16, 0.06), mat(sx * 0.14 * bw, 0.7, 0.27 * bw, 0, 1, 1, 1, 0, sx * 0.3), o.tunicDark); // collar
+    } else if (top === 'overalls') {
+      add(T, G.box(0.42 * bw, 0.32, 0.05), mat(0, 0.3, 0.29 * bw), o.pants);                                  // bib
+      for (const sx of [-1, 1]) { add(T, G.box(0.07, 0.5, 0.05), mat(sx * 0.15 * bw, 0.5, 0.3 * bw), o.pants); add(T, G.box(0.06, 0.06, 0.03), mat(sx * 0.15 * bw, 0.44, 0.33 * bw), 0xe8c050); }
+    } else if (top === 'vest') {
+      for (const sx of [-1, 1]) add(T, G.box(0.2 * bw, 0.6, 0.05), mat(sx * 0.17 * bw, 0.42, 0.29 * bw), acc);
+    }
+    const skirt = o.skirt ?? (top === 'dress' ? o.tunic : null);
+    if (skirt) add(T, G.cyl(0.34 * bw, 0.48 * bw, 0.62, 8), mat(0, -0.22, 0), skirt);
+    if (o.scarf) {
+      add(T, G.torus(0.2 * bw, 0.07, 5, 9), mat(0, 0.78, 0.01, 0, 1, 1, 1, Math.PI / 2), o.scarf);
+      add(T, G.box(0.12, 0.32, 0.05), mat(0.1, 0.56, 0.3 * bw, 0, 1, 1, 1, 0.1, 0.12), o.scarf);
+    }
     if (o.apron) add(T, G.box(0.46, 0.75, 0.04), mat(0, 0.05, 0.33), o.apron);
     if (o.pack) {
-      add(T, G.box(0.5, 0.55, 0.26), mat(0, 0.42, -0.36), 0x9a6b3c);
-      add(T, G.cyl(0.12, 0.12, 0.6, 7), mat(0, 0.78, -0.36, 0, 1, 1, 1, 0, Math.PI / 2), 0x5a7aa0);
-      add(T, G.box(0.36, 0.2, 0.08), mat(0, 0.3, -0.52), 0x7a5230);
+      const pk = typeof o.pack === 'number' ? o.pack : 0x9a6b3c;
+      add(T, G.box(0.5, 0.55, 0.26), mat(0, 0.42, -0.36 * bw), pk);
+      add(T, G.cyl(0.12, 0.12, 0.6, 7), mat(0, 0.78, -0.36 * bw, 0, 1, 1, 1, 0, Math.PI / 2), 0x5a7aa0);
+      add(T, G.box(0.36, 0.2, 0.08), mat(0, 0.3, -0.52 * bw), new THREE.Color(pk).multiplyScalar(0.8).getHex());
     }
     if (o.cape) add(this.capePivot, G.box(0.6, 0.85, 0.04), mat(0, -0.43, 0), o.cape);
     this.capePivot.visible = !!opts.showCape;
@@ -62,21 +92,81 @@ export class Character {
     // ---- head ----
     const H = this.head;
     add(H, G.ico(0.3, 1), mat(0, 0, 0, 0, 1, 1.05, 0.98), o.skin);
-    if (o.hairStyle !== 'bald') {
-      add(H, G.ico(0.32, 1), mat(0, 0.07, -0.04, 0, 1.02, 0.85, 1.02), o.hair);
-      add(H, G.box(0.46, 0.1, 0.12), mat(0, 0.2, 0.22), o.hair);
+    const hs = o.hairStyle || 'short', hair = o.hair;
+    const cap = (sy = 0.85) => add(H, G.ico(0.32, 1), mat(0, 0.07, -0.04, 0, 1.02, sy, 1.02), hair);
+    const fringe = () => add(H, G.box(0.46, 0.1, 0.12), mat(0, 0.2, 0.22), hair);
+    switch (hs) {
+      case 'bald': break;
+      case 'buzz': add(H, G.ico(0.31, 1), mat(0, 0.05, -0.02, 0, 1.0, 0.8, 1.0), hair); break;
+      case 'long': cap(); fringe(); add(H, G.box(0.56, 0.62, 0.22), mat(0, -0.18, -0.16), hair); break;
+      case 'bun': cap(); fringe(); add(H, G.ico(0.15, 0), mat(0, 0.3, -0.24), hair); break;
+      case 'ponytail':
+        cap(); fringe();
+        add(H, G.cyl(0.07, 0.05, 0.08, 6), mat(0, 0.12, -0.33, 0, 1, 1, 1, 1.1), 0xd94f6a);
+        add(H, G.cone(0.1, 0.5, 6), mat(0, -0.12, -0.4, 0, 1, 1, 1, Math.PI - 0.35), hair);
+        break;
+      case 'pigtails':
+        cap(); fringe();
+        for (const sx of [-1, 1]) { add(H, G.ico(0.07, 0), mat(sx * 0.31, 0.06, -0.08), 0xd94f6a); add(H, G.cone(0.09, 0.42, 6), mat(sx * 0.36, -0.18, -0.08, 0, 1, 1, 1, Math.PI, sx * -0.25), hair); }
+        break;
+      case 'braids':
+        cap(); fringe();
+        for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) add(H, G.ico(0.065, 0), mat(sx * 0.27, -0.08 - i * 0.11, 0.06 + i * 0.03), hair);
+        break;
+      case 'curly':
+        cap(0.9);
+        for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = 0.29; add(H, G.ico(0.1, 0), mat(Math.cos(a) * r, 0.12 + Math.sin(i * 1.7) * 0.06, Math.sin(a) * r * 0.95 - 0.03), hair); }
+        add(H, G.ico(0.14, 0), mat(0, 0.3, 0), hair);
+        break;
+      case 'afro': add(H, G.ico(0.44, 1), mat(0, 0.14, -0.06, 0, 1.05, 0.95, 1), hair); add(H, G.box(0.44, 0.08, 0.1), mat(0, 0.2, 0.25), hair); break;
+      case 'spiky':
+        cap(0.8);
+        for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; add(H, G.cone(0.08, 0.24, 4), mat(Math.cos(a) * 0.17, 0.33, Math.sin(a) * 0.17 - 0.02, 0, 1, 1, 1, Math.sin(a) * 0.5, -Math.cos(a) * 0.5), hair); }
+        add(H, G.cone(0.09, 0.3, 4), mat(0, 0.4, 0), hair);
+        break;
+      case 'mohawk':
+        add(H, G.ico(0.305, 1), mat(0, 0.05, -0.02, 0, 1.0, 0.8, 1.0), new THREE.Color(hair).lerp(new THREE.Color(o.skin), 0.55));
+        for (let i = 0; i < 5; i++) add(H, G.box(0.08, 0.2, 0.12), mat(0, 0.32 - Math.abs(i - 2) * 0.03, 0.18 - i * 0.11), hair);
+        break;
+      case 'sidepart':
+        cap(); add(H, G.box(0.5, 0.12, 0.16), mat(0.05, 0.2, 0.2, 0, 1, 1, 1, 0, -0.2), hair);
+        break;
+      default: cap(); fringe();
     }
-    if (o.hairStyle === 'long') add(H, G.box(0.56, 0.62, 0.22), mat(0, -0.18, -0.16), o.hair);
-    if (o.hairStyle === 'bun') add(H, G.ico(0.15, 0), mat(0, 0.3, -0.24), o.hair);
-    if (o.beard) {
-      add(H, G.box(0.44, 0.26, 0.2), mat(0, -0.2, 0.17), o.hair);
-      add(H, G.box(0.3, 0.16, 0.12), mat(0, -0.38, 0.17), o.hair);
+    switch (o.beard) {
+      case 'full':
+        add(H, G.box(0.44, 0.26, 0.2), mat(0, -0.2, 0.17), hair);
+        add(H, G.box(0.3, 0.16, 0.12), mat(0, -0.38, 0.17), hair);
+        break;
+      case 'stubble': add(H, G.box(0.46, 0.2, 0.2), mat(0, -0.2, 0.13), new THREE.Color(hair).lerp(new THREE.Color(o.skin), 0.6)); break;
+      case 'goatee': add(H, G.box(0.16, 0.16, 0.1), mat(0, -0.32, 0.25), hair); add(H, G.box(0.22, 0.04, 0.05), mat(0, -0.11, 0.3), hair); break;
+      case 'mustache': add(H, G.box(0.26, 0.06, 0.06), mat(0, -0.11, 0.3), hair); break;
     }
+    const isBeard = o.beard && o.beard !== 'stubble';
     for (const s of [-1, 1]) {
-      add(H, G.box(0.07, 0.1, 0.04), mat(s * 0.11, 0.02, 0.28), 0x2a1f1a);
+      add(H, G.box(0.075, 0.1, 0.04), mat(s * 0.11, 0.02, 0.28), o.eyes ?? 0x2a1f1a);
+      add(H, G.box(0.025, 0.03, 0.02), mat(s * 0.11 + 0.017, 0.045, 0.3), 0xffffff);                 // eye sparkle
+      if (o.brows !== false && hs !== 'bald') add(H, G.box(0.1, 0.03, 0.03), mat(s * 0.11, 0.115, 0.285, 0, 1, 1, 1, 0, s * -0.12), hair);
       add(H, G.box(0.06, 0.12, 0.08), mat(s * 0.3, 0, 0), o.skin);
+      if (o.blush) add(H, G.box(0.08, 0.04, 0.02), mat(s * 0.17, -0.07, 0.265), 0xf08a8a);
+      if (o.freckles) for (let i = 0; i < 3; i++) add(H, G.box(0.02, 0.02, 0.02), mat(s * (0.13 + i * 0.03), -0.03 - (i % 2) * 0.025, 0.282), 0xa0603a);
     }
-    add(H, G.box(0.07, 0.08, 0.1), mat(0, -0.06, 0.3), 0xe2a884);
+    add(H, G.box(0.07, 0.08, 0.1), mat(0, -0.06, 0.3), new THREE.Color(o.skin).multiplyScalar(0.9).getHex());
+    if (!isBeard) {
+      if (o.mouth === 'grin') add(H, G.box(0.14, 0.05, 0.03), mat(0, -0.16, 0.282), 0xffffff), add(H, G.box(0.16, 0.02, 0.03), mat(0, -0.19, 0.28), 0x8a3a2a);
+      else if (o.mouth === 'calm') add(H, G.box(0.1, 0.022, 0.03), mat(0, -0.16, 0.282), 0x8a3a2a);
+      else { add(H, G.box(0.08, 0.025, 0.03), mat(0, -0.17, 0.283), 0x8a3a2a); for (const s of [-1, 1]) add(H, G.box(0.03, 0.025, 0.03), mat(s * 0.05, -0.155, 0.28), 0x8a3a2a); }
+    }
+    if (o.glasses) {
+      const fc = o.glasses === 'sun' ? 0x1a1a1a : o.glasses === 'red' ? 0xc8463a : 0x2a2a2e;
+      for (const s of [-1, 1]) {
+        if (o.glasses === 'square' || o.glasses === 'sun') add(H, G.box(0.13, 0.11, 0.02), mat(s * 0.11, 0.02, 0.305), o.glasses === 'sun' ? 0x15181c : fc);
+        else add(H, G.torus(0.065, 0.014, 4, 10), mat(s * 0.11, 0.02, 0.305), fc);
+        add(H, G.box(0.1, 0.02, 0.02), mat(s * 0.23, 0.04, 0.22, s * 0.6), fc);
+      }
+      add(H, G.box(0.08, 0.02, 0.02), mat(0, 0.04, 0.31), fc);
+      if (o.glasses === 'square') for (const s of [-1, 1]) add(H, G.box(0.1, 0.08, 0.015), mat(s * 0.11, 0.02, 0.3), 0xd8eef8);
+    }
     const hc = o.hatColor;
     switch (o.hat) {
       case 'explorer':
@@ -113,13 +203,37 @@ export class Character {
         add(H, G.ico(0.36, 1), mat(0, 0.08, -0.06, 0, 1, 0.95, 1), hc);
         add(H, G.cyl(0.42, 0.42, 0.04, 10), mat(0, 0.06, 0.12, 0, 1, 1, 1, -1.2), hc);
         break;
+      case 'beanie':
+        add(H, G.ico(0.345, 1), mat(0, 0.12, -0.02, 0, 1, 0.9, 1), hc);
+        add(H, G.cyl(0.345, 0.35, 0.1, 10), mat(0, 0.1, -0.01), new THREE.Color(hc).multiplyScalar(0.8).getHex());
+        add(H, G.ico(0.09, 0), mat(0, 0.45, -0.02), 0xf4f4f4);
+        break;
+      case 'cowboy':
+        add(H, G.cyl(0.58, 0.6, 0.05, 12), mat(0, 0.2, 0), hc);
+        for (const s of [-1, 1]) add(H, G.box(0.14, 0.05, 0.6), mat(s * 0.54, 0.26, 0, 0, 1, 1, 1, 0, s * 0.7), hc);
+        add(H, G.cyl(0.26, 0.32, 0.3, 8), mat(0, 0.36, 0), hc);
+        add(H, G.cyl(0.322, 0.322, 0.06, 8), mat(0, 0.25, 0), 0x3a2414);
+        break;
+      case 'headband': add(H, G.cyl(0.31, 0.31, 0.07, 10), mat(0, 0.14, 0, 0, 1, 1, 1, -0.12), hc); break;
+      case 'bow':
+        for (const s of [-1, 1]) add(H, G.cone(0.1, 0.18, 4), mat(0.12 + s * 0.1, 0.3, -0.05, 0, 1, 1, 1, 0, s * Math.PI / 2), hc);
+        add(H, G.ico(0.05, 0), mat(0.12, 0.3, -0.05), hc);
+        break;
+      case 'headphones':
+        add(H, G.torus(0.34, 0.03, 5, 12, Math.PI), mat(0, 0.02, 0, 0, 1, 1, 1, 0, 0), hc);
+        for (const s of [-1, 1]) add(H, G.cyl(0.11, 0.11, 0.08, 9), mat(s * 0.33, 0.0, 0, 0, 1, 1, 1, 0, Math.PI / 2), 0x222226);
+        break;
+      case 'flowers':
+        for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; add(H, G.ico(0.06, 0), mat(Math.cos(a) * 0.31, 0.2, Math.sin(a) * 0.31), [0xf06aa0, 0xffd84a, 0xffffff, 0x9a7af0][i % 4]); }
+        add(H, G.torus(0.31, 0.02, 4, 12), mat(0, 0.2, 0, 0, 1, 1, 1, Math.PI / 2), 0x4a8a3a);
+        break;
     }
 
     // ---- arms ----
     const arm = (side) => {
-      const sh = pivot(T, side * 0.42, 0.66, 0);
+      const sh = pivot(T, side * 0.42 * bw, 0.66, 0);
       add(sh, G.ico(0.13, 0), mat(0, 0, 0), o.tunic);
-      add(sh, G.cyl(0.1, 0.09, 0.36, 6), mat(0, -0.2, 0), o.tunic);
+      add(sh, G.cyl(0.1 * Math.sqrt(bw), 0.09 * Math.sqrt(bw), 0.36, 6), mat(0, -0.2, 0), top === 'vest' || top === 'overalls' ? o.tunic : o.tunic);
       const el = pivot(sh, 0, -0.38, 0);
       add(el, G.cyl(0.085, 0.075, 0.32, 6), mat(0, -0.16, 0), o.skin);
       add(el, G.ico(0.09, 0), mat(0, -0.36, 0), o.skin);
@@ -132,8 +246,8 @@ export class Character {
 
     // ---- legs ----
     const leg = (side) => {
-      const hip = pivot(this.hips, side * 0.16, 0, 0);
-      add(hip, G.cyl(0.13, 0.11, 0.44, 6), mat(0, -0.22, 0), o.pants);
+      const hip = pivot(this.hips, side * 0.16 * bw, 0, 0);
+      add(hip, G.cyl(0.13 * Math.sqrt(bw), 0.11 * Math.sqrt(bw), 0.44, 6), mat(0, -0.22, 0), o.pants);
       const knee = pivot(hip, 0, -0.46, 0);
       add(knee, G.cyl(0.1, 0.09, 0.36, 6), mat(0, -0.17, 0), o.pants);
       add(knee, G.cyl(0.115, 0.11, 0.2, 6), mat(0, -0.32, 0), o.boots);
@@ -243,6 +357,24 @@ export class Character {
       tilt = -Math.PI / 2 * Math.min(this.ko, 1);
       bodyY = 0.25 * Math.min(this.ko, 1);
       tgt.la = 0.5; tgt.ra = 0.3; tgt.laz = -1.2; tgt.raz = 1.2;
+    } else if (s.ride === 'bike') {
+      // pedalling: legs follow the cranks, hands on the bar, leaning in when you push hard
+      const c = s.crank || 0, st = s.steer || 0;
+      tgt.lh = 0.95 + Math.sin(c) * 0.42; tgt.rh = 0.95 + Math.sin(c + Math.PI) * 0.42;
+      tgt.lk = 1.05 + Math.cos(c) * 0.45; tgt.rk = 1.05 + Math.cos(c + Math.PI) * 0.45;
+      if (s.air) { tgt.lh = tgt.rh = 1.25; tgt.lk = tgt.rk = 1.5; }
+      tgt.la = 1.15 + st * 0.12; tgt.ra = 1.15 - st * 0.12; tgt.le = -0.35; tgt.re = -0.35; tgt.laz = -0.25; tgt.raz = 0.25;
+      tgt.torsoX = s.air ? 0.55 : 0.38; tgt.headX = -0.3; tgt.headY = -st * 0.2;
+      bodyY = 0;
+    } else if (s.ride === 'scooter') {
+      // one foot on the deck, the other kicks the ground while you push
+      const k = s.kick || 0, kicking = k > 0;
+      tgt.lh = 0.15; tgt.lk = 0.3;
+      tgt.rh = kicking ? 0.1 - Math.sin(k) * 0.65 : -0.35; tgt.rk = kicking ? 0.35 + Math.max(0, Math.cos(k)) * 0.5 : 0.55;
+      if (s.air) { tgt.lh = 0.6; tgt.lk = 1.1; tgt.rh = 0.4; tgt.rk = 1.2; }
+      tgt.la = 0.95; tgt.ra = 0.95; tgt.le = -0.5; tgt.re = -0.5; tgt.laz = -0.2; tgt.raz = 0.2;
+      tgt.torsoX = 0.15; tgt.headY = -(s.steer || 0) * 0.2;
+      bodyY = kicking ? -Math.max(0, Math.sin(k)) * 0.08 : 0;
     } else if (s.seated) {
       // behind the wheel: thighs forward, shins down, hands on the wheel, glancing into turns
       const st = s.steer || 0;

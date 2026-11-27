@@ -4,6 +4,14 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
   <title>Wasatch Realm</title>
+  <meta name="description" content="A free low-poly adventure on the real mountains and valleys of Salt Lake and Utah County: quests, fishing, crafting, learning, bikes and trucks." />
+  <meta name="theme-color" content="#2b5e3c" />
+  <meta property="og:title" content="Wasatch Realm" />
+  <meta property="og:description" content="A real-world adventure across Utah’s valleys, canyons and peaks." />
+  <meta property="og:image" content="./og.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@600;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./src/style.css" />
@@ -87,28 +95,48 @@
   <div id="fade"></div>
 
   <div id="menu">
-    <div class="card">
-      <h1>Wasatch Realm</h1>
-      <p class="tag">Real mountains. Real valleys. Old towns, deep forests, silver in the hills — and something stirring in the Great Salt Lake.</p>
+    <div class="t-shade"></div>
+    <div class="t-col">
+      <header class="t-logo">
+        <svg class="t-peaks" viewBox="0 0 220 60" aria-hidden="true"><path d="M0 60 L48 18 L66 32 L98 4 L128 34 L146 22 L190 52 L220 60 Z" fill="#3f8f5a"/><path d="M98 4 L86 15 L93 14 L98 20 L104 13 L111 16 Z M48 18 L40 26 L47 25 L52 29 L56 26 Z" fill="#fff"/><path d="M0 60 L48 18 L66 32 L98 4 L128 34 L146 22 L190 52 L220 60" fill="none" stroke="#2b5e3c" stroke-width="3"/></svg>
+        <h1>Wasatch <span>Realm</span></h1>
+        <p class="tag">A real-world adventure across Utah’s valleys, canyons and peaks</p>
+      </header>
       <div id="loading"><div class="track"><div class="bar"></div></div><div class="step">Loading…</div></div>
+      <div class="t-pause"><h2>Paused</h2><button id="play" disabled>Loading…</button></div>
+      <div class="t-who">Who’s playing?</div>
       <div id="profiles"></div>
-      <div class="btnrow"><button id="play" disabled>Loading…</button></div>
-      <div class="btnrow small"><button id="switch" class="ghost">👥 Switch player</button><button id="parents" class="ghost">👪 Parents</button></div>
+    </div>
+    <nav class="t-bar">
+      <button id="b-how" data-say="How to play">🎮 <span>How to play</span></button>
+      <button id="b-set" data-say="Settings">⚙️ <span>Settings</span></button>
+      <button id="parents" data-say="Parents">👪 <span>Parents</span></button>
+      <button id="switch" data-say="Switch player">👥 <span>Switch player</span></button>
+      <button id="b-full" data-say="Full screen">⛶ <span>Full screen</span></button>
+    </nav>
+    <div class="t-drawer" id="d-how"><div class="t-dhead">🎮 How to play<button class="x" data-close>✕</button></div>
       <div class="controls">
         <div><b>WASD</b> Move</div><div><b>Mouse</b> Look (click to lock)</div>
         <div><b>Shift</b> Sprint</div><div><b>Space</b> Jump / swim up</div>
         <div><b>E</b> Talk · gather · use</div><div><b>Click / F</b> Attack</div>
-        <div><b>I · G · K · J · P</b> Pack · Gear · Skills · Quests · Paths</div><div><b>M</b> World map</div>
-        <div><b>Q</b> Study an animal or plant</div><div><b>🔊</b> Questions can be read aloud</div>
+        <div><b>I · G · K</b> Pack · Gear · Skills</div><div><b>J · P</b> Quests · Paths</div>
+        <div><b>M</b> World map</div><div><b>Q</b> Study an animal or plant</div>
+        <div><b>N</b> Skye leads the way</div><div><b>H</b> Talk to Skye</div>
+        <div><b>R</b> Hop on your ride</div><div><b>Shift+R</b> Garage</div>
+        <div><b>?</b> Show / hide key hints</div><div><b>Esc</b> Pause menu</div>
       </div>
+      <p class="t-dnote">🎮 Controllers work too: left stick moves, A jumps, X uses, RT attacks. On a phone or tablet, the left side of the screen is a joystick.</p>
+    </div>
+    <div class="t-drawer" id="d-set"><div class="t-dhead">⚙️ Settings<button class="x" data-close>✕</button></div>
       <div class="opts">
-        <label>Mouse <input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1" /></label>
-        <label><input type="checkbox" id="mute" /> Mute</label>
-        <label><input type="checkbox" id="lowgfx" /> Low graphics</label>
+        <label>Mouse speed <input type="range" id="sens" min="0.3" max="2.5" step="0.1" value="1" /></label>
+        <label><input type="checkbox" id="mute" /> Mute all sound</label>
+        <label><input type="checkbox" id="lowgfx" /> Low graphics (faster on older computers and phones)</label>
       </div>
-      <p class="credit">Terrain: real elevation data (AWS Terrain Tiles / USGS) for Salt Lake &amp; Utah County.</p>
+      <p class="credit">Terrain: real elevation data (AWS Terrain Tiles / USGS) for Salt Lake &amp; Utah County. Everything you do is saved on this device only.</p>
     </div>
   </div>
+  <div id="creator"></div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

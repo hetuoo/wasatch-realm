@@ -45,22 +45,46 @@ After editing story/sticker/Skye text: `npm run bake-voices` (one old line, "Whi
 Profiles: title screen → pick or create a player (each has its own save `wasatch-realm-save-v3:<id>`).
 Parents: 👪 button → 4-digit PIN → dashboard. `?auto=1&fresh=1` makes a throwaway "Tester" (age 8, grade 2; add `&grade=3`).
 
-## Parent player + rides (real-life unlocks)
+## Title screen, character creator, players
+- Title (`src/ui/title.js`): the camera flies around Utah Valley at golden hour behind the menu; logo, player cards with
+  3D portraits (`src/ui/stage3d.js` `portrait()`), ✏️ edit look, bottom bar (How to play / Settings / Parents / Full screen).
+  The same `#menu` is the pause menu (`.paused`: Resume + the bar, blurred game behind).
+- Creator (`src/ui/creator.js`): full screen, live spinnable preview (`Preview`), tabs Me / Body / Face / Hair / Outfit / Extras,
+  🎲 Surprise me. All options + palettes live in `src/player/looks.js` (`toCharacter()` turns a saved look into a Character
+  outfit). Character options: build, height, eyes, smile, freckles, blush, glasses, 13 hair styles, beards, tops
+  (tunic/hoodie/jacket/vest/overalls/dress), 15 hats, scarf, backpack, cape colour.
+- Storage: profiles `wasatch-profiles-v2`, saves `wasatch-realm-save-v4:<id>`. Older keys are deleted on load (the
+  pre-launch reset, 2026-11-26). The parent PIN is kept. Dashboard has "Start over: delete every player".
+- Key hints along the bottom fade after a couple of minutes; `?` / F1 toggles them.
+- Test: `node tools/flow14.mjs <outdir>` (title flyover, creator tabs, look in game, pause menu, portrait, edit look, phone).
+
+## Rides (real-life unlocks) + parent player
 `src/game/vehicles.js`: **RIDES** ladder (scooter → bike → trail bike → canoe → 2025 Tacoma), each unlocked by a real-life
-milestone a parent confirms in the 👪 dashboard ("✔ They did it for real"; stored as `profile.unlocks[id] = date`).
-Only the Tacoma has a model so far (`built: true`); the rest show in the garage as goals.
-Parent player: dashboard → "＋ 👪 Parent player" (role `parent`, stage `adult` in stage.js, 1.1× size, optional beard,
-starts with the Tacoma, picking that card asks for the PIN). Truck: E get in/out · R call it to you · Shift+R garage ·
-W/S gas/brake-reverse · A/D steer · Space handbrake drift · Shift boost (refills from drifts + air) · F horn.
-Controller: RT gas, LT brake, B boost, A drift, R3 horn, X get out. Touch: stick drives, 🔥 boost, ↯ drift, 📯 horn.
-Physics notes: velocity stays in world space while the nose turns (that's what makes slides); vertical is ballistic over
-the 4-wheel-averaged ground with extra grip "downforce" so facets don't hop it; fast hits (>16 u/s) knock trees over
-(stump, regrows in ~60-90 s); bushes are pass-through; water deeper than 2.3 stops it. Skye rides in the bed.
-Truck model is scaled by `TRUCK.K` (1.35) because the people are chunky. Test: `node tools/flow13.mjs <outdir>`
-(`?auto=1&fresh=1&parent=1` = parent tester with a parked truck).
+milestone a parent confirms in the 👪 dashboard ("✔ They did it for real"; `profile.unlocks[id] = date`). Built: scooter,
+bike, trail bike, Tacoma. The canoe is listed but not built yet.
+**SPECS** holds each ride's model builder, handling (`tune`), seat, camera and collision. `Ride` = one vehicle (model +
+physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, chase camera, save/load (`garage.cur`, `garage.ride(id)`).
+- Keys: R hop on (calls your last ride to you) · Shift+R garage (pick a ride, paint bikes) · E get on/off ·
+  W/S gas-pedal/brake · A/D steer · Space: truck drift / bike hop · Shift: truck boost / pedal hard (uses stamina) · F horn/bell.
+  Bikes: A/D in the air spins (360 / 720 / FAKIE 180 tricks). Controller: RT gas, LT brake, B boost, A drift/hop, R3 horn.
+- Truck ~120 mph on roads, ~165+ boosting (speed lines); knocks trees over at speed. Bikes are scaled to the rider (`K`);
+  the trail bike climbs much better (`climb`). Skye rides in the truck bed / on the bike's rear rack.
+- Skye's cards wait until you stop riding (spark-ui `pump`). Physics notes: velocity stays in world space while the nose
+  turns (slides); vertical is ballistic over the wheel-averaged ground with extra downforce while grounded; landing always
+  runs on the air→ground switch (that's where tricks are scored).
+- Parent player: dashboard → "＋ 👪 Parent player" (opens the creator, role `parent`, stage `adult`, starts with the Tacoma,
+  PIN to play or edit). Tests: `tools/flow13.mjs` (all rides), `tools/rides-shots.mjs` (side-on model shots).
+
+## Going live (static site)
+`npm run build` → `dist/` (~60 MB, mostly the pre-recorded voices). Every path is relative (`base: './'`), so it can sit in
+any folder of a site, e.g. `/realm/`. Without the server the whole game works: no AI chat, and only the pre-recorded voice lines
+(not the player's name). For AI characters + live voices, run `npm run serve` on a machine with `ANTHROPIC_API_KEY`
+and Kokoro; it serves `dist/` and `/api` together. Saves live in each visitor's browser (localStorage), nothing is
+uploaded. Before a public link: decide whether AI chat is on for strangers' kids (it sends their typed text to the API;
+there's a per-player parent switch), and check LEARNING.md's COPPA notes. `public/og.png` is the share picture.
 
 ## Controls
-WASD · Shift sprint (stamina) · Space jump/swim · E interact · Q study · Click/F attack · I pack · G gear · K skills · P paths · J quests · M map · C cape · Shift+T skip an hour · Esc menu.
+WASD · Shift sprint (stamina) · Space jump/swim · E interact · Q study · Click/F attack · I pack · G gear · K skills · P paths · J quests · M map · C cape · R ride · Shift+R garage · ? key hints · Shift+T skip an hour · Esc menu.
 
 ## Systems (src/)
 | file | what |

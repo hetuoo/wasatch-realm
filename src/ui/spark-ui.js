@@ -50,6 +50,9 @@ export class SparkUI {
   pump() {
     const g = this.g;
     if (this.cur || !this.q.length || !g.started || g.challenge.open) return;
+    // never pop a card up in the middle of a ride: it waits until you slow down
+    const R = g.garage?.cur;
+    if (R && Math.hypot(R.v.x, R.v.z) > 1.5) { clearTimeout(this._wait); this._wait = setTimeout(() => this.pump(), 800); return; }
     this.show(this.q.shift());
   }
   show(m) {

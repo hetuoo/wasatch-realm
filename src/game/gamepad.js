@@ -45,6 +45,7 @@ export class Gamepad {
   // the topmost thing on screen that takes menu input, or null when playing in the world
   layer() {
     const g = this.g, vis = (el) => el && el.offsetParent !== null && getComputedStyle(el).display !== 'none';
+    const cr = document.getElementById('creator'); if (cr?.classList.contains('on')) return cr;
     if (g.sparkUI?.showing) return document.getElementById('spark');
     const pb = document.getElementById('parentbox'); if (vis(pb) && pb.children.length) return pb;
     const menu = document.getElementById('menu'); if (menu && !menu.classList.contains('hidden')) return menu;
@@ -68,7 +69,7 @@ export class Gamepad {
   }
   clearFocus() { this.focus?.classList.remove('padfocus'); this.focus = null; }
   defaultFocus(root) {
-    return root.querySelector('.sp-go:not(:disabled), .chestbox, .bk-tabs button.on, #challenge .ch-foot .next, .choices button:not(:disabled), #dialogue .opts button, #play, .btnrow button') || this.focusables(root)[0];
+    return root.querySelector('.cr-next, .pc-play, #pnew, .sp-go:not(:disabled), .chestbox, .bk-tabs button.on, #challenge .ch-foot .next, .choices button:not(:disabled), #dialogue .opts button, #play, .btnrow button') || this.focusables(root)[0];
   }
   move(root, dir) {
     const list = this.focusables(root);

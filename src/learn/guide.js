@@ -931,11 +931,13 @@ export class Guide {
       const f = c.facing, right = { x: -Math.cos(f), z: Math.sin(f) };
       want = new THREE.Vector3(p.x + right.x * 0.9 - Math.sin(f) * 0.4, p.y + 2.25 + Math.sin(this.t * 2.1) * 0.12, p.z + right.z * 0.9 - Math.cos(f) * 0.4);
     }
-    const G = g.garage;
-    if (G?.driving) {
-      // she rides in the truck bed (a bird can't keep up with a Tacoma)
-      const K = 1.35, f = { x: Math.sin(G.yaw), z: Math.cos(G.yaw) };
-      want = new THREE.Vector3(G.pos.x - f.x * 2.3 * K, G.pos.y + G.susp.y + 1.45 * K + Math.sin(this.t * 3) * 0.05, G.pos.z - f.z * 2.3 * K);
+    const R = g.garage?.cur;
+    if (R) {
+      // in the truck she rides in the bed; on a bike she perches on the handlebars (a bird can't keep up)
+      const K = R.K, f = { x: Math.sin(R.yaw), z: Math.cos(R.yaw) };
+      if (R.spec.kind === 'scooter') want = new THREE.Vector3(R.pos.x + f.x * 0.4 * K, R.pos.y + R.susp.y + 1.12 * K + 0.12, R.pos.z + f.z * 0.4 * K);
+      else if (R.two) want = new THREE.Vector3(R.pos.x - f.x * 0.62 * K, R.pos.y + R.susp.y + 0.72 * K, R.pos.z - f.z * 0.62 * K);   // on the bike's rear rack
+      else want = new THREE.Vector3(R.pos.x - f.x * 2.3 * K, R.pos.y + R.susp.y + 1.45 * K + Math.sin(this.t * 3) * 0.05, R.pos.z - f.z * 2.3 * K);
       this.pos.copy(want);
     }
     if (this.pos.lengthSq() === 0 || this.pos.distanceTo(want) > 40) this.pos.copy(want);

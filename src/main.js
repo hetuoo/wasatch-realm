@@ -22,7 +22,10 @@ import { HUD } from './ui/hud.js';
 import { UI } from './ui/panels.js';
 import { Overlay } from './ui/overlay.js';
 import { ChallengeUI } from './ui/challenge.js';
-import { Profiles, SAVE_PREFIX, renderPicker, renderNewProfile, renderDashboard, pinGate } from './ui/profiles.js';
+import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
+import { openCreator } from './ui/creator.js';
+import { toCharacter } from './player/looks.js';
+import { Title } from './ui/title.js';
 import { Learner } from './learn/learner.js';
 import { LearnWorld } from './learn/world.js';
 import { SUBJECTS } from './learn/curriculum.js';
@@ -47,7 +50,7 @@ const step = async (pct, text) => {
 
 async function boot() {
   let lowGfx = false;
-  try { lowGfx = localStorage.getItem('wasatch-lowgfx') === '1'; } catch {}
+  try { const v = localStorage.getItem('wasatch-lowgfx'); lowGfx = v != null ? v === '1' : matchMedia('(pointer: coarse)').matches; } catch {}   // phones start on low graphics
   $('lowgfx').checked = lowGfx;
 
   const canvas = $('game');
@@ -190,13 +193,13 @@ async function boot() {
   }
   g.relock = () => { if (g.started && !g.ui.inMenus && !g.sparkUI.open && !g.hud.mapOpen && !g.challenge.open && !g.dead && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
+  g.title = new Title(g);
 
   // ---- profiles: each child has their own adventure and learning record ----
   const profiles = new Profiles();
   g.profiles = profiles;
   g.controller.yaw = Math.atan2(provo.x - spawn.x, provo.z - spawn.z);
   g.controller.teleport(spawn.x, spawn.z);
-  const darker = (c) => { const r = (c >> 16) & 255, gg = (c >> 8) & 255, b = c & 255; return ((r * 0.7) << 16) | ((gg * 0.7) << 8) | (b * 0.7); };
 
   const applyProfile = (p) => {
     g.profile = p;
@@ -204,10 +207,8 @@ async function boot() {
     g.learner = new Learner(p);
     g.learner.load(save?.learner);
     // rebuild the adventurer in this child's colours
-    const o = p.outfit || {};
     scene.remove(g.character.root);
-    const grownup = p.role === 'parent' ? { scale: 1.1, pack: false, beard: !!o.beard, pants: 0x34465e, boots: 0x3a2a1e, hatColor: 0x2e3a48 } : {};
-    g.character = new Character({ ...grownup, ...(o.tunic != null ? { tunic: o.tunic, tunicDark: darker(o.tunic) } : {}), ...(o.hair != null ? { hair: o.hair } : {}), ...(o.skin != null ? { skin: o.skin } : {}), ...(o.hat ? { hat: o.hat } : {}) }, { showCape: false });
+    g.character = new Character(toCharacter(p.outfit || {}, p.role === 'parent'), { showCape: false });
     scene.add(g.character.root);
     g.controller.char = g.character;
     let pos = spawn;
@@ -230,7 +231,7 @@ async function boot() {
     g.controller.teleport(pos.x, pos.z);
     // rides unlocked in real life: the truck stays where it was parked; a parent's first visit finds it at the roadside
     if (save?.vehicle) g.garage.load(save.vehicle);
-    else if (g.garage.usable().length) { const c = g.controller, r = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) }; g.garage.place(pos.x + r.x * 6 + Math.sin(c.yaw) * 3, pos.z + r.z * 6 + Math.cos(c.yaw) * 3, c.yaw + Math.PI); }
+    else if (g.garage.has('tacoma')) { const c = g.controller, r = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) }; g.garage.place('tacoma', pos.x + r.x * 6 + Math.sin(c.yaw) * 3, pos.z + r.z * 6 + Math.cos(c.yaw) * 3, c.yaw + Math.PI); }
     g.hud.renderQuickPack();
     g.hud._trailKey = null;
     return !!save?.player;
@@ -300,6 +301,8 @@ async function boot() {
   g.paused = () => !menu.classList.contains('hidden');
   const startGame = () => {
     menu.classList.add('hidden');
+    g.closeDrawers?.();
+    g.title.stop();
     $('hud').classList.add('on');
     g.controller.enabled = true;
     g.controller.lock();
@@ -308,13 +311,14 @@ async function boot() {
       g.started = true;
       g.spark.start();
       g.hud.chat(`Welcome ${returning ? 'back' : 'to the Wasatch Realm'}, ${g.player.name}.`, 'good');
-      if (g.garage.usable().length) g.hud.chat(`Your ${g.garage.truck ? 'Tacoma is parked right here' : 'Tacoma is in the garage'}. E gets in · R calls it to you · Shift+R garage.`, 'good');
+      { const u = g.garage.usable(); if (u.length) g.hud.chat(`${u.map((r) => r.icon).join(' ')} Your ${u.length > 1 ? 'rides are' : u[0].name + ' is'} ready! R hops on · E gets off · Shift+R garage.`, 'good'); }
       if (!returning) {
         g.hud.chat('Talk to Wren (the ❗ nearby) to get started. Press E to talk.', 'quest');
         g.hud.chat('Controls: I pack · K skills · J quests · M map · click/F to fight.', 'dim');
       }
       setTimeout(() => { const r = g.hud.regionAt(g.controller.pos.x, g.controller.pos.z, g.controller.pos.y); g.hud.showBanner(r.name, r.sub); }, 300);
       setTimeout(() => g.guide.greet(), returning ? 3500 : 2200);
+      setTimeout(() => document.body.classList.add('hints-off'), returning ? 45000 : 150000);
     }
   };
   const pick = $('profiles');
@@ -331,12 +335,25 @@ async function boot() {
         }
         returning = applyProfile(p); startGame();
       },
-      onNew: () => renderNewProfile(pick, {
+      onNew: () => openCreator({
         onCancel: showPicker,
-        onCreate: (data) => { const p = profiles.create(data); returning = applyProfile(p); startGame(); },
+        onDone: (data) => { const p = profiles.create(data); returning = applyProfile(p); startGame(); },
       }),
+      onEdit: async (p) => {
+        if (p.role === 'parent') {
+          const box = $('parentbox'); box.style.display = 'grid';
+          const ok = await pinGate(profiles, box);
+          box.style.display = 'none';
+          if (!ok) return;
+        }
+        openCreator({
+          profile: p, parent: p.role === 'parent', onCancel: showPicker,
+          onDone: (d) => { p.outfit = d.outfit; p.name = d.name; if (p.role !== 'parent') { p.age = d.age; p.grade = d.grade; } profiles.update(p); showPicker(); },
+        });
+      },
     });
   };
+  g.showPicker = () => showPicker();
   play.disabled = false; play.textContent = 'Resume';
   play.onclick = startGame;
   $('switch').onclick = () => { save_(); location.reload(); };
@@ -346,11 +363,18 @@ async function boot() {
     const ok = await pinGate(profiles, box);
     if (!ok) { box.style.display = 'none'; return; }
     renderDashboard(box, profiles, {
-      onClose: () => { box.style.display = 'none'; if (!g.started) showPicker(); },
+      onClose: () => { box.style.display = 'none'; if (!g.started) showPicker(); else if (!g.ui.inMenus && menu.classList.contains('hidden')) g.relock(); },
       onChanged: (p, reload) => { if (g.profile && p.id === g.profile.id) { Object.assign(g.profile, p); if (reload) location.reload(); } },
     });
   };
   showPicker();
+  // title bar: drawers for how-to-play and settings, full screen
+  const drawer = (id) => { for (const d of document.querySelectorAll('.t-drawer')) d.classList.toggle('on', d.id === id && !d.classList.contains('on')); };
+  $('b-how').onclick = () => drawer('d-how');
+  $('b-set').onclick = () => drawer('d-set');
+  document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => drawer(null)));
+  $('b-full').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {} };
+  g.closeDrawers = () => drawer(null);
   $('lowgfx').onchange = (e) => {
     try { localStorage.setItem('wasatch-lowgfx', e.target.checked ? '1' : '0'); } catch {}
     location.reload();
@@ -365,6 +389,7 @@ async function boot() {
     if (!g.started || (e.target && e.target.tagName === 'INPUT')) return;
     if (e.code === 'KeyM' && !g.dialogue.npc) { g.hud.toggleMap(); if (!g.hud.mapOpen && !g.ui.inMenus) g.controller.lock(); }
     if (e.code === 'KeyC') g.character.capePivot.visible = !g.character.capePivot.visible;
+    if (e.code === 'Slash' || e.code === 'F1') { e.preventDefault(); document.body.classList.toggle('hints-off'); }
     if (e.code === 'KeyT' && e.shiftKey) { g.sky.hour = (g.sky.hour + 1) % 24; g.hud.chat(`Time passes… ${g.sky.clockText()}`, 'dim'); }
     if (e.code === 'Escape' && g.hud.mapOpen) g.hud.toggleMap(false);
     // Esc / controller Start without a captured mouse: open the pause menu directly
@@ -382,7 +407,7 @@ async function boot() {
     const parent = params.has('parent'), tname = parent ? 'Tester Parent' : 'Tester';
     let p = profiles.list.find((x) => x.name === tname);
     if (p && params.has('fresh')) { profiles.remove(p.id); p = null; }
-    p ||= parent ? profiles.create({ name: tname, role: 'parent', outfit: { tunic: 0x3f7fd0, hair: 0x2a1a10, hat: 'cap', beard: true } })
+    p ||= parent ? profiles.create({ name: tname, role: 'parent', outfit: { tunic: 0x3f7fd0, hair: 0x2a1a10, hat: 'cap', beard: 'full', top: 'jacket' } })
       : profiles.create({ name: tname, age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {} });
     returning = applyProfile(p);
     startGame();
@@ -409,8 +434,9 @@ async function boot() {
     shared.uTime.value += dt;
     const t = shared.uTime.value;
     if (g.dead) g.character.ko = Math.min(1, g.character.ko + dt * 3);
-    if (g.garage.driving) g.garage.update(dt);       // the truck drives the camera and the player position
+    if (g.garage.driving) g.garage.update(dt);       // the ride drives the camera and the player position
     else { g.controller.update(dt); g.garage.update(dt); }
+    const view = g.title.update(dt) || g.controller.pos;   // title screen: a slow flight over the valley
     g.actions.update(dt);
     g.gathering.update(dt);
     g.combat.update(dt);
@@ -425,7 +451,7 @@ async function boot() {
     if (g.started) g.spark.update(dt, t);
     interact();
     g.particles.update(dt);
-    const p = g.controller.pos;
+    const p = view;
     veg.update(p.x, p.z);
     g.fishing.update(t, p.x, p.z);
     g.sky.update(dt, p);
@@ -453,6 +479,7 @@ async function boot() {
     requestAnimationFrame(frame);
   }
   await step(100, 'Ready!');
+  document.body.classList.add('ready');
   frame();
 }
 

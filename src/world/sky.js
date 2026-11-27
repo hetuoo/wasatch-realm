@@ -36,9 +36,12 @@ export class Sky {
     this.uniforms = {
       uTop: (shared.uSkyTop ||= { value: new THREE.Color() }), uHor: (shared.uSkyHor ||= { value: new THREE.Color() }),
       uSunDir: { value: this.sunDir }, uSunCol: { value: new THREE.Color() }, uNight: { value: 0 },
-      uTime: shared.uTime, uCloud: (shared.uCloud ||= { value: 0.45 }), uWind: { value: new THREE.Vector2(0.012, 0.004) },
-      uCloudLit: { value: new THREE.Color() }, uCloudDark: { value: new THREE.Color() },
+      uTime: shared.uTime,
     };
+    // low-poly clouds share these
+    this.cloudU = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {}]);
+    Object.assign(this.cloudU, { uTime: shared.uTime, uCover: (shared.uCloud ||= { value: 0.45 }), uSunDir: { value: this.sunDir },
+      uLit: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, uRim: { value: new THREE.Color() } });
     // water and anything else that reflects the sky reads these
     this.weather = 0.45;           // 0 clear .. 1 overcast; drifts day to day
     this.weatherSeed = Math.random() * 100;
@@ -51,18 +54,9 @@ export class Sky {
         uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
         vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position,1.0); gl_Position = p.xyww; }`,
         fragmentShader: `
-          uniform vec3 uTop, uHor, uSunDir, uSunCol, uCloudLit, uCloudDark; uniform float uNight, uTime, uCloud; uniform vec2 uWind;
+          uniform vec3 uTop, uHor, uSunDir, uSunCol; uniform float uNight, uTime;
           varying vec3 vDir;
           float hash(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
-          float h2(vec2 p){ p = fract(p*vec2(0.1031, 0.1030)); p += dot(p, p.yx+33.33); return fract((p.x+p.y)*p.x); }
-          float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
-            return mix(mix(h2(i),h2(i+vec2(1,0)),f.x), mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x), f.y); }
-          #ifdef LOW
-          #define OCT 3
-          #else
-          #define OCT 5
-          #endif
-          float fbm(vec2 p){ float s=0.0, a=0.5; for(int i=0;i<OCT;i++){ s+=a*vn(p); p=p*2.03+vec2(1.7,9.2); a*=0.5; } return s; }
           void main(){
             vec3 d = normalize(vDir);
             float h = clamp(d.y, -0.2, 1.0);
@@ -83,22 +77,7 @@ export class Sky {
             vec3 g = floor(d * 260.0);
             float r = hash(g);
             float s = step(0.9965, r) * smoothstep(0.0, 0.25, d.y) * smoothstep(0.55, 1.0, uNight) * (0.7 + 0.3 * sin(uTime * 2.0 + r * 600.0));
-            // painted clouds on a flat layer high overhead
             float cov = 0.0;
-            if (d.y > 0.0) {
-              vec2 cp = d.xz / (d.y + 0.1) * 1.9 + uWind * uTime;
-              float n = fbm(cp);
-              cov = smoothstep(0.64 - uCloud * 0.36, 0.8 - uCloud * 0.36, n) * smoothstep(0.0, 0.14, d.y);
-              #ifdef LOW
-              float lit = clamp(0.35 + (n - 0.45) * 2.5, 0.0, 1.0);   // phones: one noise lookup
-              #else
-              float n2 = fbm(cp + uSunDir.xz * 0.25);
-              float lit = clamp(0.6 + (n - n2) * 3.0, 0.0, 1.0);
-              #endif
-              vec3 cc = mix(uCloudDark, uCloudLit, lit);
-              cc += uSunCol * (pow(sd, 8.0) * 0.5 + low * pow(az, 2.0) * 0.4) * (1.0 - cov * 0.6);
-              col = mix(col, cc, cov * 0.95);
-            }
             col += vec3(0.85,0.9,1.0) * moon * (1.0 - cov * 0.8) + uSunCol * disc * (1.0 - cov) + vec3(s) * (1.0 - cov);
             gl_FragColor = vec4(col, 1.0);
             #include <tonemapping_fragment>
@@ -124,11 +103,10 @@ export class Sky {
     scene.add(this.hemi);
     scene.fog = new THREE.Fog(0xc6e2f5, 250, 1700);
     this.buildRain();
+    this.buildClouds();
 
   }
 
-  // Low graphics (phones): cheaper clouds
-  setLow() { this.dome.material.defines = { LOW: 1 }; this.dome.material.needsUpdate = true; }
 
   get isNight() { return this.hour < 6 || this.hour > 19.6; }
 
@@ -140,7 +118,7 @@ export class Sky {
     const wt = shared_t(this) / 1440 + this.weatherSeed;
     const target = clamp(0.42 + 0.3 * Math.sin(wt * 1.7) + 0.18 * Math.sin(wt * 4.3 + 1.3), 0.12, 0.95);
     this.weather += ((this.lockWeather ?? target) - this.weather) * Math.min(1, dt * 0.2);
-    u.uCloud.value = this.weather;
+    this.cloudU.uCover.value = this.weather;
     const over = smooth(0.5, 0.95, this.weather);      // how overcast (dims the sun)
     this.rain = smooth(0.8, 0.93, this.weather);         // 0 dry .. 1 steady rain
 
@@ -182,16 +160,94 @@ export class Sky {
     this.shared.uNight.value = night;
 
     this.dome.position.copy(focus);
-    // cloud colours: lit side catches the sun, shade side is the sky's ambient
-    u.uCloudDark.value.copy(this.hemi.color).multiplyScalar(0.36 * this.hemi.intensity).lerp(u.uHor.value, 0.25).multiplyScalar(1 - over * 0.3);
-    u.uCloudLit.value.copy(this.hemi.color).multiplyScalar(0.3 * this.hemi.intensity)
-      .add(cb.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.34 / (1 - over * 0.6) * (1 - over * 0.5)));
-
+    // cloud colours: lit side catches the sun, shade side is the sky's ambient; rim glows when the sun is behind
+    const cu = this.cloudU;
+    cu.uDark.value.copy(this.hemi.color).multiplyScalar(0.42 * this.hemi.intensity).lerp(u.uHor.value, 0.3).multiplyScalar(1 - over * 0.35);
+    cu.uLit.value.copy(this.hemi.color).multiplyScalar(0.32 * this.hemi.intensity)
+      .add(cb.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.36 / (1 - over * 0.6) * (1 - over * 0.55)));
+    cu.uRim.value.copy(u.uSunCol.value).multiplyScalar(smooth(-0.2, 0.05, this.sunDir.y) * (1 - over * 0.7));
     // rain: a box of streaks that follows the player, drawn only while it rains
     this.rainMesh.visible = this.rain > 0.01;
     this.rainU.uRain.value = this.rain;
     this.rainU.uFocus.value.copy(focus);
     this.rainU.uCol.value.copy(this.hemi.color).multiplyScalar(0.5 + 0.5 * this.hemi.intensity / 1.7);
+  }
+
+  // Low-poly clouds: puffy icosphere clusters with flat bottoms, all in one mesh (one draw call).
+  // Each cloud has a rank 0..1; weather shows the clouds whose rank is below the cover, so more cloud = more of them.
+  buildClouds() {
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    const pos = [], cen = [], rank = [];
+    const NC = 170;
+    for (let c = 0; c < NC; c++) {
+      const cx = (rnd() - 0.5) * 3800, cz = (rnd() - 0.5) * 3600, cy = 200 + rnd() * 90;
+      const big = 1.1 + rnd() * 1.7, n = 4 + Math.floor(rnd() * 5), r = rank.length;
+      for (let i = 0; i < n; i++) {
+        const t = n === 1 ? 0.5 : i / (n - 1);
+        const rad = (7 + rnd() * 6) * big * (1 - Math.abs(t - 0.5) * 0.9);
+        const g = new THREE.IcosahedronGeometry(rad, 1).toNonIndexed();
+        const ox = (t - 0.5) * n * 7 * big + (rnd() - 0.5) * 4, oz = (rnd() - 0.5) * 9 * big, oy = rad * 0.25 + rnd() * 3;
+        const p = g.attributes.position.array;
+        for (let k = 0; k < p.length; k += 3) {
+          // jitter a little for a hand-made look, squash, then flatten the underside
+          const j = Math.sin(p[k] * 12.9898 + p[k + 1] * 78.233 + p[k + 2] * 37.719 + i * 3.1 + c) * 43758.5453;
+          const jit = 1 + ((j - Math.floor(j)) - 0.5) * 0.14;      // same nudge for corners that share a point
+          let x = p[k] * jit, y = p[k + 1] * 0.72 * jit, z = p[k + 2] * jit;
+          y = Math.max(y + oy, 0);
+          pos.push(cx + x + ox, cy + y, cz + z + oz);
+          cen.push(cx, cy, cz);
+        }
+      }
+      const verts = pos.length / 3 - (rank.length);
+      for (let k = 0; k < verts; k++) rank.push((c + 0.5) / NC);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('center', new THREE.Float32BufferAttribute(cen, 3));
+    g.setAttribute('rank', new THREE.Float32BufferAttribute(rank, 1));
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: this.cloudU, fog: true, transparent: true, depthWrite: false,
+      vertexShader: `
+        #include <common>
+        #include <fog_pars_vertex>
+        uniform float uTime, uCover; attribute vec3 center; attribute float rank;
+        varying vec3 vW; varying float vH; varying float vShow;
+        void main(){
+          float speed = 2.0 + fract(rank * 97.0) * 2.5;
+          vec3 c = center; c.x = mod(c.x + uTime * speed + 1900.0, 3800.0) - 1900.0;
+          vec3 local = position - center;
+          // a rank shuffled so the visible set is spread over the sky
+          float r = fract(rank * 7.31);
+          vShow = smoothstep(r - 0.03, r + 0.03, 0.2 + uCover * 0.85);
+          float grow = 0.75 + uCover * 0.45;
+          vec3 w = c + local * grow * vShow;
+          vW = w; vH = clamp(local.y / 18.0, 0.0, 1.0);
+          vec4 mvPosition = viewMatrix * vec4(w, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: `
+        #include <common>
+        #include <fog_pars_fragment>
+        uniform vec3 uLit, uDark, uRim, uSunDir; varying vec3 vW; varying float vH; varying float vShow;
+        void main(){
+          vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
+          float l = clamp(dot(n, normalize(uSunDir)) * 0.5 + 0.5, 0.0, 1.0);
+          l = l * 0.75 + vH * 0.35;                       // tops brighter, flat bellies darker
+          vec3 col = mix(uDark, uLit, clamp(l, 0.0, 1.0));
+          vec3 v = normalize(cameraPosition - vW);
+          col += uRim * pow(1.0 - abs(dot(n, v)), 3.0) * 0.5;   // sunset edges
+          gl_FragColor = vec4(col, 0.97 * vShow);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }`,
+    }));
+    m.frustumCulled = false;
+    m.renderOrder = 1;
+    this.scene.add(m);
+    this.cloudMesh = m;
   }
 
   buildRain() {

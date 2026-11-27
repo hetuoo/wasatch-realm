@@ -131,7 +131,6 @@ async function boot() {
   g.sky = new Sky(scene, renderer, shared);
   g.post = new Post(renderer, scene, camera, tier);
   g.tier = tier;
-  if (lowGfx) g.sky.setLow();
   if (lowGfx) g.sky.sun.castShadow = false;
   if (tier === 'high') { g.sky.sun.shadow.mapSize.set(4096, 4096); g.sky.sun.shadow.radius = 2; }
 

@@ -243,6 +243,12 @@ export class Character {
       tilt = -Math.PI / 2 * Math.min(this.ko, 1);
       bodyY = 0.25 * Math.min(this.ko, 1);
       tgt.la = 0.5; tgt.ra = 0.3; tgt.laz = -1.2; tgt.raz = 1.2;
+    } else if (s.seated) {
+      // behind the wheel: thighs forward, shins down, hands on the wheel, glancing into turns
+      const st = s.steer || 0;
+      tgt.lh = 1.45; tgt.rh = 1.45; tgt.lk = 1.35; tgt.rk = 1.35;
+      tgt.la = 1.05 + st * 0.18; tgt.ra = 1.05 - st * 0.18; tgt.le = -0.55; tgt.re = -0.55; tgt.laz = 0.22; tgt.raz = -0.22;
+      tgt.headY = -st * 0.25; tgt.torsoX = -0.08;
     } else if (this.action) {
       const a = this.action;
       const rate = a === 'forage' || a === 'cook' || a === 'craft' ? 5 : a === 'smith' ? 6 : 3.2;

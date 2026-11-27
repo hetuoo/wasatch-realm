@@ -931,6 +931,13 @@ export class Guide {
       const f = c.facing, right = { x: -Math.cos(f), z: Math.sin(f) };
       want = new THREE.Vector3(p.x + right.x * 0.9 - Math.sin(f) * 0.4, p.y + 2.25 + Math.sin(this.t * 2.1) * 0.12, p.z + right.z * 0.9 - Math.cos(f) * 0.4);
     }
+    const G = g.garage;
+    if (G?.driving) {
+      // she rides in the truck bed (a bird can't keep up with a Tacoma)
+      const K = 1.35, f = { x: Math.sin(G.yaw), z: Math.cos(G.yaw) };
+      want = new THREE.Vector3(G.pos.x - f.x * 2.3 * K, G.pos.y + G.susp.y + 1.45 * K + Math.sin(this.t * 3) * 0.05, G.pos.z - f.z * 2.3 * K);
+      this.pos.copy(want);
+    }
     if (this.pos.lengthSq() === 0 || this.pos.distanceTo(want) > 40) this.pos.copy(want);
     this.pos.lerp(want, 1 - Math.exp(-dt * (tp ? 3 : 6)));
     const B = this.bird;

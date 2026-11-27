@@ -34,6 +34,7 @@ import { Gamepad } from './game/gamepad.js';
 import { stageOf } from './learn/stage.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
+import { Garage } from './game/vehicles.js';
 
 const params = new URLSearchParams(location.search);
 const $ = (id) => document.getElementById(id);
@@ -168,6 +169,7 @@ async function boot() {
   g.spark = new Spark(g);
   g.sparkUI = new SparkUI(g);
   g.pad = new Gamepad(g);
+  g.garage = new Garage(g);
   g.TOWNS = TOWNS;
   // back to looking around after a screen closes (called from the click/key that closed it, so the browser allows it)
   // pre-readers: rest on any button (mouse or controller highlight) and Skye says what it is
@@ -204,7 +206,8 @@ async function boot() {
     // rebuild the adventurer in this child's colours
     const o = p.outfit || {};
     scene.remove(g.character.root);
-    g.character = new Character({ ...(o.tunic != null ? { tunic: o.tunic, tunicDark: darker(o.tunic) } : {}), ...(o.hair != null ? { hair: o.hair } : {}), ...(o.skin != null ? { skin: o.skin } : {}), ...(o.hat ? { hat: o.hat } : {}) }, { showCape: false });
+    const grownup = p.role === 'parent' ? { scale: 1.1, pack: false, beard: !!o.beard, pants: 0x34465e, boots: 0x3a2a1e, hatColor: 0x2e3a48 } : {};
+    g.character = new Character({ ...grownup, ...(o.tunic != null ? { tunic: o.tunic, tunicDark: darker(o.tunic) } : {}), ...(o.hair != null ? { hair: o.hair } : {}), ...(o.skin != null ? { skin: o.skin } : {}), ...(o.hat ? { hat: o.hat } : {}) }, { showCape: false });
     scene.add(g.character.root);
     g.controller.char = g.character;
     let pos = spawn;
@@ -225,6 +228,9 @@ async function boot() {
     }
     if (params.get('hour')) g.sky.hour = parseFloat(params.get('hour'));
     g.controller.teleport(pos.x, pos.z);
+    // rides unlocked in real life: the truck stays where it was parked; a parent's first visit finds it at the roadside
+    if (save?.vehicle) g.garage.load(save.vehicle);
+    else if (g.garage.usable().length) { const c = g.controller, r = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) }; g.garage.place(pos.x + r.x * 6 + Math.sin(c.yaw) * 3, pos.z + r.z * 6 + Math.cos(c.yaw) * 3, c.yaw + Math.PI); }
     g.hud.renderQuickPack();
     g.hud._trailKey = null;
     return !!save?.player;
@@ -270,6 +276,7 @@ async function boot() {
   });
   const interact = () => {
     const pressed = ePressed; ePressed = false;
+    if (g.garage.driving) { g.hud.setPrompt(null); if (pressed && !g.ui.modalOpen) g.garage.exit(); return; }
     if (g.dead || g.actions.busy || g.ui.modalOpen || g.hud.mapOpen) { if (!g.actions.busy) g.hud.setPrompt(null); return; }
     const p = g.controller.pos, out = [];
     g.npcs.candidates(p.x, p.z, out);
@@ -277,6 +284,7 @@ async function boot() {
     g.quests.candidates(p.x, p.z, out);
     g.crafting.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
+    g.garage.candidates(p.x, p.z, out);
     const st = g.world.studyNear;
     const study = st ? `<small class="study"><b>Q</b> 🔍 ${g.world.studied(st.id) ? 'Study again' : 'Study'}: ${st.name}${g.world.studied(st.id) ? '' : ' ✨'}</small>` : '';
     if (!out.length) { g.hud.setPrompt(study ? study : null); return; }
@@ -300,6 +308,7 @@ async function boot() {
       g.started = true;
       g.spark.start();
       g.hud.chat(`Welcome ${returning ? 'back' : 'to the Wasatch Realm'}, ${g.player.name}.`, 'good');
+      if (g.garage.usable().length) g.hud.chat(`Your ${g.garage.truck ? 'Tacoma is parked right here' : 'Tacoma is in the garage'}. E gets in · R calls it to you · Shift+R garage.`, 'good');
       if (!returning) {
         g.hud.chat('Talk to Wren (the ❗ nearby) to get started. Press E to talk.', 'quest');
         g.hud.chat('Controls: I pack · K skills · J quests · M map · click/F to fight.', 'dim');
@@ -312,7 +321,16 @@ async function boot() {
   const showPicker = () => {
     play.style.display = 'none';
     renderPicker(pick, profiles, {
-      onPick: (p) => { returning = applyProfile(p); startGame(); },
+      onPick: async (p) => {
+        // the grown-up player has the truck: keep it behind the parent PIN
+        if (p.role === 'parent') {
+          const box = $('parentbox'); box.style.display = 'grid';
+          const ok = await pinGate(profiles, box);
+          box.style.display = 'none';
+          if (!ok) return;
+        }
+        returning = applyProfile(p); startGame();
+      },
       onNew: () => renderNewProfile(pick, {
         onCancel: showPicker,
         onCreate: (data) => { const p = profiles.create(data); returning = applyProfile(p); startGame(); },
@@ -361,9 +379,11 @@ async function boot() {
     }
   });
   if (params.has('auto')) {
-    let p = profiles.list.find((x) => x.name === 'Tester');
+    const parent = params.has('parent'), tname = parent ? 'Tester Parent' : 'Tester';
+    let p = profiles.list.find((x) => x.name === tname);
     if (p && params.has('fresh')) { profiles.remove(p.id); p = null; }
-    p ||= profiles.create({ name: 'Tester', age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {} });
+    p ||= parent ? profiles.create({ name: tname, role: 'parent', outfit: { tunic: 0x3f7fd0, hair: 0x2a1a10, hat: 'cap', beard: true } })
+      : profiles.create({ name: tname, age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {} });
     returning = applyProfile(p);
     startGame();
   }
@@ -376,8 +396,8 @@ async function boot() {
   function save_() {
     if (!g.profile || !g.started) return;
     profiles.writeSave(g.profile.id, {
-      v: 3, pos: { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
-      player: g.player.toJSON(), quests: g.quests.toJSON(), learner: g.learner.toJSON(),
+      v: 3, pos: g.garage.driving ? g.garage.doorPoint() : { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
+      player: g.player.toJSON(), quests: g.quests.toJSON(), learner: g.learner.toJSON(), vehicle: g.garage.toJSON(),
       hist: Object.fromEntries(Object.entries(g.dialogue.history).map(([k, v]) => [k, v.slice(-8)])),
     });
   }
@@ -389,7 +409,8 @@ async function boot() {
     shared.uTime.value += dt;
     const t = shared.uTime.value;
     if (g.dead) g.character.ko = Math.min(1, g.character.ko + dt * 3);
-    g.controller.update(dt);
+    if (g.garage.driving) g.garage.update(dt);       // the truck drives the camera and the player position
+    else { g.controller.update(dt); g.garage.update(dt); }
     g.actions.update(dt);
     g.gathering.update(dt);
     g.combat.update(dt);

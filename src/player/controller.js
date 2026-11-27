@@ -246,13 +246,13 @@ export class Controller {
   faceToward(x, z) { this.facing = Math.atan2(x - this.pos.x, z - this.pos.z); }
 
   updateCamera(dt, hs) {
-    const fov = 60 + (this.sprint && hs > 10 ? 7 : 0);
+    const fov = 60 + (this.fovAdd ?? (this.sprint && hs > 10 ? 7 : 0));
     if (Math.abs(this.cam.fov - fov) > 0.01) {
       this.cam.fov += (fov - this.cam.fov) * (1 - Math.exp(-dt * 5));
       this.cam.updateProjectionMatrix();
     }
     // focus point: follow x/z exactly, smooth only the height so terrain facets don't bob the view
-    const fy = this.pos.y + 1.75;
+    const fy = this.pos.y + (this.focusH || 1.75);
     if (Math.abs(fy - this.focusY) > 4) this.focusY = fy;
     else this.focusY += (fy - this.focusY) * (1 - Math.exp(-dt * 14));
     const head = this._head.set(this.pos.x, this.focusY, this.pos.z);

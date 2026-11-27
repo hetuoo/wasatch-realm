@@ -831,3 +831,43 @@ body.padmode #sparkbar .book kbd { font-size: 0; } body.padmode #sparkbar .book 
 .ch-card.listen .prompt { font-size: 26px; }
 .ch-card.listen .ch-foot .say { font-size: 20px; padding: 10px 18px; background: #5aaaf0; color: #fff; border-color: #3f8fe0; }
 .ch-card.listen .ch-foot .lvl { display: none; }
+
+/* ---------------- driving (game/vehicles.js) ---------------- */
+#drive { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(20px); opacity: 0; transition: opacity .25s, transform .25s;
+  display: grid; grid-template-columns: auto auto 190px; grid-template-rows: auto auto; align-items: center; gap: 4px 14px;
+  padding: 10px 18px 8px; border-radius: 18px; background: var(--panel); border: 2px solid var(--panel-edge); }
+#drive.on { opacity: 1; transform: translateX(-50%); }
+.dr-speed { font-family: 'Lilita One', sans-serif; line-height: .9; text-align: right; min-width: 92px; }
+.dr-speed b { font-size: 50px; font-weight: 400; color: var(--paper); text-shadow: 0 3px 0 rgba(0,0,0,.35); }
+.dr-speed span { display: block; font-size: 13px; opacity: .75; letter-spacing: 1px; }
+.dr-gear { font-family: 'Lilita One', sans-serif; font-size: 30px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; background: rgba(0,0,0,.35); color: var(--gold); }
+.dr-boost { position: relative; height: 18px; border-radius: 9px; background: rgba(0,0,0,.4); overflow: hidden; }
+.dr-boost i { position: absolute; inset: 0 auto 0 0; width: 100%; background: linear-gradient(90deg, #ff7a1a, #ffcf3a); border-radius: 9px; transition: width .1s; }
+.dr-boost label { position: absolute; inset: 0; display: grid; place-items: center; font: 800 11px Nunito, sans-serif; letter-spacing: 2px; color: #2b1d0e; }
+#drive.boosting .dr-boost i { background: linear-gradient(90deg, #ff3a1a, #fff07a); box-shadow: 0 0 14px #ff9a2a; }
+.dr-keys { grid-column: 1 / -1; display: flex; gap: 12px; font-size: 12px; opacity: .8; justify-content: center; white-space: nowrap; }
+.dr-keys b { display: inline-block; padding: 0 5px; margin-right: 2px; border-radius: 5px; background: rgba(255,255,255,.18); }
+.dr-pop { position: absolute; left: 50%; bottom: 120%; transform: translateX(-50%); font-family: 'Lilita One', sans-serif; font-size: 40px; color: var(--gold);
+  text-shadow: 0 4px 0 #8a4a10, 0 0 20px rgba(255,160,40,.6); white-space: nowrap; opacity: 0; pointer-events: none; }
+.dr-pop.on { animation: drpop 1.3s ease-out; }
+@keyframes drpop { 0% { opacity: 0; transform: translateX(-50%) scale(.5); } 15% { opacity: 1; transform: translateX(-50%) scale(1.15); } 30% { transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translateX(-50%) translateY(-30px); } }
+body.driving #chat { bottom: 150px; }
+body.driving #hints { display: none; }
+body.driving #inventory, body.driving #quickpack { opacity: .35; }
+/* touch: 🔥 boost while driving, 🛻 calls the truck when walking (only if one is unlocked: vehicles.js sets has-ride) */
+#tb-boost { right: 116px; bottom: 116px; display: none; background: radial-gradient(circle at 35% 30%, #ffd27a, #e0601a); }
+#tb-car { right: 92px; bottom: 270px; width: 54px; height: 54px; font-size: 24px; display: none; }
+body.driving #tb-boost { display: block; }
+body.driving #tb-atk { right: 200px; bottom: 60px; }
+body.has-ride:not(.driving) #tb-car { display: block; }
+body.touch #drive { bottom: auto; top: 14px; }
+body.touch .dr-keys { display: none; }
+/* garage + dashboard rides */
+.garage .gr-note { margin: 2px 0 10px; opacity: .85; }
+.gr-row, .drow { display: grid; grid-template-columns: 44px 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; margin-bottom: 6px; border-radius: 12px; background: rgba(255,255,255,.06); }
+.gr-row.got, .drow.got { background: rgba(120,220,120,.14); }
+.gr-row p { margin: 2px 0 0; font-size: 13px; opacity: .85; }
+.gr-row small { opacity: .6; margin-left: 6px; }
+.gr-row em { font-size: 13px; opacity: .8; }
+.gr-ic { font-size: 30px; text-align: center; }
+.drides { margin-bottom: 14px; }

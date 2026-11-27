@@ -10,11 +10,13 @@ export const STAGES = {
   early: { readAloud: true, readMode: 'listen', label: 'Early reader (1st grade)', reader: 'early', listen: true, maxChoices: 3, proof: false, passages: 'listen', autoNext: true, skyeTalk: 'chatty', hook: true, countdown: 3.2, guide: 'focused', dailyPerSubject: 3, hints: 'gentle' },
   kid: { readAloud: true, readMode: 'along', label: 'Reader with support (2nd-3rd)', reader: 'support', listen: false, maxChoices: 4, proof: true, passages: 'along', autoNext: true, skyeTalk: 'chatty', hook: true, countdown: 3.2, guide: 'gentle', dailyPerSubject: 4, hints: 'normal' },
   tween: { readAloud: false, readMode: 'self', label: 'Independent reader (4th-5th)', reader: 'fluent', listen: false, maxChoices: 4, proof: true, passages: 'self', autoNext: false, skyeTalk: 'some', hook: true, countdown: 0, guide: 'gentle', dailyPerSubject: 5, hints: 'normal' },
+  adult: { readAloud: false, readMode: 'self', label: 'Grown-up (parent player)', reader: 'fluent', listen: false, maxChoices: 4, proof: false, passages: 'self', autoNext: false, skyeTalk: 'quiet', hook: false, countdown: 0, guide: 'gentle', dailyPerSubject: 3, hints: 'brief' },
   teen: { readAloud: false, readMode: 'self', label: 'Teen (6th grade and up)', reader: 'fluent', listen: false, maxChoices: 4, proof: true, passages: 'self', autoNext: false, skyeTalk: 'quiet', hook: false, countdown: 0, guide: 'gentle', dailyPerSubject: 5, hints: 'brief' },
 };
 
 export function stageId(p) {
   const g = p?.grade ?? 2, age = p?.age ?? 8;
+  if (p?.role === 'parent') return 'adult';
   if (p?.settings?.reader === 'none') return g >= 1 ? 'early' : 'pre';
   if (g <= 0) return age >= 7 ? 'early' : 'pre';
   if (g === 1) return 'early';

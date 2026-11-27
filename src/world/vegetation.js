@@ -336,6 +336,7 @@ export class Vegetation {
           const info = SPECIES[sp];
           const node = this.addNode({ kind: 'tree', type: sp, x: tr.x, y, z: tr.z, radius: 0.5 * tr.s, mesh: im, inst: idx, matrix: mtx.clone(), farMesh: null, farInst: -1, chunk });
           node.collider = this.colliders.addCircle(tr.x, tr.z, sp === 'bush' ? 0.7 * tr.s : 0.42 * tr.s);
+          node.collider.node = node;   // lets the truck knock trees over (game/vehicles.js)
           if (info.far) farGroups[info.far].push({ tr, node, color: info.farColor.clone().multiplyScalar(tr.tint) });
         });
         im.instanceMatrix.needsUpdate = true;

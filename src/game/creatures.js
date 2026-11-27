@@ -566,7 +566,7 @@ export class Combat {
 
   swing() {
     const g = this.g;
-    if (this.cooldown > 0 || g.dead || g.ui?.modalOpen || g.controller.swimming) return;
+    if (this.cooldown > 0 || g.dead || g.ui?.modalOpen || g.controller.swimming || g.garage?.driving) return;
     if (g.actions.busy) g.actions.cancel(true);
     const P = g.player, ctl = g.controller;
     this.cooldown = 0.62;
@@ -589,7 +589,7 @@ export class Combat {
 
   damagePlayer(dmg, src) {
     const g = this.g, P = g.player;
-    if (g.dead) return;
+    if (g.dead || g.garage?.driving) return;   // safe inside the truck
     P.hp = Math.max(0, P.hp - dmg);
     this.inCombatT = 6;
     const p = g.controller.pos;

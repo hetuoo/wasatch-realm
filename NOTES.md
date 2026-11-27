@@ -45,6 +45,20 @@ After editing story/sticker/Skye text: `npm run bake-voices` (one old line, "Whi
 Profiles: title screen → pick or create a player (each has its own save `wasatch-realm-save-v3:<id>`).
 Parents: 👪 button → 4-digit PIN → dashboard. `?auto=1&fresh=1` makes a throwaway "Tester" (age 8, grade 2; add `&grade=3`).
 
+## Parent player + rides (real-life unlocks)
+`src/game/vehicles.js`: **RIDES** ladder (scooter → bike → trail bike → canoe → 2025 Tacoma), each unlocked by a real-life
+milestone a parent confirms in the 👪 dashboard ("✔ They did it for real"; stored as `profile.unlocks[id] = date`).
+Only the Tacoma has a model so far (`built: true`); the rest show in the garage as goals.
+Parent player: dashboard → "＋ 👪 Parent player" (role `parent`, stage `adult` in stage.js, 1.1× size, optional beard,
+starts with the Tacoma, picking that card asks for the PIN). Truck: E get in/out · R call it to you · Shift+R garage ·
+W/S gas/brake-reverse · A/D steer · Space handbrake drift · Shift boost (refills from drifts + air) · F horn.
+Controller: RT gas, LT brake, B boost, A drift, R3 horn, X get out. Touch: stick drives, 🔥 boost, ↯ drift, 📯 horn.
+Physics notes: velocity stays in world space while the nose turns (that's what makes slides); vertical is ballistic over
+the 4-wheel-averaged ground with extra grip "downforce" so facets don't hop it; fast hits (>16 u/s) knock trees over
+(stump, regrows in ~60-90 s); bushes are pass-through; water deeper than 2.3 stops it. Skye rides in the bed.
+Truck model is scaled by `TRUCK.K` (1.35) because the people are chunky. Test: `node tools/flow13.mjs <outdir>`
+(`?auto=1&fresh=1&parent=1` = parent tester with a parked truck).
+
 ## Controls
 WASD · Shift sprint (stamina) · Space jump/swim · E interact · Q study · Click/F attack · I pack · G gear · K skills · P paths · J quests · M map · C cape · Shift+T skip an hour · Esc menu.
 

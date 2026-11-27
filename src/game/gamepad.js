@@ -135,7 +135,9 @@ export class Gamepad {
       const sens = c.sens || 1;
       c.yaw -= ax[2] * 2.7 * sens * dt;
       c.pitch = Math.max(-0.55, Math.min(1.35, c.pitch + ax[3] * 1.9 * sens * dt));
+      const driving = g.garage?.driving;   // triggers are gas/brake in the truck (read in vehicles.js)
       for (const [i, code] of Object.entries(WORLD)) {
+        if (driving && (i === '6' || i === '7')) continue;
         if (down(+i)) this.key(code, true);
         if (up(+i)) { if (HOLD.has(code)) this.key(code, false); else c.keys.delete(code); }
         else if (down(+i) && !HOLD.has(code)) c.keys.delete(code);

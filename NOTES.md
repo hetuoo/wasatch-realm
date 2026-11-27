@@ -75,13 +75,28 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
 - Parent player: dashboard → "＋ 👪 Parent player" (opens the creator, role `parent`, stage `adult`, starts with the Tacoma,
   PIN to play or edit). Tests: `tools/flow13.mjs` (all rides), `tools/rides-shots.mjs` (side-on model shots).
 
-## Going live (static site)
-`npm run build` → `dist/` (~60 MB, mostly the pre-recorded voices). Every path is relative (`base: './'`), so it can sit in
-any folder of a site, e.g. `/realm/`. Without the server the whole game works: no AI chat, and only the pre-recorded voice lines
-(not the player's name). For AI characters + live voices, run `npm run serve` on a machine with `ANTHROPIC_API_KEY`
-and Kokoro; it serves `dist/` and `/api` together. Saves live in each visitor's browser (localStorage), nothing is
-uploaded. Before a public link: decide whether AI chat is on for strangers' kids (it sends their typed text to the API;
-there's a per-player parent switch), and check LEARNING.md's COPPA notes. `public/og.png` is the share picture.
+## Going live (public site): AI chat OFF
+- `npm run build:public` (VITE_PUBLIC=1): AI chat, the AI tutor and push-to-talk are off in the code, whatever the server
+  says; the parent dashboard shows "AI conversations are switched off on this site". Upload `dist/` anywhere (every path is
+  relative, e.g. a `/realm/` folder). Saves stay in each visitor's browser.
+- Optional server for live voices: `npm run serve:public` (`--public`): /api/npc, /api/tutor, /api/guide and /api/stt
+  answer 403, ElevenLabs is never called (no names leave the server), only local Kokoro.
+- `public/og.png` is the share picture (`node tools/og.mjs` remakes it).
+
+## Voices
+- Skye, the read-along narrator and the story narrator use ElevenLabs voice `el_jessica` (cast.js `EL_VOICES`, model
+  eleven_multilingual_v2), recorded ahead of time: `npm run bake-voices -- --el-only [--limit=N]`. Key:
+  ELEVENLABS_API_KEY or ~/.config/wasatch/elevenlabs.key (falls back to ~/.config/jev/elevenlabs.key, Hetu's).
+- About 140,000 characters (3,707 lines). The account is on a 10,000-character/month plan, so as of 2026-11-26 only 52
+  lines are recorded. Until all are done the game keeps the old Kokoro voice (`fb` in cast.js); bake writes
+  `__el_complete` to the manifest when finished and the new voice switches on. Preview anytime: `?voice=new` (old: `?voice=old`).
+- Live lines (the child's name) go to ElevenLabs flash through /api/tts when the server has the key, else Kokoro.
+
+## Graphics tiers (`src/world/post.js`)
+low (phones: no post, no grass/shadows) · medium (MSAA target, bloom, colour grade + vignette) · high (+ pixel ratio 2,
+4096 shadow map). Settings → Graphics, or `?gfx=low|medium|high`. Tried three's GTAO ambient occlusion: it blackened
+the terrain at this world's scale (40 m/unit, 4.2 km far plane), removed; AO is a todo (baked vertex AO is the likely route).
+Character options contact sheets: `node tools/looks-sheet.mjs <outdir>` (all hair/hats/tops/faces/capes).
 
 ## Controls
 WASD · Shift sprint (stamina) · Space jump/swim · E interact · Q study · Click/F attack · I pack · G gear · K skills · P paths · J quests · M map · C cape · R ride · Shift+R garage · ? key hints · Shift+T skip an hour · Esc menu.

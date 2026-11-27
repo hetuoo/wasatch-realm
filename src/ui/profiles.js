@@ -4,6 +4,7 @@ import { rankOf } from '../learn/world.js';
 import { PASSAGES } from '../learn/data/passages.js';
 import { STAGES, stageOf, pref } from '../learn/stage.js';
 import { RIDES } from '../game/vehicles.js';
+import { PUBLIC } from '../game/ai.js';
 import { portrait } from './stage3d.js';
 import { openCreator } from './creator.js';
 
@@ -175,7 +176,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label>Reading passages <select id="ds-rmode"><option value="listen" ${pref(p, 'readMode') === 'listen' ? 'selected' : ''}>Just listen (Skye reads and turns the pages)</option><option value="along" ${pref(p, 'readMode') === 'along' ? 'selected' : ''}>Listen &amp; read along (words light up)</option><option value="self" ${pref(p, 'readMode') === 'self' ? 'selected' : ''}>Read it myself (words read on tap)</option></select></label>
           <label><input type="checkbox" id="ds-proof" ${pref(p, 'proof') ? 'checked' : ''}> "Prove it": tap the sentence that shows the answer</label>
           <label><input type="checkbox" id="ds-gentle" ${S.gentle ? 'checked' : ''}> Gentle adventure (fewer animals attack, less damage)</label>
-          <label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations (characters and Skye)</label>
+          ${PUBLIC ? '<p class="dfoot" style="margin:2px 0 6px">💬 AI conversations are switched off on this site. Characters and Skye use their written lines.</p><input type="checkbox" id="ds-ai" hidden>' : `<label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations (characters and Skye)</label>`}
           <label><input type="checkbox" id="ds-voices" ${S.voices !== false ? 'checked' : ''}> Character voices</label>
           <label>Skye\u2019s guidance <select id="ds-guide"><option value="gentle" ${pref(p, 'guide') !== 'focused' ? 'selected' : ''}>Gentle (nudges every few minutes)</option><option value="focused" ${pref(p, 'guide') === 'focused' ? 'selected' : ''}>Focused (keeps them on track)</option></select></label>
           <label><input type="checkbox" id="ds-auto" ${pref(p, 'autoNext') ? 'checked' : ''}> Skye moves on to the next thing by herself (3-second countdown, "Not now" pauses her)</label>

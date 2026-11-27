@@ -43,7 +43,8 @@ export class Character {
     this.body.scale.setScalar(this.size);
     this.hips = pivot(this.body, 0, 0.98, 0);
     this.torso = pivot(this.hips, 0, 0.02, 0);
-    this.capePivot = pivot(this.torso, 0, 0.72, -0.27);
+    this.capePivot = pivot(this.torso, 0, 0.74, -0.3);   // moved behind the backpack below if there is one
+    this.capeLow = pivot(this.capePivot, 0, -0.44, 0);
     this.neck = pivot(this.torso, 0, 0.8, 0);
     this.head = pivot(this.neck, 0, 0.27, 0);
     const builders = new Map();
@@ -86,7 +87,15 @@ export class Character {
       add(T, G.cyl(0.12, 0.12, 0.6, 7), mat(0, 0.78, -0.36 * bw, 0, 1, 1, 1, 0, Math.PI / 2), 0x5a7aa0);
       add(T, G.box(0.36, 0.2, 0.08), mat(0, 0.3, -0.52 * bw), new THREE.Color(pk).multiplyScalar(0.8).getHex());
     }
-    if (o.cape) add(this.capePivot, G.box(0.6, 0.85, 0.04), mat(0, -0.43, 0), o.cape);
+    if (o.cape) {
+      // two hinged halves, wider at the hem, so it ripples instead of swinging like a board
+      if (o.pack) this.capePivot.position.z = -0.56 * bw;
+      this.capePivot.position.z = Math.min(this.capePivot.position.z, -0.3 * bw);
+      const cd = new THREE.Color(o.cape).multiplyScalar(0.8).getHex();
+      add(this.capePivot, G.box(0.66 * bw, 0.1, 0.12), mat(0, 0.02, 0.05), cd);   // collar over the shoulders
+      add(this.capePivot, (() => { const g = G.box(1, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setXYZ(i, p.getX(i) * (y > 0 ? 0.6 : 0.7) * bw, y * 0.46 - 0.22, p.getZ(i) * 0.04); } return g; })(), mat(), o.cape);
+      add(this.capeLow, (() => { const g = G.box(1, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setXYZ(i, p.getX(i) * (y > 0 ? 0.7 : 0.8) * bw, y * 0.46 - 0.21, p.getZ(i) * 0.04); } return g; })(), mat(), o.cape);
+    }
     this.capePivot.visible = !!opts.showCape;
 
     // ---- head ----
@@ -97,17 +106,24 @@ export class Character {
     const fringe = () => add(H, G.box(0.46, 0.1, 0.12), mat(0, 0.2, 0.22), hair);
     switch (hs) {
       case 'bald': break;
-      case 'buzz': add(H, G.ico(0.31, 1), mat(0, 0.05, -0.02, 0, 1.0, 0.8, 1.0), hair); break;
-      case 'long': cap(); fringe(); add(H, G.box(0.56, 0.62, 0.22), mat(0, -0.18, -0.16), hair); break;
+      case 'buzz': add(H, G.ico(0.318, 1), mat(0, 0.035, -0.015, 0, 1.0, 0.9, 1.0), hair); break;
+      case 'long':
+        // cap, fringe, a curtain down the back to the shoulders, and locks framing the face
+        cap(); fringe();
+        add(H, G.box(0.62, 0.66, 0.16), mat(0, -0.14, -0.22), hair);
+        add(H, G.cyl(0.33, 0.3, 0.3, 8), mat(0, 0.0, -0.06, 0, 1, 1, 0.9), hair);
+        for (const sx of [-1, 1]) add(H, G.box(0.1, 0.5, 0.18), mat(sx * 0.29, -0.16, 0.02, 0, 1, 1, 1, 0, sx * 0.06), hair);
+        break;
       case 'bun': cap(); fringe(); add(H, G.ico(0.15, 0), mat(0, 0.3, -0.24), hair); break;
       case 'ponytail':
         cap(); fringe();
-        add(H, G.cyl(0.07, 0.05, 0.08, 6), mat(0, 0.12, -0.33, 0, 1, 1, 1, 1.1), 0xd94f6a);
-        add(H, G.cone(0.1, 0.5, 6), mat(0, -0.12, -0.4, 0, 1, 1, 1, Math.PI - 0.35), hair);
+        // tie at the back of the crown, the tail hangs down and a little away from the neck
+        add(H, G.cyl(0.075, 0.075, 0.07, 6), mat(0, 0.14, -0.33, 0, 1, 1, 1, 1.3), 0xd94f6a);
+        add(H, G.cone(0.11, 0.55, 6), mat(0, -0.12, -0.42, 0, 1, 1, 1, Math.PI + 0.3), hair);
         break;
       case 'pigtails':
         cap(); fringe();
-        for (const sx of [-1, 1]) { add(H, G.ico(0.07, 0), mat(sx * 0.31, 0.06, -0.08), 0xd94f6a); add(H, G.cone(0.09, 0.42, 6), mat(sx * 0.36, -0.18, -0.08, 0, 1, 1, 1, Math.PI, sx * -0.25), hair); }
+        for (const sx of [-1, 1]) { add(H, G.ico(0.075, 0), mat(sx * 0.32, 0.08, -0.08), 0xd94f6a); add(H, G.cone(0.11, 0.44, 6), mat(sx * 0.4, -0.14, -0.08, 0, 1, 1, 1, Math.PI, sx * 0.35), hair); }
         break;
       case 'braids':
         cap(); fringe();
@@ -118,7 +134,7 @@ export class Character {
         for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2, r = 0.29; add(H, G.ico(0.1, 0), mat(Math.cos(a) * r, 0.12 + Math.sin(i * 1.7) * 0.06, Math.sin(a) * r * 0.95 - 0.03), hair); }
         add(H, G.ico(0.14, 0), mat(0, 0.3, 0), hair);
         break;
-      case 'afro': add(H, G.ico(0.44, 1), mat(0, 0.14, -0.06, 0, 1.05, 0.95, 1), hair); add(H, G.box(0.44, 0.08, 0.1), mat(0, 0.2, 0.25), hair); break;
+      case 'afro': add(H, G.ico(0.44, 1), mat(0, 0.2, -0.06, 0, 1.05, 0.92, 1), hair); add(H, G.box(0.46, 0.07, 0.1), mat(0, 0.2, 0.25), hair); break;
       case 'spiky':
         cap(0.8);
         for (let i = 0; i < 7; i++) { const a = (i / 7) * Math.PI * 2; add(H, G.cone(0.08, 0.24, 4), mat(Math.cos(a) * 0.17, 0.33, Math.sin(a) * 0.17 - 0.02, 0, 1, 1, 1, Math.sin(a) * 0.5, -Math.cos(a) * 0.5), hair); }
@@ -462,8 +478,11 @@ export class Character {
     set(this.head, 'x', tgt.headX); set(this.head, 'y', tgt.headY);
     set(this.body, 'x', lean + tilt);
     this.body.position.y += (bodyY - this.body.position.y) * k;
-    const flap = Math.min(s.speed / 12, 1);
-    set(this.capePivot, 'x', -0.1 - flap * 0.9 - Math.sin(this.t * 9) * 0.06 * flap);
+    const flap = Math.min((s.wind ?? s.speed) / 12, 1);
+    // cape: trails BEHIND you (positive x tips the hem backward), the lower half ripples a beat later
+    const sw = Math.sin(this.t * (6 + flap * 6));
+    set(this.capePivot, 'x', 0.08 + flap * 0.62 + sw * 0.05 * flap);
+    set(this.capeLow, 'x', 0.05 + flap * 0.35 + Math.sin(this.t * (6 + flap * 6) - 1.2) * (0.06 + 0.12 * flap));
     if (this.blob) this.blob.visible = s.grounded && !s.swimming;
   }
 }

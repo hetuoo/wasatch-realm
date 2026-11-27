@@ -2,6 +2,8 @@ import { SKILLS } from './skills.js';
 import { item } from './items.js';
 
 // Client for the AI NPC server (server/ai-proxy.mjs). Disabled automatically when it isn't running.
+// `npm run build:public` sets VITE_PUBLIC=1: AI chat, the AI tutor and push-to-talk are switched off for good.
+export const PUBLIC = import.meta.env?.VITE_PUBLIC === '1';
 export class AIClient {
   constructor(game) { this.g = game; this.enabled = false; }
 
@@ -11,10 +13,11 @@ export class AIClient {
       setTimeout(() => ctl.abort(), 2500);
       const r = await fetch('./api/health', { signal: ctl.signal });
       const j = await r.json();
-      this.enabled = !!j.ok;
+      // a public build never talks to AI or listens to the microphone, whatever the server says
+      this.enabled = !!j.ok && !PUBLIC;
       this.model = j.model;
       this.voices = !!j.voices;
-      this.ears = !!j.ears;
+      this.ears = !!j.ears && !PUBLIC;
     } catch { this.enabled = false; }
     return this.enabled;
   }

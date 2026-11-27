@@ -14,7 +14,9 @@
     "server": "node server/ai-proxy.mjs --voices",
     "voices": "~/kokoro/bin/python tools/tts_server.py",
     "bake-voices": "node tools/bake-voices.mjs",
-    "start": "node tools/start.mjs"
+    "start": "node tools/start.mjs",
+    "build:public": "VITE_PUBLIC=1 vite build",
+    "serve:public": "node server/ai-proxy.mjs --voices --public --serve dist"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

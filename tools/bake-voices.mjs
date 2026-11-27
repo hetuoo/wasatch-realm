@@ -1,80 +1,49 @@
-// Pre-records every scripted line in its character's Kokoro voice -> public/voices/*.mp3 + manifest.json
-//   npm run bake-voices        (starts the voice server itself if needed; safe to re-run, skips done lines)
+// Pre-records every scripted line in its character's voice -> public/voices/*.mp3 + manifest.json
+//   Kokoro voices locally; el_* voices (Skye) through ElevenLabs (key: ELEVENLABS_API_KEY or ~/.config/wasatch/elevenlabs.key)
+//   npm run bake-voices [-- --el-only] [-- --limit=N]   (starts the Kokoro server itself if needed; safe to re-run, skips done lines)
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { spawn, execFileSync } from 'node:child_process';
-import { QUESTS } from '../src/data/quests.js';
-import { NPCS, VILLAGER_LINES } from '../src/data/npcs.js';
-import { SKYE_LINES } from '../src/learn/guide.js';
-import { ROLE_TIPS } from '../src/game/dialogue.js';
-import { voiceFor, lineKey, VILLAGER_F, VILLAGER_M } from '../src/learn/cast.js';
-import { tts } from '../src/learn/tts.js';
-import { PASSAGES } from '../src/learn/data/passages.js';
-import { structure } from '../src/learn/evidence.js';
-import { PROOF_LINE } from '../src/ui/reading.js';
-import { CHAPTERS, STORY_LINES } from '../src/learn/data/story.js';
-import { STICKERS } from '../src/learn/data/stickers.js';
-import { allSkyeLines } from '../src/learn/data/skye-talk.js';
-import { kLines } from '../src/learn/gen/k.js';
-import { KBANK } from '../src/learn/data/kbank.js';
-
+import { collectLines } from './voice-lines.mjs';
+import { lineKey, EL_VOICES, EL_MODEL } from '../src/learn/cast.js';
 const OUT = path.resolve('public/voices');
 const TTS = process.env.TTS_URL || 'http://127.0.0.1:8788';
 fs.mkdirSync(OUT, { recursive: true });
 const manPath = path.join(OUT, 'manifest.json');
 const manifest = fs.existsSync(manPath) ? JSON.parse(fs.readFileSync(manPath, 'utf8')) : {};
 
-// ---- collect (speaker, text)
-const lines = [];
-const add = (speaker, text, def) => { if (text && typeof text === 'string') lines.push({ v: voiceFor(speaker, def), text: tts.clean(text.replace(/^\[[^\]]*\]\s*/, '')) }); };
-for (const arr of Object.values(SKYE_LINES)) for (const t of arr) add('skye', t);
-for (const q of QUESTS) {
-  for (const t of q.offer || []) add(q.giver, t);
-  add(q.giver, q.accept || 'Thank you.');
-  add(q.giver, 'Will you help?');
-  for (const st of q.steps) {
-    for (const t of st.say || []) add(st.npc || q.giver, t);
-    if (st.intro) add(st.npc, st.intro);
+const lines = collectLines();
+// options: --el-only (just the ElevenLabs voices)  --limit=N (record at most N lines this run, e.g. a sample)
+const ARG = (k) => process.argv.find((a) => a.startsWith(k));
+const LIMIT = +(ARG('--limit=')?.split('=')[1] || Infinity);
+const isEl = (l) => l.v.voice.startsWith('el_');
+const seen = new Set();
+let todo = lines.filter((l) => { const k = lineKey(l.v.voice, l.v.speed, l.text); if (manifest[k] || seen.has(k)) return false; seen.add(k); return true; });
+const elLeft = todo.filter(isEl).length;
+if (process.argv.includes('--el-only')) todo = todo.filter(isEl);
+console.log(`${lines.length} lines, ${todo.length} still to record (${elLeft} in ElevenLabs voices${elLeft ? ', ~' + todo.filter(isEl).reduce((a, l) => a + l.text.length, 0) + ' characters' : ''})`);
+todo = todo.slice(0, LIMIT);
+const EL_KEY = process.env.ELEVENLABS_API_KEY || (() => { for (const f of ['.config/wasatch/elevenlabs.key', '.config/jev/elevenlabs.key']) { try { return fs.readFileSync(path.join(os.homedir(), f), 'utf8').trim(); } catch {} } return null; })();
+async function elevenWav(l) {
+  const el = EL_VOICES[l.v.voice];
+  if (!EL_KEY) throw new Error('no ElevenLabs key (ELEVENLABS_API_KEY)');
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${el.id}?output_format=pcm_24000`, {
+      method: 'POST', headers: { 'xi-api-key': EL_KEY, 'content-type': 'application/json' },
+      body: JSON.stringify({ text: l.text, model_id: EL_MODEL, voice_settings: { ...el.settings, speed: l.v.speed } }),
+    });
+    if (r.status === 429) { await new Promise((res) => setTimeout(res, 2000 * (attempt + 1))); continue; }
+    if (!r.ok) throw new Error('ElevenLabs ' + r.status + ' ' + (await r.text()).slice(0, 120));
+    return { pcm: Buffer.from(await r.arrayBuffer()) };
   }
+  throw new Error('ElevenLabs busy');
 }
-for (const n of NPCS) {
-  for (const t of n.lines || []) add(n.id, t);
-  add(n.id, 'Anything else?');
-  for (const t of ROLE_TIPS[n.role] || []) add(n.id, t);
-}
-// read-along passages (one file per sentence, so words can light up), their questions and every answer choice
-for (const p of PASSAGES) {
-  for (const st of structure(p).sentences) add('reader', st.text);
-  for (const q of p.qs) { add('skye', q.q); add('skye', q.a); for (const w of q.w) add('skye', w); }
-}
-for (const t of [PROOF_LINE, 'Your answer is right! But that sentence doesn’t prove it. Find the sentence that does.', 'The proof is in this glowing part. Read it again.',
-  'You found the right part of the story! Read it again carefully. Does it match your answer?', 'Think about the WHOLE story, not just one part. Here is how each part begins.',
-  'Let’s look back. The answer is in this part of the story.', 'Read this sentence very carefully.', '🔍 You proved it!']) add('skye', t);
-// Skye's Secret: every line in its character's voice (narration = 'story'), cliffhangers, teasers; sticker facts
-for (const c of CHAPTERS) {
-  for (const [who, t] of c.lines) add(who, t);
-  add('story', c.cliff);
-  add('skye', c.teaser);
-}
-for (const t of Object.values(STORY_LINES)) add('skye', t);
-for (const t of ['You finished today’s Trail! Tweet tweet hooray! The rest of the day is free adventure time!', 'You did it! You are a Keeper of the Song!']) add('skye', t);
-for (const st of STICKERS) if (st.fact) add('skye', st.fact);
-// every sentence Skye builds from a name/place/thing (guide + spotter), one sentence per file
-for (const [who, t] of allSkyeLines()) add(who, t);
-// kindergarten: every question, every picture answer (said without its picture) and every explanation
-const noPic = (t) => t.replace(/^[^\p{L}\p{N}]+/u, '').trim();
-for (const t of kLines()) add('skye', t);
-for (const levels of Object.values(KBANK)) for (const list of levels) for (const it of list) { add('skye', it.q); add('skye', noPic(it.a)); for (const w of it.w) add('skye', noPic(w)); add('skye', it.why); }
-for (const t of ['Listen again, and think about each picture.', 'Here are today’s jobs. Touch one to hear it, then pick Help now!', 'Want a hint? Tap the light bulb.']) add('skye', t);
-for (const voice of [...VILLAGER_F, ...VILLAGER_M]) for (const t of VILLAGER_LINES) lines.push({ v: { voice, speed: 1.0 }, text: tts.clean(t) });
-const todo = lines.filter((l) => !manifest[lineKey(l.v.voice, l.v.speed, l.text)]);
-console.log(`${lines.length} lines, ${todo.length} still to record`);
 
 // ---- make sure the voice server is up
 async function up() { try { return (await fetch(TTS + '/health')).ok; } catch { return false; } }
 let child = null;
-if (!(await up())) {
+if (todo.some((l) => !isEl(l)) && !(await up())) {
   const py = process.env.KOKORO_PY || path.join(os.homedir(), 'kokoro/bin/python');
   console.log('starting voice server...');
   child = spawn(py, ['tools/tts_server.py'], { stdio: ['ignore', 'ignore', 'inherit'] });
@@ -83,18 +52,30 @@ if (!(await up())) {
 
 let n = 0;
 const t0 = Date.now();
-for (const l of todo) {
+async function record(l) {
   const key = lineKey(l.v.voice, l.v.speed, l.text);
   try {
-    const r = await fetch(TTS + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: l.text, voice: l.v.voice, speed: l.v.speed }) });
-    if (!r.ok) throw new Error('status ' + r.status);
-    const wav = Buffer.from(await r.arrayBuffer());
     const file = key + '.mp3';
-    execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', 'pipe:0', '-ac', '1', '-codec:a', 'libmp3lame', '-q:a', '7', path.join(OUT, file)], { input: wav });
+    if (isEl(l)) {
+      const { pcm } = await elevenWav(l);
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 's16le', '-ar', '24000', '-ac', '1', '-i', 'pipe:0', '-af', 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse,apad=pad_dur=0.08', '-codec:a', 'libmp3lame', '-q:a', '5', path.join(OUT, file)], { input: pcm });
+    } else {
+      const r = await fetch(TTS + '/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: l.text, voice: l.v.voice, speed: l.v.speed }) });
+      if (!r.ok) throw new Error('status ' + r.status);
+      execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', 'pipe:0', '-ac', '1', '-codec:a', 'libmp3lame', '-q:a', '7', path.join(OUT, file)], { input: Buffer.from(await r.arrayBuffer()) });
+    }
     manifest[key] = file;
     if (++n % 10 === 0) { fs.writeFileSync(manPath, JSON.stringify(manifest)); console.log(`${n}/${todo.length}  (${Math.round((Date.now() - t0) / 1000)}s)`); }
-  } catch (e) { console.log('skip', l.v.voice, l.text.slice(0, 40), e.message); }
+  } catch (e) { console.log('skip', l.v.voice, l.text.slice(0, 40), e.message); if (/40[13]/.test(e.message)) process.exit(1); }
 }
+// ElevenLabs lines three at a time (their limit is per account), Kokoro lines one at a time
+const el = todo.filter(isEl), ko = todo.filter((l) => !isEl(l));
+await Promise.all([0, 1, 2].map(async (w) => { for (let i = w; i < el.length; i += 3) await record(el[i]); }));
+for (const l of ko) await record(l);
+// Skye's new voice goes live in the game once every ElevenLabs line is recorded
+const stillEl = lines.filter((l) => isEl(l) && !manifest[lineKey(l.v.voice, l.v.speed, l.text)]).length;
+if (!stillEl) manifest.__el_complete = 1; else delete manifest.__el_complete;
+console.log(stillEl ? `${stillEl} ElevenLabs lines still to record (Skye keeps her old voice until they're done; preview with ?voice=new)` : 'all ElevenLabs lines recorded: Skye uses her new voice');
 fs.writeFileSync(manPath, JSON.stringify(manifest));
 const size = fs.readdirSync(OUT).reduce((a, f) => a + fs.statSync(path.join(OUT, f)).size, 0);
 console.log(`done: ${Object.keys(manifest).length} lines recorded, ${(size / 1e6).toFixed(1)} MB`);

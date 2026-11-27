@@ -949,7 +949,7 @@ export class Garage {
     c.pos.copy(r.pos); c.vel.copy(r.v); c.facing = r.yaw;
     c.swimming = false; c.grounded = true; c.sprint = false;
     const air = !r.grounded;
-    g.character.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, seated: r.spec.kind === 'truck', steer: r.steer, ride: r.spec.kind, crank: r.crank, kick: r.kick, air, coast: !inp.thr });
+    g.character.update(dt, { speed: 0, wind: r.two ? speed : 0, grounded: true, swimming: false, vy: 0, seated: r.spec.kind === 'truck', steer: r.steer, ride: r.spec.kind, crank: r.crank, kick: r.kick, air, coast: !inp.thr });
     this.chase(dt, speed, boosting, r);
 
     // HUD + sound

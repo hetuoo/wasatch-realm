@@ -37,6 +37,7 @@ import { Gamepad } from './game/gamepad.js';
 import { stageOf } from './learn/stage.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
+import { Post, defaultTier } from './world/post.js';
 import { Garage } from './game/vehicles.js';
 
 const params = new URLSearchParams(location.search);
@@ -49,13 +50,14 @@ const step = async (pct, text) => {
 
 
 async function boot() {
-  let lowGfx = false;
-  try { const v = localStorage.getItem('wasatch-lowgfx'); lowGfx = v != null ? v === '1' : matchMedia('(pointer: coarse)').matches; } catch {}   // phones start on low graphics
-  $('lowgfx').checked = lowGfx;
+  // graphics tier: low (phones), medium, high (ambient occlusion); ?gfx=low|medium|high overrides for testing
+  const tier = ['low', 'medium', 'high'].includes(params.get('gfx')) ? params.get('gfx') : defaultTier();
+  const lowGfx = tier === 'low';
+  $('gfx').value = tier;
 
   const canvas = $('game');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !lowGfx, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, lowGfx ? 1 : 1.75));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });   // anti-aliasing happens in the post chain (MSAA target)
+  renderer.setPixelRatio(Math.min(devicePixelRatio, tier === 'low' ? 1 : tier === 'medium' ? 1.5 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !lowGfx;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -67,6 +69,7 @@ async function boot() {
   addEventListener('resize', () => {
     renderer.setSize(innerWidth, innerHeight);
     camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    g.post?.setSize(innerWidth, innerHeight);
   });
 
   await step(5, 'Downloading the Wasatch…');
@@ -83,6 +86,7 @@ async function boot() {
   };
   const g = { scene, camera, renderer, terrain, colliders, shared, started: false, dead: false, params };
   window.game = g;
+  g.lib = { THREE, Character, toCharacter };   // for test tools (looks-sheet, shots)
   g.towns = TOWNS;
 
   await step(15, 'Founding towns…');
@@ -116,10 +120,14 @@ async function boot() {
   colorTex.colorSpace = THREE.SRGBColorSpace;
   colorTex.flipY = false;
   const grass = createGrass(terrain, colorTex, shared);
+  grass.grass.userData.noAO = grass.flowers.userData.noAO = true;
   if (!lowGfx) scene.add(grass.grass, grass.flowers);
-  scene.add(createWater(terrain, shared));
+  { const w = createWater(terrain, shared); w.userData.noAO = true; scene.add(w); }
   g.sky = new Sky(scene, renderer, shared);
+  g.post = new Post(renderer, scene, camera, tier);
+  g.tier = tier;
   if (lowGfx) g.sky.sun.castShadow = false;
+  if (tier === 'high') { g.sky.sun.shadow.mapSize.set(4096, 4096); g.sky.sun.shadow.radius = 2; }
 
   await step(80, 'Waking up the townsfolk…');
   g.player = new PlayerState();
@@ -375,8 +383,8 @@ async function boot() {
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => drawer(null)));
   $('b-full').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {} };
   g.closeDrawers = () => drawer(null);
-  $('lowgfx').onchange = (e) => {
-    try { localStorage.setItem('wasatch-lowgfx', e.target.checked ? '1' : '0'); } catch {}
+  $('gfx').onchange = (e) => {
+    try { localStorage.setItem('wasatch-gfx', e.target.value); localStorage.removeItem('wasatch-lowgfx'); } catch {}
     location.reload();
   };
   $('sens').value = g.controller.sens;
@@ -470,7 +478,7 @@ async function boot() {
 
     g.hud.update(dt, g.controller, g.sky);
     g.overlay.update(dt);
-    renderer.render(scene, camera);
+    g.post.render(night);
 
     saveTimer += dt;
     if (saveTimer > 5 && g.started) { saveTimer = 0; save_(); }

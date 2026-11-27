@@ -19,6 +19,14 @@ export class Voice {
 
   async init() {
     try { this.manifest = await (await fetch('./voices/manifest.json')).json(); } catch { this.manifest = {}; }
+    // Skye's new voice switches on once all of her lines are recorded (bake-voices writes the marker), or with ?voice=new
+    const q = new URLSearchParams(location.search).get('voice');
+    this.newVoice = q === 'new' || (q !== 'old' && !!this.manifest.__el_complete);
+  }
+  // the voice to use for a speaker right now (the new voice, or its fallback until it's ready)
+  cast(speaker, def) {
+    const v = voiceFor(speaker, def);
+    return v.fb && !this.newVoice ? { ...v, voice: v.fb.voice, speed: v.fb.speed, fb: null } : v;
   }
   setLive(ok) { this.live = !!ok; }
   get enabled() { return this.g.profile?.settings?.voices !== false && !this.g.hud?.muted; }
@@ -61,7 +69,7 @@ export class Voice {
       const ctl = new AbortController();
       const t = setTimeout(() => ctl.abort(), 12000);
       try {
-        const r = await fetch('./api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice: v.voice, speed: v.speed }), signal: ctl.signal });
+        const r = await fetch('./api/tts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text, voice: v.voice, speed: v.speed, fb: v.fb }), signal: ctl.signal });
         if (!r.ok) throw new Error('tts');
         return URL.createObjectURL(await r.blob());
       } catch { this.cache.delete(key); return null; } finally { clearTimeout(t); }
@@ -88,7 +96,7 @@ export class Voice {
     if (!this.enabled) { onEnd?.(); return; }
     if (interrupt) this.stop();
     const tok = ++this.token;
-    const v = voiceFor(speaker, def);
+    const v = this.cast(speaker, def);
     const clean = tts.clean(text);
     this.speaking = speaker;
     const done = () => { if (tok === this.token) this.speaking = null; onEnd?.(); };
@@ -107,7 +115,8 @@ export class Voice {
     done();
   }
 
-  baked(v, text) { return this.manifest[lineKey(v.voice, v.speed, text)]; }
+  // a recorded file for this line; while previewing the new voice, lines it hasn't recorded yet use the old recording
+  baked(v, text) { return this.manifest[lineKey(v.voice, v.speed, text)] || (v.fb ? this.manifest[lineKey(v.fb.voice, v.fb.speed, text)] : undefined); }
   // [{file} | {text}] covering the whole line, preferring the longest recorded runs of sentences
   plan(clean, v) {
     const whole = this.baked(v, clean);
@@ -127,8 +136,8 @@ export class Voice {
 
   // ---------------------------------------------------------------- read-along
   urlFor(text, speaker) {
-    const v = voiceFor(speaker), clean = tts.clean(text);
-    const baked = this.manifest[lineKey(v.voice, v.speed, clean)];
+    const v = this.cast(speaker), clean = tts.clean(text);
+    const baked = this.baked(v, clean);
     if (baked) return Promise.resolve(`./voices/${baked}`);
     return this.live ? this.fetchLive(clean, v) : Promise.resolve(null);
   }
@@ -140,7 +149,7 @@ export class Voice {
     if (!this.enabled) return 'silent';
     this.stop();
     const tok = ++this.token;
-    const v = voiceFor(speaker), clean = tts.clean(text);
+    const v = this.cast(speaker), clean = tts.clean(text);
     this.speaking = speaker;
     const url = await this.urlFor(text, speaker);
     if (tok !== this.token) return 'stopped';

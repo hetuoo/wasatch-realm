@@ -85,7 +85,7 @@ async function verifyKey() {
     else console.error('[npc] could not verify the API key:', e.message);
   }
 }
-if (!process.env.NPC_MOCK) verifyKey();
+if (!process.env.NPC_MOCK && !PUBLIC) verifyKey();
 
 // Stable world lore: identical on every request so it can be prompt-cached.
 const LORE = `You voice non-player characters in "Wasatch Realm", a cozy low-poly fantasy adventure game set on the REAL terrain of Salt Lake County and Utah County, Utah, reimagined with a gentle old-world, medieval-frontier flavour (think classic fantasy RPG villages, but the places are real).
@@ -276,7 +276,7 @@ The child says: "${clip(b.message, 300)}"`;
   } catch { return { reply: null }; }
 }
 
-const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml' };
+const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
 
 const readBody = (req) => new Promise((resolve, reject) => {
   let raw = '';
@@ -285,12 +285,26 @@ const readBody = (req) => new Promise((resolve, reject) => {
   req.on('error', reject);
 });
 
+// Public: each visitor gets a small budget of live voice lines (recorded lines are plain files), and at most two
+// lines are spoken at once, so nobody can tie up this PC by asking it to talk all day.
+const ttsUse = new Map(); let ttsBusy = 0;
+setInterval(() => ttsUse.clear(), 60_000);
+const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
+
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+  let url;
+  try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
   if (url.pathname === '/api/tts' && req.method === 'POST') {
+    if (PUBLIC) {
+      const ip = clientIp(req), n = (ttsUse.get(ip) || 0) + 1;
+      ttsUse.set(ip, n);
+      if (n > 12 || ttsBusy >= 2) { res.writeHead(429); return res.end(); }
+    }
+    ttsBusy++;
+    res.on('close', () => ttsBusy--);
     try {
       const j = JSON.parse(await readBody(req));
-      const text = String(j.text || '').slice(0, 600);
+      const text = String(j.text || '').slice(0, PUBLIC ? 200 : 600);
       const el = EL_VOICES[j.voice];
       // Chatterbox (local, natural): only live when it runs on a GPU; on a CPU a line takes ~15 s, so use Kokoro instead
       if (/^cb_/.test(j.voice)) {
@@ -391,12 +405,17 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (STATIC_DIR) {
-    let fp = path.join(STATIC_DIR, decodeURIComponent(url.pathname));
-    if (!fp.startsWith(STATIC_DIR)) { res.writeHead(403); return res.end(); }
+    let fp;
+    try { fp = path.join(STATIC_DIR, decodeURIComponent(url.pathname)); } catch { res.writeHead(400); return res.end(); }
+    if (fp !== STATIC_DIR && !fp.startsWith(STATIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
     if (fs.existsSync(fp) && fs.statSync(fp).isDirectory()) fp = path.join(fp, 'index.html');
     if (fs.existsSync(fp)) {
-      res.writeHead(200, { 'content-type': MIME[path.extname(fp)] || 'application/octet-stream' });
-      return fs.createReadStream(fp).pipe(res);
+      // hashed build files and recorded voices never change under the same name; the page itself always revalidates
+      const forever = /^\/(assets|voices|data)\//.test(url.pathname) && !fp.endsWith('.json');   // manifests change
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp)] || 'application/octet-stream', 'content-length': fs.statSync(fp).size,
+        'cache-control': forever ? 'public, max-age=604800' : 'no-cache', 'x-content-type-options': 'nosniff' });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
     }
   }
   res.writeHead(404); res.end();

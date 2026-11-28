@@ -135,6 +135,8 @@ export class Net {
       case 'welcome':
         this.me = { id: m.id, name: m.name }; this.world = m.world; this.phrases = m.phrases; this.emotes = m.emotes; this.voiceAllowed = m.voice;
         for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride]); this.remotes.set(p.id, r); }
+        if (m.hour != null) this.g.sky.hour = m.hour;
+        for (const f of m.fires || []) this.g.crafting.spawnFire(f.x, f.z, f.left, true);
         this.setStatus('online');
         resolve?.({ ok: true, name: m.name, world: m.world });
         break;
@@ -151,6 +153,13 @@ export class Net {
       }
       case 'voice': { const r = this.remotes.get(m.id); if (r) { r.voice = m.on; r.tag.classList.toggle('mic', m.on); } this.syncPeers(); break; }
       case 'rtc': this.onRtc(m.from, m.d); break;
+      case 'fire': this.g.crafting.spawnFire(m.x, m.z, m.left, true); break;
+      case 'time': {
+        const s = this.g.sky; let d = m.hour - s.hour; d = ((d % 24) + 36) % 24 - 12;
+        if (m.skip || Math.abs(d) > 0.05) s.hour = m.hour;
+        if (m.skip) this.g.hud?.chat(`${m.skip === this.me?.name ? 'You' : m.skip} moved the clock on… ${s.clockText()}`, 'dim');
+        break;
+      }
     }
   }
 

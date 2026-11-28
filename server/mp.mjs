@@ -28,6 +28,8 @@ const nickname = () => `${ADJ[crypto.randomInt(ADJ.length)]} ${ANIMAL[crypto.ran
 const MAX_PER_WORLD = 40;
 const TICK_MS = 100;                     // world snapshots 10 times a second
 const MAX_SPEED = 120;                   // units/s (the Tacoma flat out), anything faster is a teleport
+const DAY_SECONDS = 24 * 60;            // same as the game's sky.dayLength: one in-game day = 24 real minutes
+const FIRE_LIFE = 120;                   // seconds a campfire burns (game/crafting.js)
 const LOOK_KEYS = ['skin', 'hair', 'hairStyle', 'tunic', 'pants', 'hat', 'hatColor', 'top', 'cape', 'beard', 'eyes', 'mouth', 'build', 'height', 'boots', 'scarf'];
 
 function freeroamPassword() {
@@ -54,6 +56,11 @@ const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} '\-]/gu, '').trim
 export function attachMultiplayer(server, { log = console.log } = {}) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
   const worlds = { school: new Map(), freeroam: new Map() };
+  // each world has one clock (everyone sees the same time of day) and its campfires
+  const clocks = { school: { hour: 9.5, t: Date.now() }, freeroam: { hour: 9.5, t: Date.now() } };
+  const hourOf = (W) => { const c = clocks[W]; return (c.hour + ((Date.now() - c.t) / 1000 / DAY_SECONDS) * 24) % 24; };
+  const fires = { school: [], freeroam: [] };   // { x, z, until (ms) }
+  const liveFires = (W) => (fires[W] = fires[W].filter((f) => f.until > Date.now())).map((f) => ({ x: f.x, z: f.z, left: (f.until - Date.now()) / 1000 }));
   let nextId = 1;
   const joinTries = new Map();         // ip -> failed password tries (cleared every 10 min)
   setInterval(() => joinTries.clear(), 600_000);
@@ -91,7 +98,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, yaw: 0, anim: 'idle', ride: null, voice: false, last: Date.now() };
         worlds[world].set(me.id, me);
         send(ws, { t: 'welcome', id: me.id, world, name: me.name, players: [...worlds[world].values()].filter((p) => p !== me).map(pub),
-          phrases: world === 'school' ? PHRASES : null, emotes: EMOTES, voice: world === 'freeroam' });
+          phrases: world === 'school' ? PHRASES : null, emotes: EMOTES, voice: world === 'freeroam', hour: hourOf(world), fires: liveFires(world) });
         broadcast(world, { t: 'join', p: pub(me) }, me);
         log(`[mp] ${world}: +${me.name} (${worlds[world].size})`);
         return;
@@ -118,6 +125,18 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           else if (W === 'freeroam' && typeof m.text === 'string' && m.text.trim()) broadcast(W, { t: 'say', id: me.id, text: m.text.trim().slice(0, 120) });
           break;
         }
+        case 'fire': {                                 // a campfire someone lit near themselves: everyone in the world sees it
+          const x = +m.x, z = +m.z;
+          if (![x, z].every(Number.isFinite) || Math.hypot(x - me.x, z - me.z) > 12) return;
+          if ((me.fireT || 0) > Date.now() - 2000) return;
+          me.fireT = Date.now();
+          liveFires(W);
+          if (fires[W].length >= 60) fires[W].shift();
+          fires[W].push({ x, z, until: Date.now() + FIRE_LIFE * 1000 });
+          broadcast(W, { t: 'fire', x, z, left: FIRE_LIFE }, me);
+          break;
+        }
+        case 'skip': if (W === 'freeroam') { const c = clocks[W]; c.hour = (hourOf(W) + 1) % 24; c.t = Date.now(); broadcast(W, { t: 'time', hour: c.hour, skip: me.name }); } break;
         case 'voice': if (W === 'freeroam') { me.voice = !!m.on; broadcast(W, { t: 'voice', id: me.id, on: me.voice }, me); } break;
         case 'rtc': {                                  // WebRTC signalling, freeroam only, to one other player in the same world
           if (W !== 'freeroam') return;
@@ -136,6 +155,9 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
     });
     ws.on('error', () => {});
   });
+
+  // keep everyone's clock in step (their own game runs the sky in between)
+  setInterval(() => { for (const W of Object.keys(worlds)) if (worlds[W].size) broadcast(W, { t: 'time', hour: hourOf(W) }); }, 5000);
 
   // snapshots: everyone's position, 10x a second, only to players in the same world
   setInterval(() => {

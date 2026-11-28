@@ -496,7 +496,11 @@ async function boot() {
     if (e.code === 'KeyM' && !g.dialogue.npc) { g.hud.toggleMap(); if (!g.hud.mapOpen && !g.ui.inMenus) g.controller.lock(); }
     if (e.code === 'KeyC') g.character.capePivot.visible = !g.character.capePivot.visible;
     if (e.code === 'Slash' || e.code === 'F1') { e.preventDefault(); document.body.classList.toggle('hints-off'); }
-    if (e.code === 'KeyT' && e.shiftKey) { g.sky.hour = (g.sky.hour + 1) % 24; g.hud.chat(`Time passes… ${g.sky.clockText()}`, 'dim'); }
+    if (e.code === 'KeyT' && e.shiftKey) {
+      // online the world has one shared clock: Free Roam players can move it on for everyone, the School World's runs by itself
+      if (g.net.online) { if (g.net.world === 'freeroam') g.net.send({ t: 'skip' }); else g.hud.chat('Everyone shares the clock in the School World.', 'dim'); }
+      else { g.sky.hour = (g.sky.hour + 1) % 24; g.hud.chat(`Time passes… ${g.sky.clockText()}`, 'dim'); }
+    }
     if (e.code === 'Escape' && g.hud.mapOpen) g.hud.toggleMap(false);
     // Esc / controller Start without a captured mouse: open the pause menu directly
     else if (e.code === 'Escape' && !document.pointerLockElement && !g.ui.inMenus && !g.sparkUI.open && menu.classList.contains('hidden')) { menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block'; }

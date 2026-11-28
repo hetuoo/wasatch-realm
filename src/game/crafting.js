@@ -190,6 +190,7 @@ export class Crafting {
       onComplete: () => {
         if (!P.remove(logId, 1)) return false;
         this.spawnFire(x, z);
+        g.net?.send({ t: 'fire', x, z });   // online: everyone in the world sees it
         P.skills.add('firemaking', burn.xp, P.xpBonus);
         emit('craft', { item: 'fire', skill: 'firemaking', count: 1 });
         g.hud.chat('The fire catches and the logs begin to burn.', 'good');
@@ -198,9 +199,11 @@ export class Crafting {
     });
   }
 
-  spawnFire(x, z) {
+  // life: seconds it burns; remote: lit by another player (online), so a nearby fire there isn't a duplicate
+  spawnFire(x, z, life = 120, remote = false) {
     const g = this.g;
-    if (this.fires.length >= 4) this.removeFire(this.fires[0]);
+    if (remote && this.fires.some((f) => Math.hypot(f.x - x, f.z - z) < 0.5)) return;
+    if (this.fires.length >= 12) this.removeFire(this.fires[0]);
     const y = g.terrain.heightAt(x, z);
     const grp = new THREE.Group();
     grp.add(this.fireGeo.clone());
@@ -217,12 +220,13 @@ export class Crafting {
     grp.add(light);
     grp.position.set(x, y, z);
     g.scene.add(grp);
-    const fire = { x, z, y, until: performance.now() / 1000 + 120, grp, flames, light, type: 'fire' };
+    const fire = { x, z, y, until: performance.now() / 1000 + life, grp, flames, light, type: 'fire' };
     this.fires.push(fire);
-    g.colliders.addCircle(x, z, 0.6);
+    fire.col = g.colliders.addCircle(x, z, 0.6);
   }
   removeFire(f) {
     this.g.scene.remove(f.grp);
+    if (f.col) f.col.off = true;   // burnt out: nothing left to bump into
     this.fires = this.fires.filter((x) => x !== f);
   }
 

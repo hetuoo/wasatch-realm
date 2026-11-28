@@ -451,7 +451,8 @@ async function boot() {
     const phrases = (n.phrases || PHR).map((t) => [t, n.phrases ? n.phrases.indexOf(t) : -1]);
     sayBox.innerHTML = `${on && free ? '<h4>Type</h4><input maxlength="120" placeholder="Say something… (Enter)">' : ''}${on ? `<h4 style="margin-top:${free ? 10 : 0}px">Say</h4>
       <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>` : ''}
-      <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>`;
+      <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>${on && n.remotes.size ? `<h4>Go to</h4><div class="row">${[...n.remotes.values()].map((r) => `<button data-go="${r.id}"></button>`).join('')}</div>` : ''}`;
+    sayBox.querySelectorAll('[data-go]').forEach((b) => { b.textContent = '📍 ' + (n.remotes.get(+b.dataset.go)?.name || ''); b.onclick = () => { n.goTo(+b.dataset.go); closeSay(); }; });
     sayBox.classList.add('on');
     g.sayOpen = true;               // releasing the mouse for the menu must not pause the game
     document.exitPointerLock?.();

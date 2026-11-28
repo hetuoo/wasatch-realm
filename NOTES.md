@@ -107,7 +107,9 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
 - Play online panel shows a live status; the world + password are remembered per browser (localStorage).
 - Say menu (T) sets `g.sayOpen` so releasing the mouse for it doesn't pause.
 - Test: `tools/flow16.mjs` (two players, both worlds, fake mic), `tools/flow17.mjs` (grown-up Adventure, Skye levels, T, joining Free Roam from the pause menu). URL `?world=school|freeroam&pass=...&name=...`.
-- Not yet: emote animations (shown as a bubble), remote players' ride models, TURN relay for voice.
+- Remote players show on their ride (truck/bike/scooter, SPECS build) and as blue minimap dots; T menu → Go to (teleport next to them). Before 2026-11-28 the client sent garage.driving (a boolean) so rides never synced.
+- Rocks have a height (collider.top/base): rides in the air pass over and can land on them; mined rubble is drivable.
+- Not yet: TURN relay for voice.
 
 ## Voices
 - Skye, the read-along narrator and the story narrator use **Chatterbox** (Resemble AI, MIT, free + local):

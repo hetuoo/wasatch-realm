@@ -38,8 +38,9 @@ export class Colliders {
     return [dx * c.cos - dz * c.sin, dx * c.sin + dz * c.cos];
   }
 
-  // Push a circle of radius r at (pos.x,pos.z) out of all colliders.
-  resolve(pos, r) {
+  // Push a circle of radius r at (pos.x,pos.z) out of all colliders. y (optional): the bottom of whatever is
+  // moving; colliders with a known top (rocks) are skipped when it is already above them (a truck in the air).
+  resolve(pos, r, y = -Infinity) {
     const seen = new Set();
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
       const arr = this.grid.get(this.key(Math.floor(pos.x / CELL) + di, Math.floor(pos.z / CELL) + dj));
@@ -47,6 +48,7 @@ export class Colliders {
       for (const c of arr) {
         if (seen.has(c) || c.off) continue;
         seen.add(c);
+        if (c.top !== undefined && y > c.top - 0.3) continue;
         if (c.type === 0) {
           const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = r + c.r;
           if (d < m && d > 1e-5) { pos.x = c.x + (dx / d) * m; pos.z = c.z + (dz / d) * m; }
@@ -80,6 +82,19 @@ export class Colliders {
       }
     }
     return false;
+  }
+
+  // the dome-shaped top of a rock under (x,z), counted only where `y` (the vehicle) is already on or above it
+  surfaceAt(x, z, y) {
+    let best = -Infinity;
+    for (const c of this.near(x, z)) {
+      if (c.off || c.top === undefined || c.type !== 0) continue;
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (d >= c.r) continue;
+      const h = c.base + (c.top - c.base) * Math.sqrt(1 - (d / c.r) ** 2);
+      if (y >= h - 0.3 && h > best) best = h;
+    }
+    return best;
   }
 
   platformHeight(x, z) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Character } from '../player/character.js';
 import { toCharacter } from '../player/looks.js';
+import { SPECS } from '../game/vehicles.js';
 
 // Online play. Two worlds (see server/mp.mjs):
 //   school    everyone; you appear as a nickname; emotes + preset phrases only.
@@ -30,10 +31,29 @@ class Remote {
     this.char = new Character(toCharacter(look || {}), { showCape: false });
     this.char.root.position.copy(this.pos);
     this.net.g.scene.add(this.char.root);
+    if (this.rideId) { const id = this.rideId; this.rideId = null; this.setRide(id); }   // new look while riding: sit the new body back in
+  }
+  // show the truck / bike / scooter they're on, with them in the seat (same seating as game/vehicles.js enter())
+  setRide(id) {
+    id = SPECS[id] ? id : null;
+    if (id === this.rideId) return;
+    const scene = this.net.g.scene, ch = this.char;
+    if (this.ride) { scene.remove(this.ride.root); this.ride = null; }
+    this.rideId = id;
+    if (!id) { scene.add(ch.root); ch.root.scale.setScalar(1); ch.seated = false; ch.ride = null; return; }
+    const S = SPECS[id], K = S.K(ch.size || 1), m = S.build({});
+    m.root.scale.setScalar(K);
+    for (const w of m.wheels) if (!w.onBody) w.steer.position.y = S.R;
+    scene.add(m.root);
+    m.body.add(ch.root);
+    ch.root.position.set(S.seat.x, S.stand ? S.seat.y : S.seat.y - (0.98 * (ch.size || 1)) / K + 0.04, S.seat.z);
+    ch.root.rotation.set(0, 0, 0); ch.root.scale.setScalar(1 / K);
+    ch.seated = S.kind === 'truck'; ch.ride = S.kind;
+    this.ride = { root: m.root, m, S, K };
   }
   push(t, s) { this.buf.push([t, ...s]); if (this.buf.length > 30) this.buf.shift(); }
   say(text) { const b = this.tag.querySelector('.bub'); b.textContent = text; this.tag.classList.add('talk'); this.bubT = 5; }
-  emote(e) { this.char.emote?.(e); this.say({ wave: '👋', cheer: '🎉', dance: '💃', sit: '🪑', point: '👉', laugh: '😄', heart: '❤️', thumbs: '👍' }[e] || '✨'); this.bubT = 2.5; }
+  emote(e) { this.char.emote(e); this.say({ wave: '👋', cheer: '🎉', dance: '💃', sit: '🪑', point: '👉', laugh: '😄', heart: '❤️', thumbs: '👍' }[e] || '✨'); this.bubT = 2.5; }
   update(dt, now) {
     // interpolate between the two snapshots around (now - DELAY)
     const t = now - DELAY, b = this.buf;
@@ -49,13 +69,21 @@ class Remote {
       let dy = c[4] - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       this.yaw += dy * Math.min(1, dt * 12);
       this.anim = c[5];
+      this.setRide(c[6]);
     }
-    const r = this.char.root;
-    r.position.copy(this.pos); r.rotation.y = this.yaw;
-    this.char.update(dt, { speed: this.speed, grounded: true, swimming: this.anim === 'swim', vy: 0, sprint: this.speed > 9 });
+    if (this.ride) {
+      const { root, m, S, K } = this.ride;
+      root.position.copy(this.pos); root.rotation.y = this.yaw;
+      for (const w of m.wheels) w.spin.rotation.x += (this.speed / ((m.R || S.R) * K)) * dt;
+      this.char.update(dt, { speed: 0, wind: S.kind !== 'truck' ? this.speed : 0, grounded: true, swimming: false, vy: 0, seated: S.kind === 'truck', ride: S.kind, steer: 0, crank: performance.now() / 300, kick: 0, air: false, coast: this.speed < 1 });
+    } else {
+      const r = this.char.root;
+      r.position.copy(this.pos); r.rotation.y = this.yaw;
+      this.char.update(dt, { speed: this.speed, grounded: true, swimming: this.anim === 'swim', vy: 0, sprint: this.speed > 9 });
+    }
     if (this.bubT > 0 && (this.bubT -= dt) <= 0) this.tag.classList.remove('talk');
   }
-  remove() { this.net.g.scene.remove(this.char.root); this.tag.remove(); }
+  remove() { if (this.ride) this.net.g.scene.remove(this.ride.root); this.net.g.scene.remove(this.char.root); this.tag.remove(); }
 }
 
 export class Net {
@@ -135,7 +163,7 @@ export class Net {
     this.sendT -= dt;
     if (this.online && this.sendT <= 0) {
       this.sendT = 0.1;
-      const g = this.g, c = g.controller, ride = g.garage?.driving;
+      const g = this.g, c = g.controller, ride = g.garage?.cur;
       const P = ride?.pos || c.pos;
       const tp = this.lastSent && Math.hypot(P.x - this.lastSent.x, P.z - this.lastSent.z) > 60;
       this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, tp: tp || undefined });
@@ -154,6 +182,17 @@ export class Net {
       r.tag.style.display = vis ? '' : 'none';
       if (vis) r.tag.style.transform = `translate(${((this.v.x + 1) / 2) * W}px, ${((1 - this.v.y) / 2) * H}px) translate(-50%, -100%) scale(${Math.max(0.6, Math.min(1, 40 / d))})`;
     }
+  }
+
+  // jump next to another player (the say menu's "Go to" buttons); the next state update is flagged as a teleport
+  goTo(id) {
+    const r = this.remotes.get(id), g = this.g;
+    if (!r) return false;
+    const a = Math.random() * Math.PI * 2, x = r.pos.x + Math.cos(a) * 6, z = r.pos.z + Math.sin(a) * 6;
+    if (g.garage?.cur) g.garage.cur.place(x, z, r.yaw);
+    else g.controller.teleport(x, z);
+    g.hud?.chat(`You went to ${r.name}.`, 'good');
+    return true;
   }
 
   // ------------------------------------------------------------------ talking (school: phrases; freeroam: text too)

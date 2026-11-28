@@ -488,7 +488,7 @@ class Ride {
     }
   }
   get two() { return this.spec.kind !== 'truck'; }
-  groundAt(x, z) { return Math.max(this.g.terrain.heightAt(x, z), this.g.colliders.platformHeight(x, z)); }
+  groundAt(x, z) { const col = this.g.colliders; return Math.max(this.g.terrain.heightAt(x, z), col.platformHeight(x, z), col.surfaceAt(x, z, this.pos.y)); }
   wheelPts() {
     const S = this.spec, K = this.K;
     return S.kind === 'truck' ? [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => [sx * S.track * K, sz * S.wheelbase * K]) : [[0, S.wheelbase * K], [0, -S.wheelbase * K]];
@@ -654,7 +654,7 @@ class Ride {
     let hit = null;
     S.collide.offs.forEach((o, i) => {
       const off = o * K, p = { x: this.pos.x + fx * off, z: this.pos.z + fz * off }, ox = p.x, oz = p.z;
-      col.resolve(p, S.collide.r[i] * K);
+      col.resolve(p, S.collide.r[i] * K, this.pos.y);
       const dx = p.x - ox, dz = p.z - oz;
       if (dx || dz) { this.pos.x += dx; this.pos.z += dz; hit = { x: (hit?.x || 0) + dx, z: (hit?.z || 0) + dz }; }
     });

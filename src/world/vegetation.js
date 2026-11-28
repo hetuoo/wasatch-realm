@@ -451,6 +451,7 @@ export class Vegetation {
           const type = r.ore || 'stone';
           const node = this.addNode({ kind: 'rock', type, x: r.x, y, z: r.z, radius: 1.1 * r.s, mesh: im, inst: idx, matrix: mtx.clone(), chunk, size: r.s });
           node.collider = this.colliders.addCircle(r.x, r.z, 1.1 * r.s);
+          node.collider.base = t.heightAt(r.x, r.z); node.collider.top = y + 1.45 * r.s;   // rocks have a top: rides can jump over / land on them
         });
         im.instanceMatrix.needsUpdate = true;
         im.computeBoundingSphere();
@@ -493,6 +494,7 @@ export class Vegetation {
     node.mesh.instanceMatrix.needsUpdate = true;
     if (node.farMesh) { node.farMesh.setMatrixAt(node.farInst, zero); node.farMesh.instanceMatrix.needsUpdate = true; }
     if (node.collider && node.kind === 'tree') node.collider.r *= 0.9;
+    if (node.collider && node.kind === 'rock') { node.collider.fullTop ??= node.collider.top; node.collider.top = node.collider.base + 0.25; }   // rubble: rides roll over it
     const pool = node.kind === 'tree' ? this.stumps : this.rubble;
     if (node.kind === 'tree' && (node.type === 'bush' || node.type === 'fruit')) {
       // bushes/fruit trees stay, they just lose their fruit
@@ -510,6 +512,7 @@ export class Vegetation {
 
   respawn(node) {
     node.alive = true;
+    if (node.collider?.fullTop !== undefined) node.collider.top = node.collider.fullTop;
     node.mesh.setMatrixAt(node.inst, node.matrix);
     node.mesh.instanceMatrix.needsUpdate = true;
     if (node.farMesh) { node.farMesh.setMatrixAt(node.farInst, node.farMatrix); node.farMesh.instanceMatrix.needsUpdate = true; }

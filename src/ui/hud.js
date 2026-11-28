@@ -280,6 +280,14 @@ export class HUD {
         ctx.strokeStyle = '#222'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(dx, dz, mk ? 4 : 2.5, 0, 7); ctx.fill(); ctx.stroke();
       }
+      // other online players: blue dots, pinned to the rim when far away
+      for (const r of this.g.net?.remotes?.values() || []) {
+        let dx = (r.pos.x - ctrl.pos.x) * scale2, dz = (r.pos.z - ctrl.pos.z) * scale2;
+        const l = Math.hypot(dx, dz), lim = S / 2 - 7;
+        if (l > lim) { dx *= lim / l; dz *= lim / l; }
+        ctx.fillStyle = '#5ab4ff'; ctx.strokeStyle = '#0d2a44'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(dx, dz, 4.5, 0, 7); ctx.fill(); ctx.stroke();
+      }
       const o = this.g.quests.objective();
       if (o && o.pos) {
         let dx = (o.pos.x - ctrl.pos.x) * scale2, dz = (o.pos.z - ctrl.pos.z) * scale2;

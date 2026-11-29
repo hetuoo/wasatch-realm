@@ -43,6 +43,8 @@ export const SKYE_LINES = {
   studyStart: ['School first, then adventure! I’ll lead the way. Let’s go!'],
   howNext: ['Press N anytime, or say "Skye, take me to the next thing," and I’ll lead the way! Press N again to stop me.'],
   notNow: ['Okay! Press N when you’re ready, and I’ll lead the way.'],
+  schoolBreak: ['Okay, a quick break! I’ll lead us to the next lesson in a minute. Press N to go now.'],
+  schoolBack: ['Hey, this way! School first, then the whole realm is yours.', 'Wait for me! Our next lesson is over here.', 'Let’s finish today’s lessons first. Follow me!'],
   exploring: ['Off exploring? Have fun! Press N when you want me to lead again.'],
   arriveClue: ['There it is! Walk into the glowing feather!'],
   keepStreak: ['One lesson keeps your flame burning. Let’s go!'],
@@ -417,16 +419,16 @@ export class Guide {
   // One action: work out the best next thing and go. Quizzes start right away; tips are explained.
   leadNext(opts = {}) {
     const n = this.next(opts);
-    if (!n) { this.say(T.caughtUp); return; }
-    this.go(n);
+    if (!n) { this.say(T.caughtUp, { now: true }); return; }
+    this.go(n, { now: true });
   }
-  go(n) {
+  go(n, { now = false } = {}) {
     this.lastSubject = n.subject; this.minD = Infinity;
     this.hide();
     this.path = null; this.pointing = null;
-    if (n.kind === 'quiz') { this.say(n.say, { hold: 3000 }); setTimeout(() => this.quiz(n.subject), 1600); return; }
+    if (n.kind === 'quiz') { this.say(n.say, { hold: 3000, now }); setTimeout(() => this.quiz(n.subject), 1600); return; }
     if (n.kind === 'story') { this.target = null; const i = this.spk?.chapterWaiting(); if (i >= 0) this.g.sparkUI.showStory(i); return; }
-    if (n.kind === 'tip' || n.x == null) { this.target = null; this.say(n.say || n.text, { hold: 8000 }); return; }
+    if (n.kind === 'tip' || n.x == null) { this.target = null; this.say(n.say || n.text, { hold: 8000, now }); return; }
     const p = this.g.controller.pos;
     const far = Math.hypot(n.x - p.x, n.z - p.z);
     // long trip? hop through the waystones
@@ -437,21 +439,32 @@ export class Guide {
         this.final = n;
         this.target = { kind: 'waystone', x: from.x, z: from.z, text: `Travel by waystone to ${to.town.name}`, say: `${T.farTrip} ${T.waystoneFrom(from.town.name)} ${T.waystoneTo(to.town.name)}` };
         this.arrived = false;
-        this.say(this.target.say, { hold: 9000 });
+        this.say(this.target.say, { hold: 9000, now });
         return;
       }
     }
     this.final = null;
     this.target = n;
-    this.arrived = false; this.minD = Infinity;
-    this.say(n.say || pick(SKYE_LINES.lost), { hold: 6000 });
+    this.arrived = false; this.minD = Infinity; this.callbacks = 0;
+    // school time: say how much is left, so there's always a finish line in sight
+    const st = this.study(), left = st.active ? this.lessonsLeft() : 0;
+    const line = n.say || pick(SKYE_LINES.lost);
+    this.say(left > 0 && n.why === 'learn' ? `${line} ${left === 1 ? 'Just 1 more lesson' : `${left} more lessons`}, then free adventure!` : line, { hold: 6000, now, spoken: line });
   }
+  lessonsLeft() { return this.L.trail().reduce((a, t) => a + Math.max(0, t.goal - t.done), 0); }
   stopLeading() { this.target = null; this.final = null; this.cd = null; this.path = null; }
   // the player said "stop" (N, the ✕ / Not now buttons, or just walking off somewhere else): stop, and don't
   // start leading again by herself for a few minutes (Study Time included)
   dismiss(why = 'asked') {
-    this.stopLeading(); this.pend = null; this.cool = 180; this._nextHTML = null;
-    this.say(why === 'walk' ? SKYE_LINES.exploring[0] : SKYE_LINES.notNow[0], { hold: 4000 });
+    this.stopLeading(); this.pend = null; this._nextHTML = null;
+    if (this.study().active) {   // school time: a short break, then she comes back for you
+      this.schoolAt = this.t + (why === 'walk' ? 30 : 60);
+      this.cool = 0;
+      this.say(SKYE_LINES.schoolBreak[0], { hold: 4500, now: true });
+      return;
+    }
+    this.cool = 180;
+    this.say(why === 'walk' ? SKYE_LINES.exploring[0] : SKYE_LINES.notNow[0], { hold: 4000, now: true });
   }
   leadClue() { const c = this.spk?.currentClue(); if (c) this.go({ kind: 'place', why: 'clue', x: c.x, z: c.z, text: `🪶 Find ${c.name} near ${c.place}`, say: STORY_LINES.followFeather }); }
 
@@ -480,7 +493,31 @@ export class Guide {
   // ======================================================================= talking
   // text = what the bubble shows; spoken = what she says (defaults to text; lines with the child's name pass a
   // name-free version so every word can come from the pre-recorded voice). Returns when she's done talking.
-  say(text, { buttons = [], speak = true, hold = 9000, spoken, spot = false } = {}) {
+  //
+  // She never talks over herself or anyone else: if someone is speaking, a new line waits its turn (bubble and voice
+  // together) and plays when they finish; ambient remarks (spot) are simply skipped. Lines the player asked for, and
+  // warnings, pass `now` and speak at once.
+  say(text, opts = {}) {
+    let { buttons = [], speak = true, spot = false, now = false } = opts;
+    const lvl = skyeLevel(this.g.profile);
+    if (lvl === 'light' || (lvl === 'medium' && spot)) speak = false;
+    if (speak && !now && this.g.voice.enabled && (this.g.voice.speaking || this.speakingSoon)) {
+      if (spot) return Promise.resolve();
+      return new Promise((res) => {
+        this.sayQ = (this.sayQ || []).filter((q) => q.text !== text).slice(-1);   // at most two waiting; the newest matter most
+        this.sayQ.push({ text, opts, t: this.t, res });
+      });
+    }
+    return this._say(text, opts);
+  }
+  // play the next waiting line once everyone is quiet (called every frame)
+  pumpSay() {
+    if (!this.sayQ?.length || this.g.voice.speaking || this.speakingSoon) return;
+    const q = this.sayQ.shift();
+    if (this.t - q.t > 14) { q.res(); return; }      // too old to still make sense
+    this._say(q.text, q.opts).then(q.res);
+  }
+  _say(text, { buttons = [], speak = true, hold = 9000, spoken, spot = false } = {}) {
     // Skye's level: light = text only; medium = no voice for her running commentary; heavy = she says everything
     const lvl = skyeLevel(this.g.profile);
     if (lvl === 'light' || (lvl === 'medium' && spot)) speak = false;
@@ -493,7 +530,10 @@ export class Guide {
     clearTimeout(this.hideT);
     this.hideT = setTimeout(() => this.hide(), buttons.length ? hold * 2 : hold);
     this.g.hud.sfx('chirp');
-    return speak ? this.g.voice.say(spoken ?? text, 'skye') : Promise.resolve();
+    if (!speak) return Promise.resolve();
+    // voice.speaking is set right away, but guard the gap anyway so two lines in one frame don't race
+    this.speakingSoon = true; setTimeout(() => (this.speakingSoon = false), 60);
+    return this.g.voice.say(spoken ?? text, 'skye');
   }
   pressBubble(i = 0) { const b = this.bubbleButtons?.[i]; if (!b) return false; this.hide(); b.fn?.(); return true; }
   hide() { this.bubble.classList.remove('on'); this.attention = 0; this.bubbleButtons = null; }
@@ -672,7 +712,7 @@ export class Guide {
     if (action === 'lead' || action === 'show') { this.toggleChat(false); this.leadNext(); return; }
     if (action === 'other') { this.toggleChat(false); this.leadNext({ other: true }); return; }
     if (action === 'fun') { this.toggleChat(false); this.go(this.next({ fun: true })); return; }
-    this.g.voice.say(reply, 'skye');
+    this.say(reply, { now: true, hold: 7000 });
     if (action === 'quiz') setTimeout(() => { this.toggleChat(false); this.quiz(this.next()?.subject || this.weakestSubject()); }, 1500);
     if (action === 'next') { const n = this.next(); if (n) setTimeout(() => this.offer(n), 600); }
   }
@@ -777,13 +817,13 @@ export class Guide {
     if (g.voice.speaking || this.cd || this.bubble.classList.contains('on')) return;
     const quiet = this.chat === 'quiet', gap = this.chat === 'some' ? 35 : 14;
     const since = this.t - this.lastTalk;
-    const say = (key, text, at) => { this.mark(key); if (at) this.point(at.x, at.z, at.r || 1); this.say(text, { hold: 5500, spot: true }); return true; };
+    const say = (key, text, at, now = false) => { this.mark(key); if (at) this.point(at.x, at.z, at.r || 1); this.say(text, { hold: 5500, spot: !now, now }); return true; };
     // 1. things that matter right now (always)
-    if (P.hp / P.maxHp < 0.4 && !this.seen('hurt', 90)) return say('hurt', T.hurt);
+    if (P.hp / P.maxHp < 0.4 && !this.seen('hurt', 90)) return say('hurt', T.hurt, null, true);
     for (const c of g.creatures.list) {
       if (!c.alive || (c.def.behavior !== 'aggressive' && c.def.behavior !== 'boss')) continue;
       const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
-      if (d < Math.max(14, (c.def.aggro || 10) + 4) && !this.seen('danger:' + c.defId, 75)) return say('danger:' + c.defId, T.danger(c.def.name), { x: c.pos.x, z: c.pos.z, r: 1.2 });
+      if (d < Math.max(14, (c.def.aggro || 10) + 4) && !this.seen('danger:' + c.defId, 75)) return say('danger:' + c.defId, T.danger(c.def.name), { x: c.pos.x, z: c.pos.z, r: 1.2 }, true);
     }
     // a new town or a summit (always nice)
     const reg = g.hud.regionAt(p.x, p.z, p.y)?.name;
@@ -934,7 +974,12 @@ export class Guide {
       if (this.arrived && d > 40 && this.target.kind !== 'waystone') this.arrived = false;
       // heading clearly somewhere else (30 units further than the closest you've come)? she stops leading
       this.minD = Math.min(this.minD ?? d, d);
-      if (d > this.minD + 30 && Math.hypot(c.vel.x, c.vel.z) > 2 && !g.passenger) { this.dismiss('walk'); return; }
+      if (d > this.minD + 30 && Math.hypot(c.vel.x, c.vel.z) > 2 && !g.passenger) {
+        if (st.active && (this.callbacks || 0) < 3) {   // school time: call them back (three times) before taking a break
+          this.callbacks = (this.callbacks || 0) + 1; this.minD = d;
+          this.say(SKYE_LINES.schoolBack[(this.callbacks - 1) % SKYE_LINES.schoolBack.length], { hold: 4500, now: true });
+        } else { this.dismiss('walk'); return; }
+      }
       const lp = this.leadPoint(p, tp, d);
       want = new THREE.Vector3(lp.x, 0, lp.z);
       want.y = Math.max(g.terrain.heightAt(want.x, want.z), p.y) + 2.6 + Math.sin(this.t * 3) * 0.2;
@@ -985,6 +1030,7 @@ export class Guide {
     this.el.classList.toggle('alert', !!this.attention);
     this.renderHUD();
 
+    this.pumpSay();
     // ---- nudges and Study Time auto-leading
     const busy = g.challenge.open || g.dialogue.npc || g.ui.modalOpen || g.sparkUI?.open || g.dead || g.combat.inCombatT > 0 || this.chatEl.classList.contains('on') || g.ears?.listening || g.hud.mapOpen;
     if (busy) { if (this.cd) this.cd.end = Math.max(this.cd.end, this.t + 1.5); if (this.pend != null) this.pend = Math.max(this.pend, this.t + 0.6); return; }
@@ -1005,13 +1051,13 @@ export class Guide {
         if (n && n.kind === 'tip') { this.go(n); return; }
       }
     }
-    if (this.cool > 0) return;
-    if (st.active && !this.target) {
-      this.cool = 25;
+    // School time: whenever she isn't leading, she counts down on the Next card and takes you to the next lesson by
+    // herself, no N needed (N / Not now = a one-minute break; walking off = she calls you back, then a short break)
+    if (st.active && !this.target && this.t >= (this.schoolAt || 0)) {
       const n = this.next();
-      if (n) this.go(n);
-      return;
+      if (n && n.why !== 'fun') { this.schoolAt = this.t + 6; this.startCountdown(n); return; }
     }
+    if (this.cool > 0) return;
     if (this.target) return;
     const idle = (Date.now() - this.lastLearn) / 1000;
     const limit = this.focused ? 120 : 240;

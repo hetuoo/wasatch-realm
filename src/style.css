@@ -243,6 +243,8 @@ button.wide { width: 100%; margin-top: 8px; }
 .card .opts { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; font-size: 13px; font-weight: 800; margin-top: 8px; }
 .card .opts label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
 #tb-atk { right: 116px; bottom: 116px; }
+#tb-dodge { right: 196px; bottom: 40px; }
+body.driving #tb-dodge { display: none; }
 #tb-pack { right: 92px; bottom: 210px; width: 54px; height: 54px; font-size: 22px; }
 @media (max-width: 640px) {
   #panel { right: 6px; left: 6px; width: auto; bottom: 80px; }
@@ -1248,3 +1250,18 @@ body.adventure #tb-study, body.adventure #hints .school, body.adventure #panel .
 .mp-tag .st:empty { display: none; }
 .mp-tag .st.free { color: #c8ffc0; } .mp-tag .st.adv { color: #ffe3a8; }
 .mp-tag.talking .nm { border-color: #ff6a5a; box-shadow: 0 0 0 2px rgba(255, 106, 90, .5); } .mp-tag.talking .nm::before { content: '🔊 '; }
+
+/* ---- boss bar (game/boss.js) */
+#bossbar { position: absolute; top: 56px; left: 50%; transform: translateX(-50%) translateY(-12px); width: min(560px, 80vw); opacity: 0; pointer-events: none; transition: opacity .4s, transform .4s; text-align: center; }
+#bossbar.on { opacity: 1; transform: translateX(-50%); }
+#bossbar .bb-name { font-family: var(--display); font-size: 26px; color: #ffe9c2; text-shadow: 0 2px 0 #2a1a0e, 0 0 18px rgba(0,0,0,.6); letter-spacing: .02em; }
+#bossbar .bb-track { position: relative; height: 18px; margin-top: 4px; border-radius: 3px; background: rgba(20,12,8,.8); border: 2px solid #c79d55; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,.45); }
+#bossbar .bb-track i { position: absolute; left: 0; top: 0; bottom: 0; display: block; }
+#bossbar .bb-lag { background: #ffd9a0; z-index: 1; }
+#bossbar .bb-fill { background: linear-gradient(#e0603a, #a8321c); z-index: 2; transition: width .12s; }
+#bossbar .bb-track b { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,233,194,.7); z-index: 3; }
+#bossbar .bb-n1 { left: 66%; } #bossbar .bb-n2 { left: 33%; }
+#bossbar .bb-sub { margin-top: 3px; font: 800 13px Figtree; color: #ffd9a0; text-shadow: 0 1px 2px #000; min-height: 17px; }
+#bossbar.rage .bb-fill { background: linear-gradient(#ff3a20, #b01a0a); animation: pulse .5s infinite alternate; }
+#bossbar.dazed .bb-track { border-color: #ffe36b; box-shadow: 0 0 18px rgba(255,227,107,.7); }
+#bossbar.dazed .bb-sub { color: #ffe36b; font-size: 15px; }

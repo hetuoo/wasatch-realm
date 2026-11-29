@@ -494,8 +494,19 @@ export class Character {
     setA(AL.el, 'x', tgt.le); setA(AR.el, 'x', tgt.re);
     setA(this.torso, 'y', tgt.torsoY); setA(this.torso, 'x', tgt.torsoX);
     set(this.head, 'x', tgt.headX); set(this.head, 'y', tgt.headY);
-    set(this.body, 'x', lean + tilt);
-    this.body.position.y += (bodyY - this.body.position.y) * k;
+    if (this.dodge > 0) {
+      // dodge roll: tuck and somersault forward around the middle of the body
+      const th = this.dodge * Math.PI * 2, h = 0.95;
+      Object.assign(tgt, { lh: 1.6, rh: 1.6, lk: 2.0, rk: 2.0, la: 1.2, ra: 1.2, le: -1.4, re: -1.4, headX: 0.5 });
+      this.body.rotation.x = th;
+      this.body.position.y = h - h * Math.cos(th) + Math.sin(this.dodge * Math.PI) * 0.15;
+      this.body.position.z = -h * Math.sin(th);
+      this._rolled = true;
+    } else {
+      if (this._rolled) { this._rolled = false; this.body.rotation.x = 0; this.body.position.z = 0; }
+      set(this.body, 'x', lean + tilt);
+      this.body.position.y += (bodyY - this.body.position.y) * k;
+    }
     const flap = Math.min((s.wind ?? s.speed) / 12, 1);
     // cape: trails BEHIND you (positive x tips the hem backward), the lower half ripples a beat later
     const sw = Math.sin(this.t * (6 + flap * 6));

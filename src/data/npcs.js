@@ -171,6 +171,13 @@ export const NPCS = [
     persona: 'Stubborn keeper of the old Stagecoach Inn at Fairfield, refusing to leave even with bandits camped among the ruins of Camp Floyd. Fearless, sarcastic, hospitable.',
     lines: ['Bandits? I’ve had worse guests.', 'The Stagecoach Inn served soldiers, riders and rascals. Still does.'],
   },
+  // ------------------------------------------------------------------ Kamas: the Bigfoot story (game/boss.js)
+  {
+    id: 'bertie', name: 'Bigfoot Hunter Bertie', town: 'Kamas', spot: 'plaza', role: 'quest',
+    outfit: { tunic: 0x4a6a3a, tunicDark: 0x2f4a24, hat: 'explorer', hatColor: 0x6a5030, hair: 0xb8b0a0, hairStyle: 'short', beard: true, pants: 0x5a4a32, pack: true, scarf: 0xc84a2a },
+    persona: 'Excitable, kind old tracker at the gateway to the High Uintas who has spent forty years looking for Bigfoot. Everyone laughs at him. He keeps plaster, a tape measure and a notebook in every pocket. Believes Bigfoot is shy and gentle unless pushed, and wants proof, not a trophy.',
+    lines: ['Forty years I’ve looked. Forty! And I’ve seen the tracks. I have SEEN them.', 'The Uintas are big, friend. Big enough to hide something big.', 'Bigfoot isn’t a monster. He’s a neighbour we haven’t met yet.'],
+  },
 ];
 
 export const FIRST_NAMES = ['Ada', 'Brigham', 'Cora', 'Dell', 'Eliza', 'Ferris', 'Gwen', 'Hyrum', 'Ivy', 'Jedediah', 'Kit', 'Lark', 'Mabel', 'Nephi', 'Opal', 'Parley', 'Quinn', 'Reva', 'Silas', 'Tilly', 'Uriah', 'Vera', 'Wells', 'Zina', 'Amos', 'Bea', 'Cyril', 'Dot', 'Enoch', 'Fern', 'Gideon', 'Hattie', 'Ira', 'June', 'Lorin', 'Mercy', 'Orson', 'Pearl', 'Rulon', 'Sadie', 'Thad', 'Wilma'];
@@ -192,4 +199,5 @@ export const VILLAGER_LINES = [
   'If you hear knocking in an old mine, that’s the tommyknockers. Leave a crust of bread.',
   'Fresh snow on Timp already. Winter’s coming.',
   'I’d walk to Park City if the canyon weren’t so steep.',
+  'Old Bertie in Kamas swears Bigfoot lives up in the Uintas. Says he’s seen footprints as long as your arm!',
 ];

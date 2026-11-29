@@ -5,6 +5,7 @@ import { TOWNS } from '../world/towns.js';
 import { item } from './items.js';
 import { emit } from './events.js';
 import { clamp, smooth } from '../util/noise.js';
+import { BIGFOOT, buildBigfoot } from './boss.js';
 
 // ---------------------------------------------------------------------------
 // Creature definitions. behavior: flee | neutral (fights back) | aggressive | boss
@@ -51,6 +52,7 @@ export const CREATURES = {
     drops: [['bones', 1, 1, 1]] },
   leviathan: { name: 'The Bonneville Leviathan', lvl: 45, hp: 420, speed: 0, run: 0, behavior: 'boss', aggro: 40, radius: 3.2, dmg: [7, 15], atk: 2.2, reach: 9, boss: true,
     model: { kind: 'serpent' }, drops: [['coins', 400, 400, 1]] },
+  bigfoot: BIGFOOT,   // a real boss fight: game/boss.js
 };
 
 // ---------------------------------------------------------------------------
@@ -237,13 +239,14 @@ class Creature {
     } else if (m.kind === 'bird') this.parts = buildBird(m, this.material);
     else if (m.kind === 'snake') this.parts = buildSnake(m, this.material);
     else if (m.kind === 'serpent') this.parts = buildSerpent(this.material);
+    else if (m.kind === 'bigfoot') this.parts = buildBigfoot(this.material);
     else this.parts = buildQuad(m, this.material);
     this.root = this.parts.root;
     this.root.position.copy(this.pos);
     if (m.kind === 'snake') this.trail = Array.from({ length: 10 }, () => this.pos.clone());
   }
 
-  get maxHp() { return this.def.hp; }
+  get maxHp() { return this.hpMax || this.def.hp; }
   get height() { return this.parts.height; }
 }
 
@@ -346,6 +349,7 @@ export class Creatures {
       c.root.visible = vis;
       if (!vis) continue;
       if (!c.alive) { this.updateDead(c, dt); continue; }
+      if (c.def.ai && g.bosses) { c.flash = Math.max(0, c.flash - dt * 4); c.lunge = Math.max(0, c.lunge - dt * 3); if (dist < 200) g.bosses.update(c, dt, dist); continue; }   // bosses run their own fight
       if (dist > 160 && c.state !== 'return') { this.animate(c, dt); continue; }
       const d = c.def;
       c.atkTimer = Math.max(0, c.atkTimer - dt);
@@ -461,6 +465,7 @@ export class Creatures {
   }
 
   updateDead(c, dt) {
+    if (c.def.ai && this.g.bosses) { if (this.g.bosses.updateDead(c, dt)) this.remove(c); return; }
     c.deadT += dt;
     if (c.char) { c.char.ko = Math.min(1, c.char.ko + dt * 3); c.char.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0 }); }
     else {
@@ -507,6 +512,7 @@ export class Creatures {
     const maxHit = Math.floor(2 + P.attack * 0.6 + P.skills.level('combat') * 0.35);
     let dmg = Math.random() < hitChance ? 1 + Math.floor(Math.random() * maxHit) : 0;
     if (dmg && g.world) dmg = Math.round(dmg * g.world.damageBonus(c.defId));
+    if (c.def.ai && g.bosses) dmg = g.bosses.adjust(c, dmg);   // double while he's dazed, none while he roars
     dmg = Math.min(dmg, c.hp);
     c.hp -= dmg;
     c.flash = dmg > 0 ? 1 : 0;
@@ -522,6 +528,7 @@ export class Creatures {
       if (c.def.hp < 50 && c.def.behavior !== 'boss') { c.pos.x += Math.sin(facing) * 0.5; c.pos.z += Math.cos(facing) * 0.5; }
     } else g.hud.sfx('miss');
     if (c.hp <= 0) this.kill(c);
+    else if (c.def.ai && g.bosses) g.bosses.afterHit(c);
     return c;
   }
 
@@ -537,6 +544,7 @@ export class Creatures {
       if (P.add(id, n)) loot.push(`${n > 1 ? n + ' ' : ''}${item(id).name.toLowerCase()}`);
     }
     emit('kill', { creature: c.defId, id: c.id, tag: c.tag, x: c.pos.x, z: c.pos.z });
+    if (c.def.ai && g.bosses) { g.bosses.defeated(c); if (loot.length) g.hud.chat(`Bigfoot leaves you a gift: ${loot.join(', ')}.`, 'good'); return; }
     g.hud.chat(`You defeat the ${c.def.name.toLowerCase()}.${loot.length ? ' Loot: ' + loot.join(', ') + '.' : ''}`, 'good');
     g.hud.sfx('get');
   }
@@ -590,6 +598,7 @@ export class Combat {
   damagePlayer(dmg, src) {
     const g = this.g, P = g.player;
     if (g.dead || g.garage?.driving) return;   // safe inside the truck
+    if (g.controller.dodgeT > 0) { const p = g.controller.pos; g.overlay.hitsplat(p.x, p.y + 2.1, p.z, 0, 'player'); return; }   // mid-roll: untouchable
     P.hp = Math.max(0, P.hp - dmg);
     this.inCombatT = 6;
     const p = g.controller.pos;

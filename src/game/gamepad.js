@@ -6,7 +6,7 @@
 //   B goes back (Esc), right stick scrolls.  Button presses become the same key events the keyboard sends,
 //   so everything that works with keys works with a controller.
 const DEAD = 0.18;
-const WORLD = { 0: 'Space', 2: 'KeyE', 7: 'KeyF', 6: 'KeyQ', 4: 'KeyB', 5: 'KeyI', 8: 'KeyM', 9: 'Escape', 12: 'KeyJ', 13: 'KeyP', 14: 'KeyK', 15: 'KeyG' };
+const WORLD = { 0: 'Space', 2: 'KeyE', 7: 'KeyF', 6: 'KeyQ', 4: 'KeyB', 1: 'KeyX', 5: 'KeyI', 8: 'KeyM', 9: 'Escape', 12: 'KeyJ', 13: 'KeyP', 14: 'KeyK', 15: 'KeyG' };
 const HOLD = new Set(['Space', 'KeyF']);   // held down (jump height, attack) instead of tapped
 
 export class Gamepad {

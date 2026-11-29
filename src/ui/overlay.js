@@ -57,7 +57,7 @@ export class Overlay {
 
     // creature labels + HP
     for (const c of g.creatures.list) {
-      if (!c.alive || !c.root.visible) continue;
+      if (!c.alive || !c.root.visible || c.def.ai) continue;   // bosses with a fight have the big boss bar instead
       const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
       const show = d < 16 || (c.hp < c.maxHp && d < 45) || (c.def.boss && d < 60);
       if (!show) continue;

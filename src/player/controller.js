@@ -46,7 +46,10 @@ export class Controller {
     });
     dom.addEventListener('mousedown', (e) => {
       if (this.locked && e.button === 0) this.onAttack?.();
+      if (this.locked && e.button === 2) this.dodge();     // right mouse: dodge roll
     });
+    // X (and B on a controller): dodge roll
+    addEventListener('keydown', (e) => { if (e.code === 'KeyX' && !e.repeat && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) this.dodge(); });
     // drag-to-look fallback when pointer lock isn't available
     let drag = null;
     dom.addEventListener('mousedown', (e) => { if (!this.locked && e.button === 2) drag = { x: e.clientX, y: e.clientY }; });
@@ -114,7 +117,7 @@ export class Controller {
       b.addEventListener('touchstart', (e) => { e.preventDefault(); this.keys.add(code); dispatchEvent(new KeyboardEvent('keydown', { code })); });
       b.addEventListener('touchend', (e) => { e.preventDefault(); this.keys.delete(code); });
     };
-    hold('tb-jump', 'Space'); hold('tb-act', 'KeyE'); hold('tb-map', 'KeyM'); hold('tb-atk', 'KeyF'); hold('tb-pack', 'KeyI'); hold('tb-study', 'KeyQ');
+    hold('tb-jump', 'Space'); hold('tb-act', 'KeyE'); hold('tb-map', 'KeyM'); hold('tb-atk', 'KeyF'); hold('tb-dodge', 'KeyX'); hold('tb-pack', 'KeyI'); hold('tb-study', 'KeyQ');
   }
 
   teleport(x, z) {
@@ -168,7 +171,7 @@ export class Controller {
     else this.stamina = Math.min(1, this.stamina + dt / (moving ? 7 : 4));
     if (this.stamina <= 0) this.exhausted = true;
 
-    const walk = k.has('ControlLeft') || k.has('KeyX');
+    const walk = k.has('ControlLeft');
     let speed = (this.swimming ? 4.2 : this.sprint ? 15 : walk ? 3.2 : 8.5) * (this.sprint ? 1 : Math.max(analog, 0.35));
     if (this.slowed) speed *= 0.6;
     // slope: slow going uphill, a bit faster downhill (sampled smoothly over 2 units)
@@ -184,6 +187,16 @@ export class Controller {
     const a = 1 - Math.exp(-accel * dt);
     this.vel.x += (targetVx - this.vel.x) * a;
     this.vel.z += (targetVz - this.vel.z) * a;
+    // dodge roll: a quick burst along the chosen direction; untouchable while it lasts (game/creatures.js Combat)
+    this.dodgeCool = Math.max(0, (this.dodgeCool || 0) - dt);
+    if (this.dodgeT > 0) {
+      if (!this.dodgeDir) this.dodgeDir = moving ? { x: dx, z: dz } : { x: -Math.sin(this.facing), z: -Math.cos(this.facing) };
+      const k = this.dodgeT / 0.36;
+      this.vel.x = this.dodgeDir.x * (9 + 13 * k); this.vel.z = this.dodgeDir.z * (9 + 13 * k);
+      this.dodgeT = Math.max(0, this.dodgeT - dt);
+      this.char.dodge = 1 - k;
+      if (this.dodgeT === 0) { this.dodgeDir = null; this.char.dodge = 0; }
+    }
 
     // jump / gravity
     this.coyote -= dt;
@@ -291,7 +304,19 @@ export class Controller {
     const minY = this.room ? this.room.floorY + 0.3 : this.t.heightAt(c.x, c.z) + 0.5;
     if (c.y < minY) c.y = minY;
     if (this.room && c.y > this.room.ceiling) c.y = this.room.ceiling;   // indoors: stay under the ceiling
+    // screen shake (boss slams, big hits)
+    if (this.shake > 0.01) {
+      const s = this.shake;
+      c.x += (Math.random() - 0.5) * s; c.y += (Math.random() - 0.5) * s; c.z += (Math.random() - 0.5) * s;
+      this.shake *= Math.exp(-dt * 6);
+    } else this.shake = 0;
     this.cam.position.copy(c);
     this.cam.lookAt(head);
+  }
+  dodge() {
+    if (!this.enabled || this.dodgeT > 0 || this.dodgeCool > 0 || this.swimming || this.room || this.stamina < 0.12) return;
+    this.dodgeT = 0.36; this.dodgeCool = 0.75; this.dodgeDir = null;
+    this.stamina = Math.max(0, this.stamina - 0.12);
+    this.onDodge?.();
   }
 }

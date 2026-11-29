@@ -249,7 +249,7 @@ export class Quests {
           const c = g.creatures.spawn(st.creature, pl.x, pl.z, { tag: st.tag });
           this.spawned.set(st.tag, c);
           if (st.creature === 'leviathan') { g.hud.showBanner('The Bonneville Leviathan', 'The lake remembers'); g.hud.sfx('boss'); }
-          else g.hud.chat('The air turns cold and wet. Something rises from the stone...', 'warn');
+          else g.hud.chat(c.def.spawnLine || 'The air turns cold and wet. Something rises from the stone...', 'warn');
         } else if (live && !near && live.alive) {
           g.creatures.remove(live); this.spawned.delete(st.tag);
         }

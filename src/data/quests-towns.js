@@ -461,6 +461,66 @@ export const TOWN_QUESTS = [
     ],
     rewards: { coins: 200, xp: { vitality: 700 } },
   },
+  // ============================================================================= Kamas: Bigfoot Hunter Bertie (the Bigfoot boss)
+  {
+    id: 'bf_tracks', title: 'Big Feet', giver: 'bertie', tier: 'Intermediate', requires: ['first_steps'],
+    offer: [
+      'You! You look like somebody who believes in things. Do you believe in BIGFOOT?',
+      'Every summer, folks up the Mirror Lake road see something tall and hairy step back into the trees. Every summer, the town laughs.',
+      'I found three fresh footprints east of town, up toward the Uintas. Pour plaster in them for me? Proof, friend. Proof!',
+    ],
+    accept: 'East of Kamas, in the forest toward the mountains. Look for prints longer than your arm.',
+    steps: [
+      { type: 'pickup', place: 'bf_track1', item: 'bf_cast', label: 'Make a plaster cast of the footprint', text: 'Cast the first giant footprint (east of Kamas)' },
+      { type: 'pickup', place: 'bf_track2', item: 'bf_cast', label: 'Make a plaster cast of the footprint', text: 'Cast the second footprint' },
+      { type: 'pickup', place: 'bf_track3', item: 'bf_cast', label: 'Make a plaster cast of the footprint', text: 'Cast the third footprint' },
+      { type: 'deliver', npc: 'bertie', item: 'bf_cast', count: 3, text: 'Bring the 3 casts to Bertie in Kamas', say: ['Look at the SIZE of them! Toes like potatoes!', 'Now let’s measure them properly, so nobody can say I made it up.'] },
+      { type: 'learn', npc: 'bertie', skills: ['m.measure', 'm.multdiv', 'm.ratio', 'k.compare'], count: 3, intro: 'His foot, your foot, a ruler. How much bigger is he?', text: 'Measure the footprints with Bertie' },
+    ],
+    rewards: { coins: 180, xp: { foraging: 500 } },
+  },
+  {
+    id: 'bf_bait', title: 'A Snack for a Giant', giver: 'bertie', tier: 'Intermediate', requires: ['bf_tracks'],
+    offer: [
+      'The prints all head to one clearing. I think that’s where he eats. And what does a giant forest fellow eat? Berries and apples, I’d bet my boots.',
+      'Leave him a snack, then look around for a bit of fur. Something we can SHOW people.',
+    ],
+    accept: 'Serviceberries grow on the bushes; apples on the orchard trees down the valleys. Then head for the clearing.',
+    steps: [
+      { type: 'gather', item: 'berries', count: 10, text: 'Pick 10 serviceberries for the bait' },
+      { type: 'gather', item: 'apple', count: 3, text: 'Pick 3 apples' },
+      { type: 'visit', place: 'bf_clearing', r: 14, text: 'Leave the snack at the clearing in the Uinta forest' },
+      { type: 'pickup', place: 'bf_clearing', item: 'bf_fur', label: 'Pick up the tuft of fur', text: 'Find what he left behind' },
+      { type: 'deliver', npc: 'bertie', item: 'bf_fur', count: 1, text: 'Bring the fur to Bertie', say: [
+        'Reddish-brown. Coarse. Smells like wet dog and pine needles. Friend, this is REAL.',
+        'Now listen close, because if he comes out, he will test you. I’ve watched him from the rocks for years. Here’s how he fights.',
+        'If he raises one arm back, he’s going to SWIPE. Get out of the red, or roll away. Press X to roll: you can’t be hurt mid-roll!',
+        'If he crouches with both arms up, he’s going to POUND the ground. Shockwaves roll out. JUMP over them with Space!',
+        'If he paws the ground and a red lane points at you, he’s going to CHARGE. Get a tree or one of his boulders between you. If he runs into it, he’s dazed. Hit him then! Double damage!',
+        'And bring food. Eat from your pack when you’re hurt.',
+      ] },
+    ],
+    rewards: { coins: 220, items: { bread: 4, cooked_meat: 4 }, xp: { foraging: 500 } },
+  },
+  {
+    id: 'bf_face', title: 'The Giant of the Uintas', giver: 'bertie', tier: 'Experienced', requires: ['bf_bait'],
+    offer: [
+      'He’s been coming down closer to town. Knocking over fences, scaring the horses. I don’t think he’s mean, friend. I think he’s grumpy, and big, and nobody’s ever stood up to him.',
+      'Go to his clearing deep in the forest. Stand your ground. Show him you’re brave, not cruel, and maybe he’ll leave the town alone.',
+      'Remember: swipe, roll. Pound, jump. Charge, hide behind a tree. Dazed, HIT HIM!',
+    ],
+    accept: 'His clearing is deep in the forest toward the Uintas, past where we left the snack. Good luck, friend. I’ll be right here. Hiding.',
+    steps: [
+      { type: 'kill', creature: 'bigfoot', count: 1, spawn: 'bf_lair', tag: 'bigfoot', text: 'Stand up to Bigfoot in his clearing' },
+      { type: 'talk', npc: 'bertie', text: 'Tell Bertie what happened', say: [
+        'He SAT DOWN? He bowed his head and WALKED AWAY?',
+        'Then he respects you, friend. There’s nothing in the world better than the respect of a giant.',
+        'Here. He left this on the fence post last night. I think it was meant for you.',
+        'And if you ever want to test yourself again, knock on the big stump in his clearing. I bet he’ll come. And I bet he’ll be ready.',
+      ] },
+    ],
+    rewards: { coins: 600, items: { bf_braid: 1 }, flags: { title: 'Friend of Bigfoot' }, xp: { combat: 2500, vitality: 1200 }, unlock: 'Title: Friend of Bigfoot · Rematches at his stump' },
+  },
 ];
 
 export const TOWN_PLACES = {
@@ -480,4 +540,10 @@ export const TOWN_PLACES = {
   cyrus_easel: { kind: 'town', name: 'Springville', offset: [8, -6] },
   town_draper: { kind: 'town', name: 'Draper', offset: [0, 0] },
   town_sandy: { kind: 'town', name: 'Sandy', offset: [0, 0] },
+  // Bigfoot country: the forest east of Kamas, toward the High Uintas
+  bf_track1: { kind: 'll', lat: 40.6560, lon: -111.2150, r: 10 },
+  bf_track2: { kind: 'll', lat: 40.6300, lon: -111.1880, r: 10 },
+  bf_track3: { kind: 'll', lat: 40.6700, lon: -111.1680, r: 10 },
+  bf_clearing: { kind: 'll', lat: 40.6450, lon: -111.1450, r: 14 },
+  bf_lair: { kind: 'll', lat: 40.6600, lon: -111.1050, r: 18 },
 };

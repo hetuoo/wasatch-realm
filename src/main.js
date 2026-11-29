@@ -41,6 +41,7 @@ import { Ears } from './learn/ears.js';
 import { Post, defaultTier } from './world/post.js';
 import { addDetail } from './world/detail.js';
 import { buildRoadMap } from './world/paths.js';
+import { Bosses } from './game/boss.js';
 import { Interiors } from './world/interiors.js';
 import { Radio } from './game/radio.js';
 import { Garage } from './game/vehicles.js';
@@ -80,11 +81,17 @@ async function boot() {
   });
 
   await step(5, 'Downloading the Wasatch…');
-  const [meta, hbuf, wbuf] = await Promise.all([
-    fetch('./data/meta.json').then((r) => r.json()),
-    fetch('./data/heights.bin').then((r) => r.arrayBuffer()),
-    fetch('./data/water.bin').then((r) => r.arrayBuffer()),
-  ]);
+  // The map files are cached hard (Cloudflare keeps them a week), so they're fetched under a version taken from
+  // meta.json (which is never cached): a re-baked map gets new URLs. If a file still comes back the wrong size
+  // (an old copy from some cache), fetch it again bypassing every cache instead of building a scrambled map.
+  const meta = await fetch('./data/meta.json', { cache: 'no-cache' }).then((r) => r.json());
+  const ver = `${meta.grid}-${Math.round(meta.maxH * 1000)}`;
+  const getBin = async (name, bytes) => {
+    let b = await fetch(`./data/${name}?v=${ver}`).then((r) => r.arrayBuffer());
+    if (b.byteLength !== bytes) b = await fetch(`./data/${name}?v=${ver}-${Date.now()}`, { cache: 'reload' }).then((r) => r.arrayBuffer());
+    return b;
+  };
+  const [hbuf, wbuf] = await Promise.all([getBin('heights.bin', meta.grid * meta.grid * 4), getBin('water.bin', meta.grid * meta.grid)]);
   const terrain = new Terrain(meta, new Float32Array(hbuf), new Uint8Array(wbuf));
   const colliders = new Colliders();
   const shared = {
@@ -170,6 +177,7 @@ async function boot() {
   g.crafting = new Crafting(g);
   g.creatures = new Creatures(g);
   g.combat = new Combat(g);
+  g.bosses = new Bosses(g);
   g.quests = new Quests(g);
   g.dialogue = new Dialogue(g);
   g.ai = new AIClient(g);
@@ -188,6 +196,7 @@ async function boot() {
   g.tts = tts;
   g.controller.onCancelAction = () => g.actions.cancel();
   g.controller.onAttack = () => g.combat.swing();
+  g.controller.onDodge = () => { g.hud.sfx('whoosh'); const p = g.controller.pos; g.particles.burst(new THREE.Vector3(p.x, p.y + 0.2, p.z), 0xb8a07a, 6, 0.8, 0.3); };
   if (matchMedia('(pointer: coarse)').matches || params.has('touch')) g.controller.enableTouch();
 
   // first spawn: on the road just outside Provo's walls, looking at the city and the mountains
@@ -336,6 +345,7 @@ async function boot() {
     g.world.candidates(p.x, p.z, out);
     g.quests.candidates(p.x, p.z, out);
     g.crafting.candidates(p.x, p.z, out);
+    g.bosses.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
     g.garage.candidates(p.x, p.z, out);
     g.net.candidates(p.x, p.z, out);
@@ -603,7 +613,7 @@ async function boot() {
     g.actions.update(dt);
     g.gathering.update(dt);
     g.combat.update(dt);
-    if (!g.challenge.open) g.creatures.update(dt);
+    if (!g.challenge.open) { g.creatures.update(dt); g.bosses.updateFx(dt); }
     g.npcs.update(dt);
     g.net.update(dt);
     g.quests.update(dt, t);

@@ -28,6 +28,7 @@ const tap = async (i) => { await ev((i) => window.__btn(i, true), i); await wait
 
 await page.goto('http://localhost:5199/?auto=1&fresh=1&menus=1');
 await until(() => window.game && window.game.started, null, 120000);
+await page.evaluate(() => { game.profile.settings.studyMode = 'off'; });   // this test covers Skye outside school time (school time: flow19)
 await wait(300);
 await page.mouse.click(640, 400); await wait(300);
 check('mouse captured for looking around', await ev(() => !!document.pointerLockElement));

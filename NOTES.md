@@ -273,3 +273,30 @@ seasons/weather, CrazyGames SDK, multiplayer.
   player's level; counts toward a student's school day). New quest items in game/items.js (flour_sack ... baron_portrait).
 - Quest places: new kind `ll` (real lat/lon). `ll` and `town` pickups step out in a spiral to dry, open, not-steep ground.
 - Checks: `node tools/quest-check.mjs` (all references), scratchpad qplay test (places, Skye targets, a full playthrough).
+
+## Bigfoot boss + dodge (2026-11-28)
+- `src/game/boss.js` (Bosses, g.bosses): boss fights with real mechanics; creatures with `def.ai` skip the normal AI
+  (creatures.js hands them to g.bosses.update / updateDead / adjust / afterHit / defeated). Bigfoot (`CREATURES.bigfoot`,
+  own low-poly model ~5.6 tall): telegraphed attacks drawn on the ground in red that brighten before they land:
+  swipe (cone), pound (leap + slam circle + shockwave rings: JUMP them), boulders (circles; boulders stay 9 s),
+  charge (lane; if he hits a tree/building/boulder/steep rock he's DAZED 3.6 s and takes double damage).
+  Phases at 66%/33%: a roar (untouchable, shoves you), faster windups, 2 rings, 2-3 boulders, double swipe, red eyes.
+  Scaled to the player: health = ~34 of your average hits (120..1400), hits = % of your max health (gentle x0.6).
+  Leash: >70 away or KO -> he goes home and heals. Boss bar #bossbar; camera pulls back during the fight; Skye gives a
+  one-time tip per attack. He never dies: sits, bows, walks off into the trees. Wins in player.flags.bigfootWins.
+- Story (Kamas, Bigfoot Hunter Bertie; data/quests-towns.js): bf_tracks (3 footprint casts + measuring) -> bf_bait
+  (bait, the clearing, fur; Bertie explains the fight) -> bf_face (the fight at `bf_lair`, east of Kamas toward the
+  Uintas) -> Bigfoot's braid (+12 hp trinket), title "Friend of Bigfoot". After that: E at his stump = rematch,
+  +15% health and +6% speed per win.
+- Dodge roll (player/controller.js `dodge()`): X, right mouse, B on a controller, 🌀 touch button. 0.36 s burst,
+  untouchable meanwhile (Combat.damagePlayer + boss hits), 0.75 s cooldown, 12% stamina. Walk-slow is Ctrl only now.
+  controller.shake = screen shake. Test: `tools/flow18-bigfoot.mjs`.
+
+## Skye in school time (2026-11-28)
+- She leads by herself: whenever school is on and she isn't leading, the Next card counts down and she goes
+  (guide.update, `schoolAt`). Every lead says how many lessons are left ("3 more lessons, then free adventure!").
+- N / Not now during school = a one-minute break (not 3 minutes). Walking off: she calls you back (3 times) and keeps
+  leading, then a 30 s break.
+- She never talks over herself or anyone: guide.say queues a line while someone is speaking (bubble + voice
+  together, at most 2 waiting, dropped after 14 s); ambient remarks (spot: towns, facts) are skipped; `now: true`
+  (warnings, answers, things the player asked for, N) speaks at once. Test: `tools/flow19-skye-school.mjs`.

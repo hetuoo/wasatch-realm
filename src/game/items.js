@@ -110,6 +110,10 @@ export const ITEMS = {
   creeper_whistle: { name: 'Brass steam whistle', icon: '📯', value: 0, quest: true, desc: 'Off an old engine at Soldier Summit, the railroad town at the top of the pass.' },
   saltair_ticket: { name: 'Saltair dance ticket', icon: '🎟️', value: 0, quest: true, desc: 'Good for one dance on the biggest dance floor in the world, so they said.' },
   baron_portrait: { name: 'Portrait of the Baron', icon: '🖼️', value: 0, quest: true },
+  // Bigfoot (data/quests-towns.js, game/boss.js)
+  bf_cast: { name: 'Giant footprint cast', icon: '🦶', value: 0, quest: true, desc: 'Plaster poured into a footprint as long as your arm.' },
+  bf_fur: { name: 'Tuft of Bigfoot fur', icon: '🧶', value: 0, quest: true, desc: 'Reddish-brown, coarse, and it smells like wet dog and pine.' },
+  bf_braid: { name: 'Bigfoot’s braid', icon: '🪢', value: 600, trinket: { hp: 12, desc: '+12 max health. Woven from his own fur: he gave it to you.' } },
 };
 
 export const item = (id) => ITEMS[id] || { name: id, icon: '❔', value: 0 };

@@ -534,6 +534,8 @@ export class HUD {
         case 'travel': tone(300, 0, 1.0, 'sine', 0.06, 900); noise(0.9, 2000, 0.5, 0.12, 1.2, 'highpass'); break;
         case 'levelup': [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * 0.11, i === 5 ? 0.6 : 0.25, 'square', 0.045)); break;
         case 'fanfare': [392, 523, 659, 784, 659, 784, 1046].forEach((f, i) => tone(f, i * 0.13, i === 6 ? 0.9 : 0.3, 'triangle', 0.08)); break;
+        case 'stomp': noise(0.5, 180, 0.6, 0.7, 3, 'lowpass'); tone(55, 0, 0.5, 'sine', 0.2, -25); break;
+        case 'whoosh': noise(0.22, 1200, 0.5, 0.2, 3, 'bandpass'); break;
         case 'boss': tone(70, 0, 1.6, 'sawtooth', 0.12, -30); tone(105, 0.1, 1.4, 'sawtooth', 0.08, -40); noise(1.4, 200, 0.5, 0.5, 1, 'lowpass'); break;
         case 'combo': { const base = 523 * Math.pow(2, Math.min(n - 2, 12) / 12); [1, 1.26, 1.5].forEach((m, i) => tone(base * m, i * 0.05, 0.18, 'triangle', 0.06)); if (n >= 5) tone(base * 2, 0.15, 0.3, 'sine', 0.05); break; }
         case 'blip': tone(1500 + Math.random() * 200, 0, 0.04, 'sine', 0.03); break;

@@ -10,7 +10,7 @@ import { SHOP_KINDS, stockFor } from '../game/shops.js';
 // right, two players in the same house see each other inside, and nothing outside can be seen or reached.
 // Each room is built from the house's own seed, so it's the same room every visit and for every player.
 export const ROOM_Y = 3000;
-const H = 3.2;                       // ceiling height
+const H0 = 3.2;                      // ceiling height (a church is taller)
 const C = (h) => new THREE.Color(h);
 const PLANK = [0x8a5f3a, 0x7d5533, 0x93673f].map(C), BEAM = C(0x4f3420), WOOD = C(0x7a5232), WOOD_D = C(0x553620);
 const STONE = C(0x9a9286), STONE_D = C(0x787066), CREAM = C(0xf2ead8), IRON = C(0x3a3a40), BRASS = C(0xc9a24a);
@@ -32,12 +32,16 @@ export class Interiors {
   // local (house) <-> world, matching towns.js mat(x, y, z, ry)
   toWorld(h, lx, lz) { const c = Math.cos(h.ry), s = Math.sin(h.ry); return { x: h.x + lx * c + lz * s, z: h.z - lx * s + lz * c }; }
   toLocal(h, x, z) { const dx = x - h.x, dz = z - h.z, c = Math.cos(h.ry), s = Math.sin(h.ry); return { lx: dx * c - dz * s, lz: dx * s + dz * c }; }
-  label(h) { return h.shop ? `Go into the ${SHOP_KINDS[h.shop].name}` : h.style === 'cabin' ? 'Go into the cabin' : 'Go inside'; }
+  // rooms are built in design units and scaled like their house (h.K), so furniture fits a full-size character
+  dl(h, x, z) { const l = this.toLocal(h, x, z), k = h.K || 1; return { lx: l.lx / k, lz: l.lz / k }; }
+  dw(h, lx, lz) { const k = h.K || 1; return this.toWorld(h, lx * k, lz * k); }
+  doorZ(h) { return h.doorZ ?? h.d / 2; }
+  label(h) { return h.church ? 'Go into the church' : h.shop ? `Go into the ${SHOP_KINDS[h.shop].name}` : h.style === 'cabin' ? 'Go into the cabin' : 'Go inside'; }
 
   candidates(px, pz, out) {
     const g = this.g;
     if (this.cur) {
-      const R = this.cur, l = this.toLocal(R.h, px, pz);
+      const R = this.cur, l = this.dl(R.h, px, pz);
       if (l.lz > R.D / 2 - 1.7 && Math.abs(l.lx) < 1.4) out.push({ d: 0.2, label: 'Go outside', run: () => this.exit() });
       for (const it of R.uses) {
         const d = Math.hypot(l.lx - it.lx, l.lz - it.lz);
@@ -47,8 +51,8 @@ export class Interiors {
     }
     let best = null, bd = 2.2;
     for (const h of this.houses) {
-      if (Math.abs(h.x - px) > 12 || Math.abs(h.z - pz) > 12) continue;
-      const dp = this.toWorld(h, 0, h.d / 2 + 0.9), d = Math.hypot(dp.x - px, dp.z - pz);
+      if (Math.abs(h.x - px) > 30 || Math.abs(h.z - pz) > 30) continue;
+      const dp = this.toWorld(h, 0, this.doorZ(h) + 0.9), d = Math.hypot(dp.x - px, dp.z - pz);
       if (d < bd) { bd = d; best = h; }
     }
     if (best) out.push({ d: bd - 1.2, label: this.label(best), sub: best.town?.name, run: () => this.enter(best) });
@@ -61,12 +65,12 @@ export class Interiors {
     this.fade.style.opacity = 1;
     await new Promise((r) => setTimeout(r, 230));
     this.build(h);
-    const p = this.toWorld(h, 0, this.cur.D / 2 - 1.1);
+    const p = this.dw(h, 0, this.cur.D / 2 - 1.1);
     g.controller.teleport(p.x, p.z);
     g.controller.facing = h.ry + Math.PI;
     g.controller.yaw = h.ry + Math.PI;     // camera behind you, looking into the room (forward = local -z)
     g.controller.pitch = 0.5;
-    this.savedDist = g.controller.distTarget; g.controller.distTarget = 5.2;
+    this.savedDist = g.controller.distTarget; g.controller.distTarget = 5.2 * Math.min(1.25, h.K || 1);
     g.hud.sfx?.('blip');
     if (h.shop) g.hud.chat(`${this.cur.keeperName}: “${SHOP_KINDS[h.shop].greet}”`, 'say');
     this.fade.style.opacity = 0;
@@ -79,7 +83,7 @@ export class Interiors {
     this.busy = true;
     if (!quiet) { this.fade.style.opacity = 1; await new Promise((r) => setTimeout(r, 230)); }
     this.teardown();
-    const p = this.toWorld(R.h, 0, R.h.d / 2 + 1.5);
+    const p = this.toWorld(R.h, 0, this.doorZ(R.h) + 1.5);
     g.controller.teleport(p.x, p.z);
     g.controller.facing = R.h.ry; g.controller.yaw = R.h.ry;   // facing out into the street
     g.controller.distTarget = this.savedDist || 7.5;
@@ -87,7 +91,7 @@ export class Interiors {
     this.busy = false;
   }
   // where you'd stand if you walked out right now (saves made indoors put you here)
-  doorOut() { const R = this.cur; return R ? this.toWorld(R.h, 0, R.h.d / 2 + 1.5) : null; }
+  doorOut() { const R = this.cur; return R ? this.toWorld(R.h, 0, this.doorZ(R.h) + 1.5) : null; }
 
   teardown() {
     const R = this.cur;
@@ -101,7 +105,7 @@ export class Interiors {
   // ------------------------------------------------------------------ building a room
   build(h) {
     const g = this.g, rng = mulberry32(h.seed + 11);
-    const W = Math.max(3.6, h.w - 0.5), D = Math.max(3.4, h.d - 0.5);
+    const k = h.K || 1, W = Math.max(3.6, h.w / k - 0.5), D = Math.max(3.4, h.d / k - 0.5), H = h.church ? 5.6 : H0;
     const b = new GeoBuilder(), gl = new GeoBuilder();
     const solids = [];                                      // furniture you bump into: local boxes
     const uses = [];                                        // things you can press E on
@@ -114,7 +118,7 @@ export class Interiors {
     for (let z = -D / 2, i = 0; z < D / 2; z += 0.42, i++) box(0, -0.05, z + 0.21, W, 0.1, 0.4, PLANK[(i * 7 + (i >> 1)) % 3]);
     // walls: four separate meshes (back, front, left, right) so the one between the camera and you can fade out,
     // dollhouse style. Each carries its own wainscot, skirting, windows and (front) the door.
-    const WB = [0, 1, 2, 3].map(() => new GeoBuilder()), WP = [0, 1, 2, 3].map(() => new GeoBuilder());
+    const WB = [0, 1, 2, 3].map(() => new GeoBuilder()), WP = [0, 1, 2, 3].map(() => new GeoBuilder()), WS = [0, 1, 2, 3].map(() => new GeoBuilder());
     const wbox = (i, x, y, z, w, hh, d, c) => WB[i].add(BOX, mat(x, y, z, 0, w, hh, d), c);
     [[0, -D / 2 - 0.1, W + 0.4, 0.2], [0, D / 2 + 0.1, W + 0.4, 0.2], [-W / 2 - 0.1, 0, 0.2, D], [W / 2 + 0.1, 0, 0.2, D]].forEach(([x, z, w, d], i) => {
       const along = i < 2, ix = along ? x : x + Math.sign(x) * -0.11, iz = along ? z + Math.sign(z) * -0.11 : z;
@@ -140,9 +144,11 @@ export class Interiors {
       B.add(BOX, chain(m, mat(0, 0, 0.04, 0, 0.06, 1.0, 0.05)), WOOD_D); B.add(BOX, chain(m, mat(0, 0, 0.04, 0, w, 0.06, 0.05)), WOOD_D);
       B.add(BOX, chain(m, mat(0, -0.62, 0.1, 0, w + 0.3, 0.07, 0.24)), WOOD);
     };
-    win(2, -W / 2 + 0.01, D / 2 - 1.05, Math.PI / 2, 0.8);
-    win(3, W / 2 - 0.01, D / 2 - 1.05, -Math.PI / 2, 0.8);
-    for (const k of W > 5 ? [-1, 1] : [0]) win(0, k * W * 0.28, -D / 2 + 0.01, 0);
+    if (!h.church) {   // (a church has its own stained glass)
+      win(2, -W / 2 + 0.01, D / 2 - 1.05, Math.PI / 2, 0.8);
+      win(3, W / 2 - 0.01, D / 2 - 1.05, -Math.PI / 2, 0.8);
+      for (const k of W > 5 ? [-1, 1] : [0]) win(0, k * W * 0.28, -D / 2 + 0.01, 0);
+    }
     // a lantern hanging from the middle beam
     const lamp = (x, z) => {
       box(x, H - 0.45, z, 0.03, 0.7, 0.03, IRON);
@@ -203,7 +209,44 @@ export class Interiors {
     };
     let keeperAt = null;
     const K = h.shop;
-    if (!K) {
+    if (h.church) {
+      // ---- the church: pews either side of a red runner, a raised altar with candles and flowers, stained glass
+      const GL = [0x3f6fd0, 0xd04a4a, 0xe8b83a, 0x4aa86a, 0x8a5ad8].map(C);
+      box(0, 0.015, 0.4, 1.2, 0.03, D - 3.2, C(0x9a2a2a)); box(0, 0.02, 0.4, 0.9, 0.03, D - 3.4, C(0xb8402e));
+      for (let z = -D / 2 + 3.6, row = 0; z < D / 2 - 2.2; z += 1.35, row++) for (const s of [-1, 1]) {
+        const px = s * (0.95 + (W / 2 - 1.3) / 2), pw = W / 2 - 1.3;
+        box(px, 0.48, z, pw, 0.09, 0.48, WOOD); box(px, 0.85, z - 0.24, pw, 0.75, 0.08, WOOD);
+        for (const e of [-1, 1]) box(px + e * pw / 2, 0.55, z - 0.05, 0.08, 1.1, 0.62, WOOD_D);
+        box(px, 0.22, z, pw - 0.1, 0.06, 0.06, WOOD_D);
+        solid(px, z - 0.05, pw, 0.62);
+        if (row === 1 && s > 0) uses.push({ lx: px - pw / 2 - 0.6, lz: z, r: 1.4, label: 'Sit for a moment', sub: 'rest and heal', run: () => this.rest('You sit quietly for a while. You feel rested.') });
+      }
+      // sanctuary: two steps up, altar with a white cloth, candles, flowers, a lectern
+      const az = -D / 2 + 1.3;
+      box(0, 0.1, az + 0.3, W - 0.6, 0.2, 2.6, C(0x8a6a4a)); box(0, 0.25, az, W - 1.6, 0.1, 1.6, C(0x9a7a5a));
+      box(0, 0.75, az - 0.1, 2.2, 0.9, 0.8, C(0x8a5f3a)); box(0, 1.22, az - 0.1, 2.35, 0.05, 0.95, CREAM); box(0, 0.95, az + 0.31, 0.5, 0.5, 0.02, C(0xc9a24a));
+      for (const sx of [-0.8, 0.8]) { geo(new THREE.CylinderGeometry(0.04, 0.05, 0.4, 6), mat(sx, 1.45, az - 0.2), CREAM); gl.add(new THREE.ConeGeometry(0.04, 0.12, 5), mat(sx, 1.71, az - 0.2), C(0xffc860)); }
+      for (const sx of [-1.6, 1.6]) { geo(new THREE.CylinderGeometry(0.16, 0.12, 0.5, 8), mat(sx, 0.55, az + 0.4), C(0xc9a24a)); for (let f = 0; f < 5; f++) geo(new THREE.IcosahedronGeometry(0.12, 0), mat(sx + Math.cos(f) * 0.12, 0.92 + (f % 2) * 0.1, az + 0.4 + Math.sin(f) * 0.12), C([0xf4f0e8, 0xe85a6a, 0xf2c94c][f % 3])); }
+      box(W / 2 - 1.3, 0.75, az + 1.2, 0.5, 1.3, 0.5, WOOD_D); box(W / 2 - 1.3, 1.45, az + 1.3, 0.7, 0.06, 0.55, WOOD, 0, -0.3);
+      solid(0, az, W - 1.6, 2.2);
+      const pl = (c, i, d, x, y, z) => { const l = new THREE.PointLight(c, i, d, 1.6); l.position.set(x, y, z); lights.push(l); };
+      pl(0xffc870, 6, 6, 0, 2, az + 0.6);
+      // tall stained-glass windows down both walls and a round one high in the back wall
+      for (let i = 0; i < 3; i++) {
+        const z = -D / 2 + 3 + i * ((D - 5) / 2);
+        for (const [wi, sx, ry] of [[2, -W / 2 + 0.02, Math.PI / 2], [3, W / 2 - 0.02, -Math.PI / 2]]) {
+          const m = (q) => chain(mat(sx, 2.8, z, ry), q);
+          for (let k2 = 0; k2 < 3; k2++) WS[wi].add(BOX, m(mat(0, -0.9 + k2 * 0.9, 0.03, 0, 0.85, 0.85, 0.04)), GL[(i + k2 + wi) % GL.length]);
+          WS[wi].add(BOX, m(mat(0, 1.4, 0.03, 0, 0.6, 0.6, 0.04, 0, Math.PI / 4)), GL[(i + 3) % GL.length]);
+          for (const e of [-1, 1]) WB[wi].add(BOX, m(mat(e * 0.5, 0.1, 0.06, 0, 0.14, 3.2, 0.12)), STONE);
+          WB[wi].add(BOX, m(mat(0, 0, 0.07, 0, 0.05, 2.7, 0.05)), C(0x3a3632));
+        }
+      }
+      WS[0].add(new THREE.CylinderGeometry(1.0, 1.0, 0.04, 16), mat(0, H - 1.5, -D / 2 + 0.03, 0, 1, 1, 1, Math.PI / 2), GL[0]);
+      WS[0].add(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 8), mat(0, H - 1.5, -D / 2 + 0.05, 0, 1, 1, 1, Math.PI / 2), GL[2]);
+      lamp(0, -D / 4); lamp(0, D / 4);
+      pl(0xffd6a8, 10, 12, 0, H - 1.2, -D / 4); pl(0xffd6a8, 10, 12, 0, H - 1.2, D / 4);
+    } else if (!K) {
       // ---- a home: bed, fireplace, table and stools, shelf, chest, rug; sometimes a cat by the fire
       const bx = -W / 2 + 1.0, bz = -D / 2 + 1.15, blanket = CLOTHS[Math.floor(rng() * CLOTHS.length)];
       box(bx, 0.25, bz, 1.4, 0.3, 2.1, WOOD_D); box(bx, 0.5, bz, 1.25, 0.2, 1.95, CREAM); box(bx, 0.62, bz + 0.25, 1.3, 0.08, 1.45, blanket);
@@ -293,7 +336,7 @@ export class Interiors {
     const group = new THREE.Group();
     const add = (B, material) => { if (B.empty) return; const m = new THREE.Mesh(B.build(), material); m.receiveShadow = true; group.add(m); return m; };
     add(b, this.roomMat); add(gl, this.glowMat);
-    const walls = WB.map((B, i) => { const wg = new THREE.Group(); const m1 = add(B, this.roomMat), m2 = add(WP[i], this.winMat); for (const m of [m1, m2]) if (m) { group.remove(m); wg.add(m); } group.add(wg); return wg; });
+    const walls = WB.map((B, i) => { const wg = new THREE.Group(); const m1 = add(B, this.roomMat), m2 = add(WP[i], this.winMat), m3 = add(WS[i], this.glowMat); for (const m of [m1, m2, m3]) if (m) { group.remove(m); wg.add(m); } group.add(wg); return wg; });
     for (const l of lights) group.add(l);
     if (fire) {   // flames
       for (let i = 0; i < (fire.coals ? 0 : 3); i++) {
@@ -302,6 +345,8 @@ export class Interiors {
       }
     }
     group.position.set(h.x, ROOM_Y, h.z);
+    group.scale.setScalar(k);
+    for (const l of lights) l.distance *= k;
     group.rotation.y = h.ry;
     g.scene.add(group);
     // the shopkeeper
@@ -312,7 +357,7 @@ export class Interiors {
       const skin = [0xf0c09a, 0xe0a882, 0xc68a62, 0x9a6a48, 0x6a4a32][Math.floor(kr() * 5)];
       keeper = new Character({ skin, hair: [0x2a1a10, 0x5a3a22, 0x8a5a2a, 0xd8d8d8, 0x1a1a1a][Math.floor(kr() * 5)], hairStyle: kr() < 0.5 ? 'short' : kr() < 0.5 ? 'bun' : 'long', beard: kr() < 0.3,
         tunic: [0x3f8f5a, 0x8a3a3a, 0x3f6fa8, 0xc8a040, 0x6a4a8a][Math.floor(kr() * 5)], tunicDark: 0x3a3a3a, pants: 0x4a3a2e, apron: K === 'smith' ? 0x4a3a2e : 0xf0ece0, hat: K === 'bakery' ? 'none' : 'none', pack: false }, { showCape: false, noShadow: true });
-      const kw = this.toWorld(h, keeperAt.x, keeperAt.z);
+      const kw = this.dw(h, keeperAt.x, keeperAt.z);
       keeper.root.position.set(kw.x, ROOM_Y, kw.z);
       keeper.root.rotation.y = h.ry;
       g.scene.add(keeper.root);
@@ -324,20 +369,20 @@ export class Interiors {
     const self = this;
     g.controller.room = g.room = {
       floorY: ROOM_Y,
-      contains(x, z) { const l = self.toLocal(h, x, z); return Math.abs(l.lx) < W / 2 + 0.5 && Math.abs(l.lz) < D / 2 + 0.5; },
+      contains(x, z) { const l = self.dl(h, x, z); return Math.abs(l.lx) < W / 2 + 0.5 && Math.abs(l.lz) < D / 2 + 0.5; },
       leave() { self.teardown(); },
       resolve(pos, r) {
-        const l = self.toLocal(h, pos.x, pos.z);
+        const l = self.dl(h, pos.x, pos.z); r /= k;
         l.lx = Math.max(-W / 2 + r, Math.min(W / 2 - r, l.lx)); l.lz = Math.max(-D / 2 + r, Math.min(D / 2 - r, l.lz));
         for (const s of solids) {
           const dx = l.lx - s.x, dz = l.lz - s.z, px = s.hw + r - Math.abs(dx), pz = s.hd + r - Math.abs(dz);
           if (px > 0 && pz > 0) { if (px < pz) l.lx += Math.sign(dx || 1) * px; else l.lz += Math.sign(dz || 1) * pz; }
         }
-        const w = self.toWorld(h, l.lx, l.lz); pos.x = w.x; pos.z = w.z;
+        const w = self.dw(h, l.lx, l.lz); pos.x = w.x; pos.z = w.z;
       },
       // keeps the camera inside the room (walls and ceiling)
       blocks(x, y, z) { return y < ROOM_Y + 0.2; },   // walls fade out instead of pushing the camera in (update())
-      ceiling: ROOM_Y + H - 0.3,
+      ceiling: ROOM_Y + (H - 0.3) * k,
     };
   }
 
@@ -365,7 +410,7 @@ export class Interiors {
       R.keeper.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0 });
     }
     // dollhouse walls: hide a wall (and its windows) when the camera is on its far side
-    const cl = this.toLocal(R.h, g.camera.position.x, g.camera.position.z);
+    const cl = this.dl(R.h, g.camera.position.x, g.camera.position.z);
     R.walls[0].visible = cl.lz > -R.D / 2; R.walls[1].visible = cl.lz < R.D / 2;
     R.walls[2].visible = cl.lx > -R.W / 2; R.walls[3].visible = cl.lx < R.W / 2;
     // daylight through the windows: bright by day, deep blue at night

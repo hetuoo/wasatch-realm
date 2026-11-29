@@ -105,7 +105,7 @@ export class Crafting {
   candidates(px, pz, out) {
     for (const s of this.stations) {
       const d = Math.hypot(s.x - px, s.z - pz);
-      if (d > 3.6) continue;
+      if (d > 4.6) continue;
       const info = STATION_INFO[s.type];
       if (s.type === 'waystone') {
         const attuned = this.g.player.waystones.has(s.town.name);

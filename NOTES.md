@@ -132,6 +132,14 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
   there); Skye's cards let digits through while driving. Plays from the truck: muffled + fading outside (WebAudio when
   the station allows CORS, plain <audio> otherwise), paused past 70 units. Passengers hear the driver's station (`rd`).
   A dead station says so in chat; swap its URL in STATIONS.
+- Scale (2026-11-28): characters are ~2.6 tall (with hat). Buildings are designed in old units and scaled by
+  BUILD_SCALE (1.4) in their base matrix (towns.js `P()`, `S_()`, house K); towns grow by TOWN_GROW (1.3, planTowns
+  sets town.r, keeps town.r0). Houses carry `K`; interiors build in design units and scale the room group by K
+  (interiors.dl/dw convert). Placement: rings spaced 8*1.4, two offset passes, mountain camps get extra rings.
+- Church (towns.js `church()`, towns only): nave with buttresses + stained glass, slate roof, rose window, stone bell
+  tower (clock, open belfry + bell, spire, weathervane), arched double door, steps, flower beds, benches. Enterable:
+  houses entry with `church: true` and `doorZ` (door isn't at d/2); interior = pews, runner, altar, stained glass,
+  "Sit for a moment" heals. Keep, market stalls, wells, street lamps rebuilt too; stations scaled.
 - Shops (game/shops.js): the first houses around each square, per TOWN_SHOPS (general, smith, bakery, inn, tackle,
   outfitter): awning, hanging sign (one canvas atlas, TownBuilder.buildSigns), own stock (panels.openShop(town, name, stock)).
 - Interiors (world/interiors.js): every house except ruins. E at the door. The room is built on entry from the house's

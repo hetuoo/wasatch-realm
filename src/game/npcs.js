@@ -24,7 +24,7 @@ export class NPCManager {
     const st = (town.stations || []).find((s) => s.type === kind);
     if (st) {
       const a = Math.atan2(town.z - st.z, town.x - st.x);
-      return this.freeNear(st.x + Math.cos(a) * 2.2, st.z + Math.sin(a) * 2.2, rng);
+      return this.freeNear(st.x + Math.cos(a) * 3.3, st.z + Math.sin(a) * 3.3, rng);
     }
     if (kind === 'spawn' && g.spawnPoint) return this.freeNear(g.spawnPoint.x + 3, g.spawnPoint.z + 2, rng);
     if (kind === 'dock' && town.dock) return this.freeNear(town.dock.x, town.dock.z, rng, true);

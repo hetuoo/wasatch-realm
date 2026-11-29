@@ -82,6 +82,7 @@ export class Quests {
     if (!st) return;
     if (st.timeLimit) this.g.hud.chat(`You have ${Math.round(st.timeLimit / 60)} minutes!`, 'warn');
     this.g.notes?.onStepStart(id, st, s);   // a note to act on / a clue to solve (learn/do/notes.js)
+    this.g.rescue?.onStepStart(id, st, s);  // a lost baby animal to take home (learn/do/rescue.js)
   }
 
   advance(id, fromTeam = false) {
@@ -237,6 +238,10 @@ export class Quests {
         if (Math.hypot(pl.x - p.x, pl.z - p.z) < (st.r || pl.r)) { emit('visit', { place: st.place }); this.advance(id); }
       } else if (st.type === 'have') {
         if (P.has(st.item)) this.advance(id);
+      } else if (st.type === 'wait') {
+        // waiting on something growing in real time (the garden): done when it's ready
+        const f = P.flags[st.flag];
+        if (f?.ready && Date.now() >= f.ready) { this.g.hud.chat(st.doneText || 'It’s ready!', 'quest'); this.advance(id); }
       } else if (st.type === 'gather' && st.item && P.has(st.item, st.count || 1)) {
         // gathering counts what's in your pack, however it got there (picked, bought, found, already had it)
         this.advance(id);

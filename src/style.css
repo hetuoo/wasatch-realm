@@ -1460,3 +1460,21 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .ta-card button { border: 0; border-radius: 12px; padding: 10px 16px; font: 800 16px Figtree; cursor: pointer; margin: 0 4px; }
 .ta-yes { background: #4caf50; color: #fff; box-shadow: 0 4px 0 #2f7d3a; } .ta-no { background: #eee; color: #444; }
 .mp-tag.team .nm { color: #ffd34d; } .mp-tag.team .nm::before { content: '🤝 '; }
+
+/* ---- the sun and shade garden (learn/do/garden.js) ---- */
+.ws-panel.ws-garden { background: linear-gradient(#7aa85a, #5a8a3e); border-color: #3e6a2a; }
+.gd-beds { display: flex; gap: 12px; justify-content: center; }
+.gd-bed { width: 170px; padding: 12px; border-radius: 14px; border: 3px dashed #8a6a44; background: #f4ead6; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; font: 800 16px Figtree; }
+.gd-bed span { font-size: 32px; } .gd-bed i { font-style: normal; font-size: 13px; color: #8a6a44; } .gd-bed.done { border-style: solid; border-color: #4caf50; background: #eaf8e4; }
+.gd-bed.shade { background: #e4e4dc; } .gd-bed.shade.done { background: #e0ece0; }
+.gd-guess { display: none; flex-direction: column; align-items: center; gap: 6px; margin-top: 8px; } .gd-guess.on { display: flex; }
+.gd-guess div { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; } .gd-guess button { border: 3px solid #e0c99a; background: #fff; border-radius: 12px; padding: 8px 12px; font: 800 15px Figtree; cursor: pointer; } .gd-guess button.on { border-color: #4a90d9; background: #eef6ff; }
+.gd-measure { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 14px; height: 300px; padding-bottom: 26px; }
+.gd-ruler { position: relative; width: 44px; height: 272px; background: #f4d88a; border-radius: 4px; box-shadow: inset -2px 0 0 #c9a35a; }
+.gd-ruler i { position: absolute; left: 0; bottom: calc(var(--i) * 17px); width: 14px; border-top: 2px solid #3a2a14; } .gd-ruler b { position: absolute; left: 18px; top: -9px; font: 800 12px Figtree; color: #3a2a14; }
+.gd-plant { position: relative; width: 40px; height: calc(var(--h) * 17px); display: flex; flex-direction: column; align-items: center; }
+.gd-stem { position: absolute; bottom: 0; width: 5px; height: 100%; background: #5aa83a; border-radius: 3px; } .gd-leaf { position: absolute; top: -14px; font-size: 26px; }
+.gd-plant.mark::after { content: ''; position: absolute; top: 0; left: -66px; width: 100px; border-top: 2px dashed #e0563a; }
+.gd-pot { position: absolute; bottom: 0; font: 800 13px Figtree; color: #5e4426; }
+.gd-results { display: flex; gap: 18px; justify-content: center; font: 700 18px Figtree; } .gd-results b { color: #2f7d3a; }
+.ws-choices.one { grid-template-columns: 1fr; }

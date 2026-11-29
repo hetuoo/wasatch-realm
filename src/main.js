@@ -30,6 +30,8 @@ import { BRIDGE } from './learn/do/bridge.js';
 import { RUNES } from './learn/do/runes.js';
 import { Notes } from './learn/do/notes.js';
 import { Team } from './game/team.js';
+import { Rescue } from './learn/do/rescue.js';
+import { GARDEN, GardenBeds } from './learn/do/garden.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -209,9 +211,11 @@ async function boot() {
   g.SUBJECTS = SUBJECTS;
   g.challenge = new ChallengeUI(g);
   g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
-  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES });   // ...and the forge, the orchard, the footbridge
+  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES, garden: GARDEN });   // ...and the forge, the orchard, the footbridge
   g.orchardField = new OrchardField(g);   // the trees you planted for Hal, growing
   g.notes = new Notes(g);   // notes you act on, clue hunts
+  g.rescue = new Rescue(g);   // Lost and Found: take a baby animal home (science)
+  g.gardenBeds = new GardenBeds(g);   // the sun and shade garden by Juniper
   g.world = new LearnWorld(g);
   g.onPathLevel = (s, l) => g.world.onPathLevel(s, l);
   g.learner = new Learner({ id: 'none', grade: 2, settings: {} });
@@ -381,6 +385,7 @@ async function boot() {
     g.bosses.candidates(p.x, p.z, out);
     g.bigfootCountry.candidates(p.x, p.z, out);
     g.notes.candidates(p.x, p.z, out);
+    g.rescue.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
     g.garage.candidates(p.x, p.z, out);
     g.net.candidates(p.x, p.z, out);
@@ -684,6 +689,7 @@ async function boot() {
     g.mouseWatch();
     g.orchardField.update();
     g.notes.update();
+    g.gardenBeds.update();
     const p = view;
     veg.update(p.x, p.z);
     terrain.updateLOD(p.x, p.z);

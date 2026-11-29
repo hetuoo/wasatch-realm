@@ -350,6 +350,20 @@ export class Creatures {
       if (!vis) continue;
       if (!c.alive) { this.updateDead(c, dt); continue; }
       if (c.def.ai && g.bosses) { c.flash = Math.max(0, c.flash - dt * 4); c.lunge = Math.max(0, c.lunge - dt * 3); if (dist < 200) g.bosses.update(c, dt, dist); continue; }   // bosses run their own fight
+      // a lost baby animal you're taking home (learn/do/rescue.js): it trots after you, never fights, never strays
+      if (c.follow) {
+        if (dist > 60) { const a = Math.random() * 6.28; c.pos.set(p.x + Math.cos(a) * 3, 0, p.z + Math.sin(a) * 3); }   // you fast-travelled: it comes along
+        else if (dist > 3) {
+          const sp = Math.min(c.def.run, dist > 10 ? c.def.run : c.def.speed * 1.8), dx = p.x - c.pos.x, dz = p.z - c.pos.z;
+          c.pos.x += (dx / dist) * sp * dt; c.pos.z += (dz / dist) * sp * dt;
+          g.colliders.resolve(c.pos, c.def.radius * 0.8);
+          let df = Math.atan2(dx, dz) - c.facing; df = Math.atan2(Math.sin(df), Math.cos(df)); c.facing += df * (1 - Math.exp(-dt * 8));
+          c.speedNow = sp;
+        } else c.speedNow = 0;
+        c.pos.y = this.t.heightAt(c.pos.x, c.pos.z);
+        this.animate(c, dt);
+        continue;
+      }
       if (dist > 160 && c.state !== 'return') { this.animate(c, dt); continue; }
       const d = c.def;
       c.atkTimer = Math.max(0, c.atkTimer - dt);
@@ -497,7 +511,7 @@ export class Creatures {
     const g = this.g, P = g.player;
     let best = null, bd = 1e9;
     for (const c of this.list) {
-      if (!c.alive) continue;
+      if (!c.alive || c.follow) continue;   // never the baby animal you're taking home
       const dx = c.pos.x - pos.x, dz = c.pos.z - pos.z, d = Math.hypot(dx, dz);
       const reach = 2.4 + c.def.radius;
       if (d > reach) continue;
@@ -552,7 +566,7 @@ export class Creatures {
   nearestHostile(pos, maxD) {
     let best = null, bd = maxD;
     for (const c of this.list) {
-      if (!c.alive) continue;
+      if (!c.alive || c.follow) continue;
       const d = Math.hypot(c.pos.x - pos.x, c.pos.z - pos.z);
       if (d < bd) { bd = d; best = c; }
     }

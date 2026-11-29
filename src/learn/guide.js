@@ -373,6 +373,9 @@ export class Guide {
       case 'errand': return this.stationT('board', st.text, id);
       // a note or a clue: Skye won't give the answer away (that IS the reading); she leads only after the 3rd hint
       case 'note': case 'clue': return { kind: 'tip', text: st.text, say: st.type === 'clue' ? T.ntClue : T.ntRead, quest: id };
+      // the lost baby animal: where it lives IS the question, so she asks instead of leading (E by the baby for hints)
+      case 'rescue': return { kind: 'tip', text: st.text, say: T.rsWhere, quest: id };
+      case 'wait': { const f = g.player.flags[st.flag], m = f?.ready ? Math.max(1, Math.ceil((f.ready - Date.now()) / 60000)) : 15; return { kind: 'tip', text: `${st.text} (${m} min)`, say: T.gdWait, quest: id }; }
       default: return null;
     }
   }

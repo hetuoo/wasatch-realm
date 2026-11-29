@@ -120,6 +120,12 @@ export const T = {
   cuLetsLook: 'Let’s look again.',
   cuCountWithMe: 'Let’s count it together!',
   cuStreak: 'Three happy customers in a row! You’re a natural shopkeeper!',
+  // ---- science by doing (learn/do/rescue.js, garden.js)
+  rsFound: (b) => `A lost ${b}! It's following you. Take it home!`,
+  rsWhere: 'Where does it live? Take it there, then press E by it to let it go.',
+  rsAsk: 'Not here! Press E by the baby and ask me where it lives.',
+  rsThink: (b) => `Think about it: what does a ${b} need? Food, water, and a safe place to hide.`,
+  gdWait: 'Our seedlings are growing! Go have fun, and come back to Juniper soon.',
   // ---- notes you act on, clue hunts (learn/do/notes.js)
   ntRead: 'What does the note say? Press L to read it again.',
   ntClue: 'Where does the clue point? Press L to read it again.',
@@ -189,6 +195,7 @@ export function allSkyeLines() {
   for (const t of ['fishing rod', 'axe', 'pickaxe']) add(T.needTool(t));
   for (const k of Object.values(SHOP_KINDS)) add(T.shopSells(k.name));
   for (const v of ['smelt', 'smith', 'cook', 'craft']) add(T.arriveStation(v));
+  for (const b of ['bunny', 'fawn', 'bear cub', 'goat kid']) { add(T.rsFound(b)); add(T.rsThink(b)); }
   for (const L of RN.LETTERS) { add(T.rnFindLetter(L)); add(T.rnStartsWith(L)); }
   for (const w of Object.keys(RN.PICS)) { add(T.rnSameSound(w)); add(T.rnSpell(w)); add(T.rnCompound(w)); }
   for (const w of RN.CVC) add(T.rnVowel(w));

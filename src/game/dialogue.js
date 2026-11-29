@@ -75,7 +75,7 @@ export class Dialogue {
       if (st.after) g.hud.chat(`${n.def.name.split(' ').pop()}: "${st.after}"`, 'quest');
     };
     if (st.activity === 'counter') g.counter.start({ npc: n, count: st.count || 4, ctx: 'quest:' + ready.quest.id, onDone });
-    else g.workshop.start({ kind: st.activity, npc: n, count: st.count || 3, ctx: 'quest:' + ready.quest.id, onDone });
+    else g.workshop.start({ kind: st.activity, mode: st.mode, npc: n, count: st.count || 3, ctx: 'quest:' + ready.quest.id, onDone });
   }
 
   runLearnStep(ready) {

@@ -101,6 +101,28 @@ export const QUESTS = [
     rewards: { coins: 50, items: { scone: 2 } },
   },
   {
+    id: 'nc_rescue', title: 'Lost and Found', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science', requires: ['first_steps'],
+    offer: ['Oh no, oh no. A little one wandered into town and can’t find its family. It’s been following me around all morning!', 'Will you take it home? Not just anywhere: where its kind really lives. Think about what it needs.'],
+    accept: 'It likes you already. Go on, it’ll follow you!',
+    steps: [
+      { type: 'rescue', text: 'Take the lost baby animal home (E by it to let it go)' },
+      { type: 'talk', npc: 'juniper', text: 'Tell Juniper it’s home safe', say: ['Home with its family! You knew just where it belonged.', 'Every animal has its place: the food it eats, the shelter it needs. That’s called a habitat.'] },
+    ],
+    rewards: { coins: 50, items: { apple: 4 } },
+  },
+  {
+    id: 'nc_garden', title: 'The Sun and Shade Garden', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science', requires: ['first_steps'],
+    offer: ['I have a question I can’t answer by reading: does a plant care if it’s in the sun or the shade?', 'Let’s find out the way scientists do: a real experiment. Plant two seeds, wait, and measure.'],
+    accept: 'The beds are right here. One in the sun, one under my little roof.',
+    steps: [
+      { type: 'do', activity: 'garden', mode: 'plant', npc: 'juniper', count: 1, say: ['Two beds, two bean seeds. Same soil, same water. The only difference is the sun.'], text: 'Plant the two bean seeds with Juniper' },
+      { type: 'wait', flag: 'garden', text: 'Let the seedlings grow: go play and come back', doneText: '🌱 Juniper’s seedlings have grown! Go measure them.' },
+      { type: 'do', activity: 'garden', mode: 'observe', npc: 'juniper', count: 3, say: ['Look how they’ve grown! Let’s measure them carefully. Good scientists measure.'], text: 'Measure the seedlings with Juniper' },
+      { type: 'talk', npc: 'juniper', text: 'Talk to Juniper', say: ['A real experiment, with real results! Plants turn sunlight into food. No sun, not much food.', 'You did exactly what scientists do: ask, guess, test, measure, and think.'] },
+    ],
+    rewards: { coins: 60, items: { scone: 2 } },
+  },
+  {
     id: 'notes1', title: 'Market Deliveries', giver: 'hollis', tier: 'Path of Lore', path: 'reading', requires: ['first_steps'],
     offer: ['Market day, and my legs are done! I’ve written out three deliveries. Read each note carefully: I don’t write who things are for by name, I write what they do.', 'Every note is a little puzzle. Read it, then do exactly what it says.'],
     accept: 'Here’s the first note. Press L if you want to read it again.',

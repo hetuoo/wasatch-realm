@@ -8,6 +8,7 @@
 // (silently move to the next tree) from "the plan moved on" (say what's next). Spoken lines all come from
 // T in data/skye-talk.js, so they can be pre-recorded.
 import { RECIPES, STATION_INFO } from '../game/crafting.js';
+import { MAP_SCALE } from '../world/terrain.js';
 import { TREES, ROCKS, FISH } from '../game/gathering.js';
 import { CREATURES } from '../game/creatures.js';
 import { SHOP_KINDS, stockFor } from '../game/shops.js';
@@ -77,7 +78,7 @@ export class Planner {
       if (first && cost < (best?.cost ?? Infinity)) best = { ...first, cost, recipe: r };
     }
     // got some already and getting more is a trek (or impossible)? cook what we have, then come back
-    if (can > 0 && (!best || best.cost > 260)) return station();
+    if (can > 0 && (!best || best.cost > 260 * MAP_SCALE)) return station();
     if (!best) {
       const r = ok[0];
       return { kind: 'tip', key: 'stuck:' + r.id, text: `Find ${Object.keys(r.in).map((id) => lower(item(id).name)).join(' and ')}`, say: cook ? T.nothingToCook : T.nothingToMake, cost: Infinity };

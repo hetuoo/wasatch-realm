@@ -1,9 +1,16 @@
 import * as THREE from 'three';
 import { fbm, hash2, clamp, smooth } from '../util/noise.js';
 
-// World scale: 1 unit = 32 real meters horizontally (was 40 until 2026-11-28: the map grew 1.25x), heights exaggerated
-// for drama. Saves remember the scale they were made at (save.mpu) and are moved to the same real place on load.
-export const M_PER_UNIT = 32;
+// World scale: 1 unit = 32 real meters horizontally at MAP_SCALE 1 (was 40 until 2026-11-28: the map grew 1.25x),
+// heights exaggerated for drama. Saves remember the scale they were made at (save.mpu) and are moved to the same real
+// place on load, so changing MAP_SCALE either way keeps everyone where they were.
+// MAP_SCALE: how much bigger the whole land is (towns and buildings stay the same size). 1 = the classic map.
+// 2 = twice as big each way, built from its own finer elevation data in public/data-x2 (tools/fetch_dem.py with
+// DEM_OUT=data-x2 DEM_GRID=1280). To go back: set it to 1. A URL ?mapscale=1|2 overrides it for testing.
+const _ms = typeof location !== 'undefined' && new URLSearchParams(location.search).get('mapscale');
+export const MAP_SCALE = _ms === '1' || _ms === '2' ? +_ms : 2;
+export const M_PER_UNIT = 32 / MAP_SCALE;
+export const DATA_DIR = MAP_SCALE === 1 ? 'data' : `data-x${MAP_SCALE}`;
 export const VEX = 2.2;
 export const BASE_M = 1268; // lowest point (Great Salt Lake shore)
 export const CHUNK = 32;
@@ -186,7 +193,7 @@ export class Terrain {
   // Baked sky visibility per grid point: how much of the sky each spot can see (8 directions, out to ~16 cells).
   // Valleys, gullies, the feet of cliffs come out darker; ridges stay bright. Used for terrain and vegetation shading.
   buildAO() {
-    const N = this.N, ao = new Float32Array(N * N), steps = [1, 2, 3, 5, 8, 12, 16];
+    const N = this.N, ao = new Float32Array(N * N), steps = [1, 2, 3, 5, 8, 12, 16].map((x) => Math.round(x * MAP_SCALE));
     const dirs = []; for (let a = 0; a < 8; a++) dirs.push([Math.cos(a * Math.PI / 4), Math.sin(a * Math.PI / 4)]);
     for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
       const h0 = this.h[j * N + i];
@@ -223,59 +230,105 @@ export class Terrain {
     }
     this.material = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     this.buildAO();
-    const col = new THREE.Color();
-    const flags = {};
-    const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
-    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
-    const nChunks = Math.ceil((N - 1) / CHUNK);
     this.chunkGroup = new THREE.Group();
     scene.add(this.chunkGroup);
-    for (let cj = 0; cj < nChunks; cj++) for (let ci = 0; ci < nChunks; ci++) {
-      const i0 = ci * CHUNK, j0 = cj * CHUNK;
-      const i1 = Math.min(i0 + CHUNK, N - 1), j1 = Math.min(j0 + CHUNK, N - 1);
-      const cells = (i1 - i0) * (j1 - j0);
-      const pos = new Float32Array(cells * 18), colr = new Float32Array(cells * 18);
-      let p = 0;
-      const pushTri = (a, b, c, ka, kb, kc) => {
-        e1.subVectors(b, a); e2.subVectors(c, a);
-        const ny = e1.cross(e2).normalize().y;
-        const cxp = (a.x + b.x + c.x) / 3, czp = (a.z + b.z + c.z) / 3, cyp = (a.y + b.y + c.y) / 3;
-        const wa = this.water[ka], wb = this.water[kb], wc = this.water[kc];
-        flags.water = wa && wb && wc ? wa : 0;
-        flags.pit = this.pit && this.pit[ka] && this.pit[kb] && this.pit[kc] ? this.pit[ka] : 0;
-        // roads and squares are drawn as their own smooth meshes (world/paths.js): the ground under them is plain ground
-        flags.plaza = false; flags.road = false;
-        const f = this.field[ka] || this.field[kb] || this.field[kc];
-        flags.field = this.field[ka] && this.field[kb] && this.field[kc] ? f : 0;
-        flags.shore = !flags.water && (wa || wb || wc || ((this.shore[ka] && this.shore[kb]) ? this.shore[ka] : 0));
-        this.faceColor(cxp, czp, cyp, ny, flags, col);
-        // baked sky visibility: creases and valley floors a touch darker
-        const ao = (this.ao[ka] + this.ao[kb] + this.ao[kc]) / 3;
-        col.multiplyScalar(0.58 + 0.42 * Math.pow(ao, 1.6));
-        for (const v of [a, b, c]) {
-          pos[p] = v.x; pos[p + 1] = v.y; pos[p + 2] = v.z;
-          colr[p] = col.r; colr[p + 1] = col.g; colr[p + 2] = col.b;
-          p += 3;
-        }
-      };
-      for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) {
-        const k00 = this.idx(i, j), k10 = k00 + 1, k01 = k00 + N, k11 = k01 + 1;
-        const v00 = [this.wx(i), this.h[k00], this.wz(j)];
-        const v10 = [this.wx(i + 1), this.h[k10], this.wz(j)];
-        const v01 = [this.wx(i), this.h[k01], this.wz(j + 1)];
-        const v11 = [this.wx(i + 1), this.h[k11], this.wz(j + 1)];
-        va.set(...v00); vb.set(...v01); vc.set(...v11); pushTri(va, vb, vc, k00, k01, k11);
-        va.set(...v00); vb.set(...v11); vc.set(...v10); pushTri(va, vb, vc, k00, k11, k10);
-      }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
-      g.computeBoundingSphere();
-      const mesh = new THREE.Mesh(g, this.material);
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
+    // Level of detail (only when the map is bigger than the classic one): every chunk exists at half resolution
+    // (the same triangle count as the classic map), and the chunks around the player are swapped for full-resolution
+    // ones as you move (updateLOD). The full-resolution chunks' edge vertices follow the half-resolution edge, so
+    // neighbouring chunks always meet with no cracks.
+    this.lod = MAP_SCALE > 1;
+    // far ground is built in blocks of BS x BS chunks (fewer draw calls); a block near the player is swapped for its
+    // BS x BS full-resolution chunks
+    const BS = (this.BS = this.lod ? 2 : 1), span = CHUNK * BS;
+    const nB = (this.nBlocks = Math.ceil((N - 1) / span));
+    this.coarse = []; this.fine = new Map();
+    for (let bj = 0; bj < nB; bj++) for (let bi = 0; bi < nB; bi++) {
+      const i0 = bi * span, j0 = bj * span;
+      const mesh = this.buildChunk(i0, j0, Math.min(i0 + span, N - 1), Math.min(j0 + span, N - 1), this.lod ? 2 : 1);
       this.chunkGroup.add(mesh);
       this.chunks.push(mesh);
+      this.coarse.push(mesh);
+    }
+  }
+
+  // one piece of ground (grid points i0..i1, j0..j1) at a step of 1 (full resolution) or 2 (half). With `seam`, the
+  // edges of a full-resolution piece stay on the half-resolution line, so it meets half-resolution ground with no gap.
+  buildChunk(i0, j0, i1, j1, step, seam = false) {
+    const N = this.N, col = new THREE.Color(), flags = {};
+    const va = new THREE.Vector3(), vb = new THREE.Vector3(), vc = new THREE.Vector3();
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
+    const cells = Math.ceil((i1 - i0) / step) * Math.ceil((j1 - j0) / step);
+    const pos = new Float32Array(cells * 18), colr = new Float32Array(cells * 18);
+    let p = 0;
+    // height at a grid point; on a chunk edge with `seam`, odd points sit on the line between their even neighbours
+    const H = (i, j) => {
+      if (seam) {
+        const onI = i === i0 || i === i1, onJ = j === j0 || j === j1;
+        if (onI && (j - j0) % 2 && j + 1 <= j1) return (this.h[this.idx(i, j - 1)] + this.h[this.idx(i, j + 1)]) / 2;
+        if (onJ && (i - i0) % 2 && i + 1 <= i1) return (this.h[this.idx(i - 1, j)] + this.h[this.idx(i + 1, j)]) / 2;
+      }
+      return this.h[this.idx(i, j)];
+    };
+    const pushTri = (a, b, c, ka, kb, kc) => {
+      e1.subVectors(b, a); e2.subVectors(c, a);
+      const ny = e1.cross(e2).normalize().y;
+      const cxp = (a.x + b.x + c.x) / 3, czp = (a.z + b.z + c.z) / 3, cyp = (a.y + b.y + c.y) / 3;
+      const wa = this.water[ka], wb = this.water[kb], wc = this.water[kc];
+      flags.water = wa && wb && wc ? wa : 0;
+      flags.pit = this.pit && this.pit[ka] && this.pit[kb] && this.pit[kc] ? this.pit[ka] : 0;
+      // roads and squares are drawn as their own smooth meshes (world/paths.js): the ground under them is plain ground
+      flags.plaza = false; flags.road = false;
+      const f = this.field[ka] || this.field[kb] || this.field[kc];
+      flags.field = this.field[ka] && this.field[kb] && this.field[kc] ? f : 0;
+      flags.shore = !flags.water && (wa || wb || wc || ((this.shore[ka] && this.shore[kb]) ? this.shore[ka] : 0));
+      this.faceColor(cxp, czp, cyp, ny, flags, col);
+      // baked sky visibility: creases and valley floors a touch darker
+      const ao = (this.ao[ka] + this.ao[kb] + this.ao[kc]) / 3;
+      col.multiplyScalar(0.58 + 0.42 * Math.pow(ao, 1.6));
+      for (const v of [a, b, c]) {
+        pos[p] = v.x; pos[p + 1] = v.y; pos[p + 2] = v.z;
+        colr[p] = col.r; colr[p + 1] = col.g; colr[p + 2] = col.b;
+        p += 3;
+      }
+    };
+    for (let j = j0; j < j1; j += step) for (let i = i0; i < i1; i += step) {
+      const ib = Math.min(i + step, i1), jb = Math.min(j + step, j1);
+      const k00 = this.idx(i, j), k10 = this.idx(ib, j), k01 = this.idx(i, jb), k11 = this.idx(ib, jb);
+      va.set(this.wx(i), H(i, j), this.wz(j)); vb.set(this.wx(i), H(i, jb), this.wz(jb)); vc.set(this.wx(ib), H(ib, jb), this.wz(jb)); pushTri(va, vb, vc, k00, k01, k11);
+      va.set(this.wx(i), H(i, j), this.wz(j)); vb.set(this.wx(ib), H(ib, jb), this.wz(jb)); vc.set(this.wx(ib), H(ib, j), this.wz(j)); pushTri(va, vb, vc, k00, k11, k10);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos.subarray(0, p), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(colr.subarray(0, p), 3));
+    g.computeBoundingSphere();
+    const mesh = new THREE.Mesh(g, this.material);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false; mesh.matrixWorldAutoUpdate = false;
+    return mesh;
+  }
+
+  // full-resolution ground near the player: whole blocks at a time, one block per call so moving never hitches
+  updateLOD(px, pz) {
+    if (!this.lod) return;
+    const N = this.N, span = CHUNK * this.BS, size = span * this.cx, R = 260, DROP = 420, n = this.nBlocks;
+    let built = 0;
+    for (let bj = 0; bj < n; bj++) for (let bi = 0; bi < n; bi++) {
+      const cx = (bi + 0.5) * size - this.W / 2, cz = (bj + 0.5) * span * this.cz - this.D / 2;
+      const d = Math.max(Math.abs(cx - px), Math.abs(cz - pz)) - size / 2;
+      const key = bj * n + bi, f = this.fine.get(key), coarse = this.coarse[key];
+      if (d < R && !f && built < 1) {
+        const parts = [];
+        for (let sj = 0; sj < this.BS; sj++) for (let si = 0; si < this.BS; si++) {
+          const i0 = bi * span + si * CHUNK, j0 = bj * span + sj * CHUNK;
+          if (i0 >= N - 1 || j0 >= N - 1) continue;
+          const m = this.buildChunk(i0, j0, Math.min(i0 + CHUNK, N - 1), Math.min(j0 + CHUNK, N - 1), 1, true);
+          this.chunkGroup.add(m); parts.push(m);
+        }
+        this.fine.set(key, parts); coarse.visible = false; built++;
+      } else if (f && d > DROP) {
+        for (const m of f) { this.chunkGroup.remove(m); m.geometry.dispose(); }
+        this.fine.delete(key); coarse.visible = true;
+      }
     }
   }
 

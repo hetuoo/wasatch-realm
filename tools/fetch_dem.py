@@ -13,7 +13,8 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, '..', 'public', 'data')
+# DEM_OUT=data-x2 DEM_GRID=1280 bakes the 2x-scale map's data next to the normal one (see MAP_SCALE in src/world/terrain.js)
+OUT = os.path.join(HERE, '..', 'public', os.environ.get('DEM_OUT', 'data'))
 CACHE = os.path.join(HERE, 'tiles')
 
 # Salt Lake County + Utah County (union of both, slightly padded)

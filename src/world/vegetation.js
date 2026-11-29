@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, mat } from '../util/geo.js';
 import { fbm, hash2, mulberry32, smooth, clamp } from '../util/noise.js';
-import { CHUNK } from './terrain.js';
+import { CHUNK, MAP_SCALE } from './terrain.js';
 import { TOWNS, PIT } from './towns.js';
 
 const C = (h) => new THREE.Color(h);
@@ -231,6 +231,9 @@ export function makeVegMaterial(uniforms, wind = true) {
 }
 
 // ------------------------------------------------------------------ placement
+// a tree/rock's original placement (kept per batch in mesh.userData.orig)
+const origOf = (mesh, i) => new THREE.Matrix4().fromArray(mesh.userData.orig, i * 16);
+
 export class Vegetation {
   constructor(terrain, colliders, uniforms) {
     this.t = terrain;
@@ -366,7 +369,7 @@ export class Vegetation {
       else oreAt(tw.x, tw.z, 6, 22, ['copper', 'tin', 'copper', 'tin', 'stone', 'copper'], true, tw.r + 8);
     }
     oreAt(PIT.x, PIT.z, 40, PIT.r * 0.8, ['copper', 'copper', 'copper', 'iron', 'gold', 'silver']);
-    for (let q = 0; q < 500; q++) {
+    for (let q = 0; q < 500 * MAP_SCALE * MAP_SCALE; q++) {   // same number per square unit on any map size
       const px = (rng() - 0.5) * t.W * 0.98, pz = (rng() - 0.5) * t.D * 0.98;
       const m = t.yToM(t.heightAt(px, pz));
       if (m < 1700 || t.waterLevelAt(px, pz) > -Infinity) continue;
@@ -414,13 +417,14 @@ export class Vegetation {
           if (sp === 'oak') col.setRGB(tr.tint * (0.9 + tr.hue * 0.2), tr.tint, tr.tint * 0.9);
           im.setColorAt(idx, col);
           const info = SPECIES[sp];
-          const node = this.addNode({ kind: 'tree', type: sp, x: tr.x, y, z: tr.z, radius: 0.5 * tr.s, mesh: im, inst: idx, matrix: mtx.clone(), farMesh: null, farInst: -1, chunk });
+          const node = this.addNode({ kind: 'tree', type: sp, x: tr.x, y, z: tr.z, radius: 0.5 * tr.s, mesh: im, inst: idx, farMesh: null, farInst: -1, chunk });
           node.collider = this.colliders.addCircle(tr.x, tr.z, sp === 'bush' ? 0.7 * tr.s : 0.42 * tr.s);
           node.collider.node = node;   // lets the truck knock trees over (game/vehicles.js)
           node.collider.base = y + 0.25; node.collider.top = y + treeH * sy * 0.95;   // fly over the treetops
           if (info.far) farGroups[info.far].push({ tr, node, color: info.farColor.clone().multiplyScalar(tr.tint) });
         });
         im.instanceMatrix.needsUpdate = true;
+        im.userData.orig = im.instanceMatrix.array.slice();
         im.computeBoundingSphere();
         im.castShadow = true; im.receiveShadow = true;
         im.visible = false;
@@ -434,8 +438,9 @@ export class Vegetation {
           fm.setMatrixAt(idx, mtx.compose(pos.set(tr.x, node.y, tr.z), q, scl.set(tr.s, tr.s, tr.s)));
           if (tr.species === 'maple') color.lerp(new THREE.Color(0xf0a040), tr.hue * 0.6);
           fm.setColorAt(idx, color);
-          node.farMesh = fm; node.farInst = idx; node.farMatrix = mtx.clone();
+          node.farMesh = fm; node.farInst = idx;
         });
+        fm.userData.orig = fm.instanceMatrix.array.slice();
         fm.computeBoundingSphere();
         fm.visible = false;
         chunk.far.push(fm);
@@ -452,11 +457,12 @@ export class Vegetation {
           im.setMatrixAt(idx, mtx.compose(pos.set(r.x, y, r.z), q, scl.set(r.s, r.s, r.s)));
           im.setColorAt(idx, r.ore ? ORES[r.ore].color : col.setRGB(1, 1, 1));
           const type = r.ore || 'stone';
-          const node = this.addNode({ kind: 'rock', type, x: r.x, y, z: r.z, radius: 1.1 * r.s, mesh: im, inst: idx, matrix: mtx.clone(), chunk, size: r.s });
+          const node = this.addNode({ kind: 'rock', type, x: r.x, y, z: r.z, radius: 1.1 * r.s, mesh: im, inst: idx, chunk, size: r.s });
           node.collider = this.colliders.addCircle(r.x, r.z, 1.1 * r.s);
           node.collider.base = t.heightAt(r.x, r.z); node.collider.top = y + 1.45 * r.s;   // rocks have a top: rides can jump over / land on them
         });
         im.instanceMatrix.needsUpdate = true;
+        im.userData.orig = im.instanceMatrix.array.slice();
         im.computeBoundingSphere();
         im.castShadow = im.receiveShadow = true;
         im.visible = false;
@@ -471,7 +477,14 @@ export class Vegetation {
   }
 
   addTo(scene) {
-    for (const c of this.chunks.values()) for (const m of [...c.near, ...c.far, ...c.rocks]) { m.matrixAutoUpdate = false; scene.add(m); }
+    // one group per chunk: a chunk that's entirely out of range is a single hidden object, so the renderer doesn't
+    // walk its meshes every frame (that walk was most of the frame on the 2x map). Nothing here ever moves.
+    for (const c of this.chunks.values()) {
+      c.group = new THREE.Group();
+      c.group.matrixAutoUpdate = false; c.group.matrixWorldAutoUpdate = false; c.group.visible = false;
+      for (const m of [...c.near, ...c.far, ...c.rocks]) { m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; c.group.add(m); }
+      scene.add(c.group);
+    }
     scene.add(this.stumps, this.rubble);
   }
 
@@ -482,6 +495,7 @@ export class Vegetation {
       const d = Math.max(0, Math.hypot(c.cx - px, c.cz - pz) - 135);
       const s = d < NEAR ? 0 : d < FAR ? 1 : 2;
       for (const m of c.rocks) m.visible = d < ROCK;
+      if (c.group) c.group.visible = s < 2 || d < ROCK;
       if (s === c.state) continue;
       c.state = s;
       for (const m of c.near) m.visible = s === 0;
@@ -502,9 +516,9 @@ export class Vegetation {
     const pool = node.kind === 'tree' ? this.stumps : this.rubble;
     if (node.kind === 'tree' && (node.type === 'bush' || node.type === 'fruit')) {
       // bushes/fruit trees stay, they just lose their fruit
-      node.mesh.setMatrixAt(node.inst, node.matrix.clone().scale(new THREE.Vector3(0.85, 0.8, 0.85)));
+      node.mesh.setMatrixAt(node.inst, origOf(node.mesh, node.inst).scale(new THREE.Vector3(0.85, 0.8, 0.85)));
       node.mesh.instanceMatrix.needsUpdate = true;
-      if (node.farMesh) { node.farMesh.setMatrixAt(node.farInst, node.farMatrix); }
+      if (node.farMesh) { node.farMesh.setMatrixAt(node.farInst, origOf(node.farMesh, node.farInst)); }
       return;
     }
     const slot = pool.count < 400 ? pool.count++ : Math.floor(Math.random() * 400);
@@ -517,9 +531,9 @@ export class Vegetation {
   respawn(node) {
     node.alive = true;
     if (node.collider?.fullTop !== undefined) node.collider.top = node.collider.fullTop;
-    node.mesh.setMatrixAt(node.inst, node.matrix);
+    node.mesh.setMatrixAt(node.inst, origOf(node.mesh, node.inst));
     node.mesh.instanceMatrix.needsUpdate = true;
-    if (node.farMesh) { node.farMesh.setMatrixAt(node.farInst, node.farMatrix); node.farMesh.instanceMatrix.needsUpdate = true; }
+    if (node.farMesh) { node.farMesh.setMatrixAt(node.farInst, origOf(node.farMesh, node.farInst)); node.farMesh.instanceMatrix.needsUpdate = true; }
     if (node.pool) {
       node.pool.setMatrixAt(node.poolSlot, new THREE.Matrix4().makeScale(0, 0, 0));
       node.pool.instanceMatrix.needsUpdate = true;

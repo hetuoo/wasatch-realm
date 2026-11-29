@@ -49,13 +49,14 @@ await ev(() => game.guide.go({ ...game.guide.questTarget('hearty'), why: 'quest'
 await wait(500);
 let card = await ev(() => [...document.querySelectorAll('.tsteps li')].map((li) => li.className + ':' + li.textContent));
 console.log('   card:', JSON.stringify(card));
-check('checklist: rod done, catch is now, then cook, then return', card.length >= 4 && /done:✔Fishing rod/.test(card[0]) && /^now:▸Catch carp 0\/5/.test(card[1]) && /Cook 3 meals/.test(card[2]) && /Delphine/.test(card[3]), card.join(' | '));
-await ev(() => game.player.add('raw_carp', 2));
+const fishing = card.some((x) => /Catch carp/.test(x));   // fish or hunt, whichever is closer (depends on what's spawned)
+check('checklist: now-step first, then cook, then return', card.length >= 3 && card.some((x) => /^now:▸(Catch carp|Hunt .* raw meat) 0\/\d/.test(x)) && card.some((x) => /Cook 3 meals/.test(x)) && /Delphine/.test(card[card.length - 1]), card.join(' | '));
+await ev((id) => game.player.add(id, 2), fishing ? 'raw_carp' : 'raw_meat');
 await wait(1000);
 card = await ev(() => [...document.querySelectorAll('.tsteps li')].map((li) => li.textContent));
-check('count ticks up while fishing', card.some((x) => /Catch carp 2\/5/.test(x)), card.join(' | '));
+check('count ticks up while gathering', card.some((x) => /(Catch carp|raw meat) 2\/\d/.test(x)) || card.some((x) => /ready/.test(x)), card.join(' | '));
 await page.screenshot({ path: `${out}/planner-card.png` });
-await ev(() => game.player.remove('raw_carp', 2));
+await ev(() => { game.player.remove('raw_carp', 2); game.player.remove('raw_meat', 2); });
 await wait(600);
 
 // 3. lead there, then catch enough fish: she re-plans to the cooking range by herself

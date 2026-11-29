@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { clamp, smooth } from '../util/noise.js';
+import { MAP_SCALE } from './terrain.js';
+// on the bigger map the mountains are further away in game units: let the haze reach a bit further so they still read
+const FOGK = MAP_SCALE > 1 ? 1.25 : 1;
 
 // Day/night keyframes (hour -> look). Colours are sRGB hex.
 const KEYS = [
@@ -101,7 +104,7 @@ export class Sky {
 
     this.hemi = new THREE.HemisphereLight(0xbfe0ff, 0x7a8a50, 1.1);
     scene.add(this.hemi);
-    scene.fog = new THREE.Fog(0xc6e2f5, 250, 1700);
+    scene.fog = new THREE.Fog(0xc6e2f5, 250 * FOGK, 1700 * FOGK);
     this.buildRain();
     this.buildClouds();
 
@@ -138,8 +141,8 @@ export class Sky {
     const fog = this.scene.fog;
     lerpKey(h, 'fog', fog.color);
     fog.color.lerp(ca.setScalar(fog.color.getHSL({}).l), grey);
-    fog.near = 250 * (1 - this.rain * 0.6);
-    fog.far = 1700 * (1 - this.rain * 0.5);
+    fog.near = 250 * FOGK * (1 - this.rain * 0.6);
+    fog.far = 1700 * FOGK * (1 - this.rain * 0.5);
     const sunI = lerpKey(h, 'sunI');
     lerpKey(h, 'hemiS', this.hemi.color);
     lerpKey(h, 'hemiG', this.hemi.groundColor);

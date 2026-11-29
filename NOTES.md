@@ -300,3 +300,18 @@ seasons/weather, CrazyGames SDK, multiplayer.
 - She never talks over herself or anyone: guide.say queues a line while someone is speaking (bubble + voice
   together, at most 2 waiting, dropped after 14 s); ambient remarks (spot: towns, facts) are skipped; `now: true`
   (warnings, answers, things the player asked for, N) speaks at once. Test: `tools/flow19-skye-school.mjs`.
+
+## 2x map (branch `map-2x`, 2026-11-29)
+The whole land is twice as big each way (1 unit = 16 m instead of 32). Towns, buildings, trees and characters keep
+their size; distances between them double. **One switch: `MAP_SCALE` in `src/world/terrain.js`** (1 = classic, 2 = big).
+`?mapscale=1` / `?mapscale=2` in the URL overrides it for a quick compare. Saves record their scale (`mpu`) and are
+moved to the same real place either way, so switching back and forth never loses anyone.
+- Data: `public/data-x2` (1280 grid) is baked with `DEM_OUT=data-x2 DEM_GRID=1280 python3 tools/fetch_dem.py`
+  (then `git checkout tools/preview.png`). The classic map still loads `public/data`.
+- Terrain LOD (only when MAP_SCALE > 1): far ground is half resolution in 2x2-chunk blocks; blocks within ~260 units
+  are rebuilt at full resolution (one block per frame, ~5 ms). Full-res edges follow the half-res line, so no cracks.
+- Things that scale with it: AO reach, ore scatter count, road texture (4096), fog distance (x1.25), Skye's "cook what
+  you have" distance. Server position clamp is ±4000 (fits both).
+- Cost on the GTX 1650 Super: 12.3 ms/frame vs 9.7 classic (both had a per-frame scene-walk fix: vegetation chunks are
+  now grouped), load ~9.5 s vs ~5 s, ~380k trees vs 107k.
+- To go back for good: set MAP_SCALE to 1 (or just don't merge the branch: `git checkout main`).

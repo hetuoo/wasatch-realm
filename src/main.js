@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Terrain, M_PER_UNIT } from './world/terrain.js';
+import { Terrain, M_PER_UNIT, DATA_DIR, MAP_SCALE } from './world/terrain.js';
 import { TOWNS, planTowns, planRoads, planFields, TownBuilder } from './world/towns.js';
 import { Vegetation } from './world/vegetation.js';
 import { createGrass } from './world/grass.js';
@@ -84,11 +84,11 @@ async function boot() {
   // The map files are cached hard (Cloudflare keeps them a week), so they're fetched under a version taken from
   // meta.json (which is never cached): a re-baked map gets new URLs. If a file still comes back the wrong size
   // (an old copy from some cache), fetch it again bypassing every cache instead of building a scrambled map.
-  const meta = await fetch('./data/meta.json', { cache: 'no-cache' }).then((r) => r.json());
+  const meta = await fetch(`./${DATA_DIR}/meta.json`, { cache: 'no-cache' }).then((r) => r.json());
   const ver = `${meta.grid}-${Math.round(meta.maxH * 1000)}`;
   const getBin = async (name, bytes) => {
-    let b = await fetch(`./data/${name}?v=${ver}`).then((r) => r.arrayBuffer());
-    if (b.byteLength !== bytes) b = await fetch(`./data/${name}?v=${ver}-${Date.now()}`, { cache: 'reload' }).then((r) => r.arrayBuffer());
+    let b = await fetch(`./${DATA_DIR}/${name}?v=${ver}`).then((r) => r.arrayBuffer());
+    if (b.byteLength !== bytes) b = await fetch(`./${DATA_DIR}/${name}?v=${ver}-${Date.now()}`, { cache: 'reload' }).then((r) => r.arrayBuffer());
     return b;
   };
   const [hbuf, wbuf] = await Promise.all([getBin('heights.bin', meta.grid * meta.grid * 4), getBin('water.bin', meta.grid * meta.grid)]);
@@ -629,6 +629,7 @@ async function boot() {
     g.particles.update(dt);
     const p = view;
     veg.update(p.x, p.z);
+    terrain.updateLOD(p.x, p.z);
     g.fishing.update(t, p.x, p.z);
     g.sky.update(dt, p);
     if (g.room) g.sky.rainMesh.visible = false;   // no rain indoors

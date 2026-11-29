@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { TOWNS } from './towns.js';
+import { MAP_SCALE } from './terrain.js';
 
 // Roads and town squares, baked into one texture the ground shader paints from (see detail.js `roads`), instead of
 // colouring whole 6-unit terrain cells (jagged) or laying a separate ribbon on top (smeared, floating).
@@ -10,7 +11,9 @@ import { TOWNS } from './towns.js';
 //   A  1 on a town square (flagstones, no ruts).
 // Because it's a distance field, edges stay smooth curves at any zoom. The CPU keeps the same s values so the
 // truck knows when it's on the road (terrain.roadAt), and the grass shader leaves the road bare.
-export const ROAD_TEX = 2560;
+// texels across the whole map (about 1.5 units each on the classic map; ~1.9 on the 2x map, which is as far as it can
+// go before the texture gets too big for phones)
+export const ROAD_TEX = MAP_SCALE > 1 ? 4096 : 2560;
 const HALF_DIRT = 1.9, HALF_TOWN = 2.3;
 
 function chaikin(pts, iters = 4) {
@@ -87,11 +90,13 @@ export function buildRoadMap(terrain, roads) {
   tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
-  // CPU side: on the road or not (truck grip and top speed)
+  // CPU side: on the road or not (truck grip and top speed). One byte per texel, so the big float arrays can go.
+  const on = new Uint8Array(S * S);
+  for (let k = 0; k < S * S; k++) on[k] = s[k] < 0.2 ? 1 : 0;
   T.roadAt = (x, z) => {
     const ii = Math.round(tx(x)), j = Math.round(tz(z));
     if (ii < 0 || j < 0 || ii >= S || j >= S) return false;
-    return s[j * S + ii] < 0.2;
+    return on[j * S + ii] === 1;
   };
   T.roadTex = tex;
   return tex;

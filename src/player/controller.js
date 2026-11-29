@@ -118,6 +118,7 @@ export class Controller {
   }
 
   teleport(x, z) {
+    if (this.room && !this.room.contains(x, z)) this.room.leave();   // fast travel etc. from inside a house
     this.pos.set(x, this.groundAt(x, z), z);
     this.facing = this.yaw;
     this.vel.set(0, 0, 0);
@@ -125,6 +126,7 @@ export class Controller {
   }
 
   groundAt(x, z) {
+    if (this.room) return this.room.floorY;   // indoors (world/interiors.js)
     return Math.max(this.t.heightAt(x, z), this.col.platformHeight(x, z));
   }
 
@@ -153,7 +155,8 @@ export class Controller {
     dx /= len; dz /= len;
 
     // water
-    const waterY = this.t.waterLevelAt(this.pos.x, this.pos.z);
+    const R = this.room;
+    const waterY = R ? -Infinity : this.t.waterLevelAt(this.pos.x, this.pos.z);
     const ground = this.groundAt(this.pos.x, this.pos.z);
     this.swimming = waterY - ground > 1.25 && this.pos.y < waterY - 0.6;
 
@@ -169,7 +172,7 @@ export class Controller {
     let speed = (this.swimming ? 4.2 : this.sprint ? 15 : walk ? 3.2 : 8.5) * (this.sprint ? 1 : Math.max(analog, 0.35));
     if (this.slowed) speed *= 0.6;
     // slope: slow going uphill, a bit faster downhill (sampled smoothly over 2 units)
-    if (this.grounded && moving && !this.swimming) {
+    if (this.grounded && moving && !this.swimming && !R) {
       const ahead = this.t.heightAt(this.pos.x + dx * 2, this.pos.z + dz * 2) - this.t.heightAt(this.pos.x, this.pos.z);
       const grade = ahead / 2;
       if (grade > 0) speed *= clamp(1.15 - grade * 0.55, 0.3, 1);
@@ -201,15 +204,15 @@ export class Controller {
     // world bounds
     this.pos.x = clamp(this.pos.x, -this.t.W / 2 + 4, this.t.W / 2 - 4);
     this.pos.z = clamp(this.pos.z, -this.t.D / 2 + 4, this.t.D / 2 - 4);
-    // obstacles
-    this.col.resolve(this.pos, 0.42);
+    // obstacles (indoors: the room's walls and furniture)
+    if (R) R.resolve(this.pos, 0.38); else this.col.resolve(this.pos, 0.42);
 
     const g = this.groundAt(this.pos.x, this.pos.z);
     const step = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
     if (this.pos.y <= g) {
       // steep cliffs: slide back down
       const n = this.t.normalAt(this.pos.x, this.pos.z);
-      if (n.y < 0.5 && this.col.platformHeight(this.pos.x, this.pos.z) === -Infinity) {
+      if (!R && n.y < 0.5 && this.col.platformHeight(this.pos.x, this.pos.z) === -Infinity) {
         this.vel.x += n.x * 30 * dt; this.vel.z += n.z * 30 * dt;
       }
       this.pos.y = g;
@@ -267,16 +270,16 @@ export class Controller {
     const N = 16;
     for (let i = 1; i <= N; i++) {
       const d = (i / N) * this.distTarget;
-      if (d < 1.2) continue;
+      if (d < (this.room ? 0.6 : 1.2)) continue;
       const px = head.x + dirX * d, py = head.y + dirY * d, pz = head.z + dirZ * d;
-      if (this.col.blocks(px, py, pz, this.t.heightAt(px, pz))) { allowed = Math.max(d - this.distTarget / N, 1.2); break; }
+      if (this.room ? this.room.blocks(px, py, pz) : this.col.blocks(px, py, pz, this.t.heightAt(px, pz))) { allowed = Math.max(d - this.distTarget / N, this.room ? 0.6 : 1.2); break; }
     }
     const kIn = 1 - Math.exp(-dt * 22), kOut = 1 - Math.exp(-dt * 4);
     this.boom += (allowed - this.boom) * (allowed < this.boom ? kIn : kOut);
     const ex = head.x + dirX * this.boom, ey = head.y + dirY * this.boom, ez = head.z + dirZ * this.boom;
     // how much must the camera end rise so the whole sight line clears the ground?
     let lift = 0;
-    for (let i = 1; i <= N; i++) {
+    if (!this.room) for (let i = 1; i <= N; i++) {
       const f = i / N;
       const px = head.x + (ex - head.x) * f, pz = head.z + (ez - head.z) * f;
       const need = this.t.heightAt(px, pz) + 0.7 - (head.y + (ey - head.y) * f);
@@ -285,8 +288,9 @@ export class Controller {
     lift = Math.min(lift, 14);
     this.lift = (this.lift || 0) + (lift - (this.lift || 0)) * (lift > (this.lift || 0) ? kIn : kOut);
     const c = this._cam.set(ex, ey + this.lift, ez);
-    const minY = this.t.heightAt(c.x, c.z) + 0.5;
+    const minY = this.room ? this.room.floorY + 0.3 : this.t.heightAt(c.x, c.z) + 0.5;
     if (c.y < minY) c.y = minY;
+    if (this.room && c.y > this.room.ceiling) c.y = this.room.ceiling;   // indoors: stay under the ceiling
     this.cam.position.copy(c);
     this.cam.lookAt(head);
   }

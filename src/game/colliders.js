@@ -14,13 +14,18 @@ export class Colliders {
         arr.push(c);
       }
   }
-  addCircle(x, z, r, tag = null) {
+  // Optional height: base (ground y) + top (world y). Rides above the top pass over it and can land on it.
+  addCircle(x, z, r, tag = null, base, top) {
     const c = { type: 0, x, z, r, tag, off: false };
+    if (top !== undefined) { c.base = base; c.top = top; }
     this.insert(c, x - r, z - r, x + r, z + r);
     return c;
   }
-  addBox(x, z, w, d, ry, h = 6) {
+  // base (optional): ground y under it, so it gets a real top (base + h). roof: { eave, ridge } for a gable roof
+  // whose ridge runs along the box's local x (houses), so a truck lands on the slope, not on an invisible slab.
+  addBox(x, z, w, d, ry, h = 6, base, roof) {
     const c = { type: 1, x, z, hw: w / 2, hd: d / 2, cos: Math.cos(ry), sin: Math.sin(ry), h, off: false };
+    if (base !== undefined) { c.base = base; c.top = base + h; if (roof) c.roof = roof; }
     const R = Math.hypot(w, d) / 2;
     this.insert(c, x - R, z - R, x + R, z + R);
     return c;
@@ -40,7 +45,8 @@ export class Colliders {
 
   // Push a circle of radius r at (pos.x,pos.z) out of all colliders. y (optional): the bottom of whatever is
   // moving; colliders with a known top (rocks) are skipped when it is already above them (a truck in the air).
-  resolve(pos, r, y = -Infinity) {
+  // climb (optional): anything lower than this is rolled over instead (surfaceAt gives the bump).
+  resolve(pos, r, y = -Infinity, climb = 0) {
     const seen = new Set();
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
       const arr = this.grid.get(this.key(Math.floor(pos.x / CELL) + di, Math.floor(pos.z / CELL) + dj));
@@ -48,7 +54,11 @@ export class Colliders {
       for (const c of arr) {
         if (seen.has(c) || c.off) continue;
         seen.add(c);
-        if (c.top !== undefined && y > c.top - 0.3) continue;
+        if (c.top !== undefined && (y > c.top - 0.3 || c.top - c.base < climb)) continue;
+        if (c.roof && y > c.roof.eave - 0.3) {   // between eave and ridge: only solid where the roof is above you
+          const [lx, lz] = this.toLocal(c, pos.x, pos.z);
+          if (y > c.roof.eave + (c.roof.ridge - c.roof.eave) * (1 - Math.min(1, Math.abs(lz) / c.hd)) - 0.3) continue;
+        }
         if (c.type === 0) {
           const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz), m = r + c.r;
           if (d < m && d > 1e-5) { pos.x = c.x + (dx / d) * m; pos.z = c.z + (dz / d) * m; }
@@ -84,15 +94,24 @@ export class Colliders {
     return false;
   }
 
-  // the dome-shaped top of a rock under (x,z), counted only where `y` (the vehicle) is already on or above it
-  surfaceAt(x, z, y) {
+  // the top surface of whatever is under (x,z) (rock dome, flat top, gable roof), counted only where `y` (the
+  // ride) is already on or above it - so you can land on things, but never get lifted onto them from the side
+  surfaceAt(x, z, y, climb = 0) {
     let best = -Infinity;
     for (const c of this.near(x, z)) {
-      if (c.off || c.top === undefined || c.type !== 0) continue;
-      const d = Math.hypot(x - c.x, z - c.z);
-      if (d >= c.r) continue;
-      const h = c.base + (c.top - c.base) * Math.sqrt(1 - (d / c.r) ** 2);
-      if (y >= h - 0.3 && h > best) best = h;
+      if (c.off || c.top === undefined) continue;
+      const low = c.top - c.base < climb;   // small enough to roll up onto from the ground
+      let h;
+      if (c.type === 0) {
+        const d = Math.hypot(x - c.x, z - c.z);
+        if (d >= c.r) continue;
+        h = c.base + (c.top - c.base) * Math.sqrt(1 - (d / c.r) ** 2);
+      } else {
+        const [lx, lz] = this.toLocal(c, x, z);
+        if (Math.abs(lx) > c.hw || Math.abs(lz) > c.hd) continue;
+        h = c.roof ? c.roof.eave + (c.roof.ridge - c.roof.eave) * (1 - Math.abs(lz) / c.hd) : c.top;
+      }
+      if ((low || y >= h - 0.3) && h > best) best = h;
     }
     return best;
   }

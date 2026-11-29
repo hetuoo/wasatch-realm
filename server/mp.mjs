@@ -112,6 +112,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           // big jumps are fine when announced (fast travel / waystones); otherwise clamp to a plausible speed
           const d = Math.hypot(nx - me.x, nz - me.z);
           if (m.tp || d <= MAX_SPEED * dt + 2) { me.x = nx; me.y = ny; me.z = nz; }
+          else { const k = (MAX_SPEED * dt + 2) / d; me.x += (nx - me.x) * k; me.z += (nz - me.z) * k; me.y = ny; }   // too fast: catch up at top speed instead of freezing
           me.x = Math.max(-2000, Math.min(2000, me.x)); me.z = Math.max(-2000, Math.min(2000, me.z));
           me.yaw = +m.yaw || 0; me.anim = /^[a-z]{1,10}$/.test(m.anim) ? m.anim : 'idle';
           me.ride = /^[a-z]{1,12}$/.test(m.ride || '') ? m.ride : null;

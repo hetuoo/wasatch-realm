@@ -48,6 +48,7 @@ export class Terrain {
     this.plaza = new Uint8Array(N * N);   // 1 = cobble town ground
     this.field = new Uint8Array(N * N);   // 1 wheat, 2 crop, 3 plowed, 4 orchard
     this.noTree = new Uint8Array(N * N);
+    this.lawn = new Uint8Array(N * N);    // 1 = inside a town: short, mowed grass
     this.chunks = [];
   }
 
@@ -241,18 +242,12 @@ export class Terrain {
         const wa = this.water[ka], wb = this.water[kb], wc = this.water[kc];
         flags.water = wa && wb && wc ? wa : 0;
         flags.pit = this.pit && this.pit[ka] && this.pit[kb] && this.pit[kc] ? this.pit[ka] : 0;
-        flags.plaza = this.plaza[ka] + this.plaza[kb] + this.plaza[kc] >= 2;
-        const roads = this.road[ka] + this.road[kb] + this.road[kc], plazas = this.plaza[ka] + this.plaza[kb] + this.plaza[kc];
-        flags.road = roads >= 2;
+        // roads and squares are drawn as their own smooth meshes (world/paths.js): the ground under them is plain ground
+        flags.plaza = false; flags.road = false;
         const f = this.field[ka] || this.field[kb] || this.field[kc];
         flags.field = this.field[ka] && this.field[kb] && this.field[kc] ? f : 0;
         flags.shore = !flags.water && (wa || wb || wc || ((this.shore[ka] && this.shore[kb]) ? this.shore[ka] : 0));
         this.faceColor(cxp, czp, cyp, ny, flags, col);
-        // soften road/plaza edges: a triangle with one road corner is half road (no stair-step edges)
-        if (!flags.water && !flags.road && !flags.plaza && (roads === 1 || plazas === 1)) {
-          const edge = this.faceColor(cxp, czp, cyp, ny, { road: roads === 1, plaza: plazas === 1 && roads !== 1 }, _edge);
-          col.lerp(edge, 0.45);
-        }
         // baked sky visibility: creases and valley floors a touch darker
         const ao = (this.ao[ka] + this.ao[kb] + this.ao[kc]) / 3;
         col.multiplyScalar(0.58 + 0.42 * Math.pow(ao, 1.6));
@@ -297,7 +292,8 @@ export class Terrain {
       else g = (1 - smooth(0.45, 0.75, slope)) * (1 - smooth(2900, 3150, m));
       data[k * 4] = this.h[k];
       data[k * 4 + 1] = g;
-      data[k * 4 + 2] = this.field[k];
+      data[k * 4 + 2] = this.field[k] || (this.lawn[k] ? 5 : 0);   // 5: mowed town lawn (short blades)
+      if (this.lawn[k] && !this.field[k]) g *= 0.75;
       data[k * 4 + 3] = 1;
     }
     const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.FloatType);

@@ -488,7 +488,10 @@ class Ride {
     }
   }
   get two() { return this.spec.kind !== 'truck'; }
-  groundAt(x, z) { const col = this.g.colliders; return Math.max(this.g.terrain.heightAt(x, z), col.platformHeight(x, z), col.surfaceAt(x, z, this.pos.y)); }
+  // ground under a wheel: terrain, docks, and the tops of things you're above (roofs, rocks) or small enough to
+  // roll over (a Tacoma climbs knee-high rocks; bikes only hop little ones)
+  get climb() { return this.spec.kind === 'truck' ? 0.85 : 0.3; }
+  groundAt(x, z) { const col = this.g.colliders; return Math.max(this.g.terrain.heightAt(x, z), col.platformHeight(x, z), col.surfaceAt(x, z, this.pos.y, this.climb)); }
   wheelPts() {
     const S = this.spec, K = this.K;
     return S.kind === 'truck' ? [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => [sx * S.track * K, sz * S.wheelbase * K]) : [[0, S.wheelbase * K], [0, -S.wheelbase * K]];
@@ -647,6 +650,7 @@ class Ride {
       for (const c of col.near(px, pz)) {
         const n = c.node;
         if (!n || c.off || Math.hypot(c.x - px, c.z - pz) > c.r + (S.fells ? 1.2 : 0.4) * K) continue;
+        if (c.top !== undefined && this.pos.y > c.top - 0.3) continue;   // flying over the treetops
         if (n.type === 'bush' || n.type === 'fruit' || !n.alive) { c.off = true; skip.push(c); if (n.alive && speed > 4 && Math.random() < 0.3) this.g.particles.burst(new THREE.Vector3(c.x, n.y + 0.8, c.z), 0x5e9a3a, 3, 0.8, 0.5); continue; }
         if (S.fells && speed > 16) G.fell(this, n, speed);
       }
@@ -654,7 +658,7 @@ class Ride {
     let hit = null;
     S.collide.offs.forEach((o, i) => {
       const off = o * K, p = { x: this.pos.x + fx * off, z: this.pos.z + fz * off }, ox = p.x, oz = p.z;
-      col.resolve(p, S.collide.r[i] * K, this.pos.y);
+      col.resolve(p, S.collide.r[i] * K, this.pos.y, this.climb);
       const dx = p.x - ox, dz = p.z - oz;
       if (dx || dz) { this.pos.x += dx; this.pos.z += dz; hit = { x: (hit?.x || 0) + dx, z: (hit?.z || 0) + dz }; }
     });
@@ -739,6 +743,7 @@ export class Garage {
     this.hud = this.buildHUD();
     addEventListener('keydown', (e) => {
       if (!g.started || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+      if (e.code === 'KeyR' && !e.repeat && !g.ui.modalOpen && g.room) { this.pop('Step outside first!'); return; }
       if (e.code === 'KeyR' && !e.repeat && !g.ui.modalOpen) { if (e.shiftKey || !this.usable().length) this.openGarage(); else if (!this.cur) this.summon(this.last && this.has(this.last) ? this.last : undefined, true); }
       if (e.code === 'Space' && this.cur) this._hopQ = true;
     });

@@ -242,7 +242,7 @@ export class LearnWorld {
     grp.position.set(spot.x, y, spot.z);
     grp.rotation.y = Math.atan2(-spot.x, -spot.z);
     g.scene.add(grp);
-    g.colliders.addCircle(spot.x, spot.z, 0.7);
+    g.colliders.addCircle(spot.x, spot.z, 0.7, null, y, y + 2);
     return grp;
   }
 

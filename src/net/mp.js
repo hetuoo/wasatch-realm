@@ -71,6 +71,10 @@ class Remote {
       this.anim = c[5];
       this.setRide(c[6]);
     }
+    // someone inside a house (rooms float far above the town) or outside while I'm indoors: not visible from here
+    const vis = Math.abs(this.pos.y - (this.net.g.controller.pos.y)) < 300;
+    this.char.root.visible = vis; if (this.ride) this.ride.root.visible = vis;
+    this.hidden = !vis;
     if (this.ride) {
       const { root, m, S, K } = this.ride;
       root.position.copy(this.pos); root.rotation.y = this.yaw;
@@ -174,9 +178,9 @@ export class Net {
       this.sendT = 0.1;
       const g = this.g, c = g.controller, ride = g.garage?.cur;
       const P = ride?.pos || c.pos;
-      const tp = this.lastSent && Math.hypot(P.x - this.lastSent.x, P.z - this.lastSent.z) > 60;
+      const tp = this.lastSent && (Math.hypot(P.x - this.lastSent.x, P.z - this.lastSent.z) > 12 || Math.abs(P.y - this.lastSent.y) > 50);   // a jump (door, Go to, waystone), not running
       this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, tp: tp || undefined });
-      this.lastSent = { x: P.x, z: P.z };
+      this.lastSent = { x: P.x, y: P.y, z: P.z };
     }
     this.placeTags();
     this.updateVoice();
@@ -187,7 +191,7 @@ export class Net {
       this.v.copy(r.pos); this.v.y += 2.5;
       const d = this.v.distanceTo(cam.position);
       this.v.project(cam);
-      const vis = this.v.z < 1 && d < 160 && Math.abs(this.v.x) < 1.1 && Math.abs(this.v.y) < 1.1;
+      const vis = !r.hidden && this.v.z < 1 && d < 160 && Math.abs(this.v.x) < 1.1 && Math.abs(this.v.y) < 1.1;
       r.tag.style.display = vis ? '' : 'none';
       if (vis) r.tag.style.transform = `translate(${((this.v.x + 1) / 2) * W}px, ${((1 - this.v.y) / 2) * H}px) translate(-50%, -100%) scale(${Math.max(0.6, Math.min(1, 40 / d))})`;
     }

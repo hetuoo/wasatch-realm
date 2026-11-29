@@ -222,7 +222,7 @@ export class Crafting {
     g.scene.add(grp);
     const fire = { x, z, y, until: performance.now() / 1000 + life, grp, flames, light, type: 'fire' };
     this.fires.push(fire);
-    fire.col = g.colliders.addCircle(x, z, 0.6);
+    fire.col = g.colliders.addCircle(x, z, 0.6, null, y, y + 0.5);
   }
   removeFire(f) {
     this.g.scene.remove(f.grp);

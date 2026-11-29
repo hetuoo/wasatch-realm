@@ -399,6 +399,8 @@ export class Vegetation {
       for (const [gk, list] of Object.entries(groups)) {
         const sp = gk.split(':')[0];
         const im = new THREE.InstancedMesh(this.geos[gk], this.mat, list.length);
+        if (!this.geos[gk].boundingBox) this.geos[gk].computeBoundingBox();
+        const treeH = this.geos[gk].boundingBox.max.y;
         list.forEach((tr, idx) => {
           const y = t.heightAt(tr.x, tr.z) - 0.25;
           q.setFromAxisAngle(up, tr.rot);
@@ -415,6 +417,7 @@ export class Vegetation {
           const node = this.addNode({ kind: 'tree', type: sp, x: tr.x, y, z: tr.z, radius: 0.5 * tr.s, mesh: im, inst: idx, matrix: mtx.clone(), farMesh: null, farInst: -1, chunk });
           node.collider = this.colliders.addCircle(tr.x, tr.z, sp === 'bush' ? 0.7 * tr.s : 0.42 * tr.s);
           node.collider.node = node;   // lets the truck knock trees over (game/vehicles.js)
+          node.collider.base = y + 0.25; node.collider.top = y + treeH * sy * 0.95;   // fly over the treetops
           if (info.far) farGroups[info.far].push({ tr, node, color: info.farColor.clone().multiplyScalar(tr.tint) });
         });
         im.instanceMatrix.needsUpdate = true;
@@ -494,7 +497,8 @@ export class Vegetation {
     node.mesh.instanceMatrix.needsUpdate = true;
     if (node.farMesh) { node.farMesh.setMatrixAt(node.farInst, zero); node.farMesh.instanceMatrix.needsUpdate = true; }
     if (node.collider && node.kind === 'tree') node.collider.r *= 0.9;
-    if (node.collider && node.kind === 'rock') { node.collider.fullTop ??= node.collider.top; node.collider.top = node.collider.base + 0.25; }   // rubble: rides roll over it
+    const bushy = node.kind === 'tree' && (node.type === 'bush' || node.type === 'fruit');
+    if (node.collider?.top !== undefined && !bushy) { node.collider.fullTop ??= node.collider.top; node.collider.top = node.collider.base + (node.kind === 'rock' ? 0.25 : 0.6); }   // rubble / stump: low
     const pool = node.kind === 'tree' ? this.stumps : this.rubble;
     if (node.kind === 'tree' && (node.type === 'bush' || node.type === 'fruit')) {
       // bushes/fruit trees stay, they just lose their fruit

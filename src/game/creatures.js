@@ -474,7 +474,7 @@ export class Creatures {
   // ---------------- combat ----------------
   creatureHits(c) {
     const g = this.g;
-    if (!c.alive || g.dead || g.challenge?.open) return;
+    if (!c.alive || g.dead || g.challenge?.open || g.room) return;   // safe indoors
     const p = g.controller.pos;
     const reach = (c.def.reach || 1.4) + c.def.radius + 0.9;
     if (Math.hypot(c.pos.x - p.x, c.pos.z - p.z) > reach) return;

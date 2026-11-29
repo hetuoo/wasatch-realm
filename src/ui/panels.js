@@ -274,16 +274,16 @@ export class UI {
     }));
   }
 
-  openShop(town, keeper) {
+  openShop(town, keeper, stock = null) {
     if (this.g.guide?.blocks('shop')) return;
     if (this.shopKeeper !== keeper) this.haggled = false;
-    this.shopTown = town; this.shopKeeper = keeper;
+    this.shopTown = town; this.shopKeeper = keeper; this.shopStock = stock;   // stock: a walk-in shop's own wares
     this.openModal('shop', '');
     this.renderShop();
   }
   renderShop() {
     const g = this.g, P = g.player;
-    const stock = shopFor(this.shopTown);
+    const stock = this.shopStock || shopFor(this.shopTown);
     const sellable = P.slots.filter((s) => s && !item(s.id).quest && sellPrice(s.id) > 0);
     this.modalEl.innerHTML = `<div class="mhead">${esc(this.shopKeeper)}’s wares<button class="x">✕</button></div>
       <div class="mbody two">
@@ -296,7 +296,8 @@ export class UI {
       this.haggled = true;
       const town = this.shopTown, keeper = this.shopKeeper;
       this.closeModal();
-      g.world.haggle(keeper, (ok) => { g.hud.chat(ok ? `${keeper.split(' ').pop()}: "Ha! Sharp as a tack. 20% off your next item."` : `${keeper.split(' ').pop()}: "Close! No discount today, but come back tomorrow."`, ok ? 'good' : 'dim'); this.openShop(town, keeper); });
+      const stock0 = this.shopStock;
+      g.world.haggle(keeper, (ok) => { g.hud.chat(ok ? `${keeper.split(' ').pop()}: "Ha! Sharp as a tack. 20% off your next item."` : `${keeper.split(' ').pop()}: "Close! No discount today, but come back tomorrow."`, ok ? 'good' : 'dim'); this.openShop(town, keeper, stock0); });
     };
     this.modalEl.querySelectorAll('button[data-b]').forEach((b) => (b.onclick = () => {
       const id = stock[+b.dataset.b];

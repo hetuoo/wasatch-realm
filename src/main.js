@@ -40,6 +40,8 @@ import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
 import { Post, defaultTier } from './world/post.js';
 import { addDetail } from './world/detail.js';
+import { buildPaths } from './world/paths.js';
+import { Interiors } from './world/interiors.js';
 import { Garage } from './game/vehicles.js';
 import { Net } from './net/mp.js';
 import { Smoke } from './world/smoke.js';
@@ -96,7 +98,7 @@ async function boot() {
   await step(15, 'Founding towns…');
   planTowns(terrain);
   await step(25, 'Surveying roads through the canyons…');
-  planRoads(terrain);
+  const roads = planRoads(terrain);
   planFields(terrain);
   await step(38, 'Raising mountains…');
   terrain.buildMeshes(scene);
@@ -105,6 +107,7 @@ async function boot() {
   await step(48, 'Building houses, keeps, forges and mines…');
   const townMats = {
     solid: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+    stone: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
     glow: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, emissive: 0xffc27a, emissiveIntensity: 0 }),
   };
   // windows at night: a third stay dark (decided per window in towns.js) and the lit ones vary (lamp, fire, a candle),
@@ -117,12 +120,19 @@ async function boot() {
   };
 
   if (!lowGfx) {
-    addDetail(townMats.solid);                                                  // stone courses, cobbles, shingles
-    addDetail(terrain.material, { stone: false, roofs: false, grain: 0.09, cobbleSat: 0.22 });   // cobbled plazas + ground grain
+    addDetail(townMats.solid);                                                  // plaster mottle, shingles, grain
+    addDetail(townMats.stone, { mode: 'stone' });                               // fieldstone walls (only real stonework)
+    addDetail(terrain.material, { mode: 'flags', roofs: false, plaster: false, grain: 0.09 });   // flagstone plazas + ground grain
+  }
+  {   // roads + town squares as smooth meshes over the terrain (the terrain itself no longer paints them cell by cell)
+    const pathMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    if (!lowGfx) addDetail(pathMat, { mode: 'flags', roofs: false, plaster: false, grain: 0.1 });
+    buildPaths(terrain, roads, scene, pathMat);
   }
   const builder = new TownBuilder(terrain, colliders);
   builder.low = lowGfx;          // phones: no yard props
   builder.buildAll(scene, townMats);
+  g.interiors = new Interiors(g, builder.houses);
   const smoke = lowGfx ? null : new Smoke(scene, builder.chimneys);
 
   await step(58, 'Planting forests…');
@@ -313,13 +323,18 @@ async function boot() {
     if (g.garage.driving) { g.hud.setPrompt(null); if (pressed && !g.ui.modalOpen) g.garage.exit(); return; }
     if (g.dead || g.actions.busy || g.ui.modalOpen || g.hud.mapOpen) { if (!g.actions.busy) g.hud.setPrompt(null); return; }
     const p = g.controller.pos, out = [];
+    if (g.room) { g.interiors.candidates(p.x, p.z, out); return showPrompt(out, pressed); }   // indoors: only the room's things
+    g.interiors.candidates(p.x, p.z, out);
     g.npcs.candidates(p.x, p.z, out);
     g.world.candidates(p.x, p.z, out);
     g.quests.candidates(p.x, p.z, out);
     g.crafting.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
     g.garage.candidates(p.x, p.z, out);
-    const st = g.world.studyNear;
+    showPrompt(out, pressed);
+  };
+  const showPrompt = (out, pressed) => {
+    const st = g.room ? null : g.world.studyNear;
     const study = st ? `<small class="study"><b>Q</b> 🔍 ${g.world.studied(st.id) ? 'Study again' : 'Study'}: ${st.name}${g.world.studied(st.id) ? '' : ' ✨'}</small>` : '';
     if (!out.length) { g.hud.setPrompt(study ? study : null); return; }
     out.sort((a, b) => a.d - b.d);
@@ -531,7 +546,7 @@ async function boot() {
   function save_() {
     if (!g.profile || !g.started) return;
     profiles.writeSave(g.profile.id, {
-      v: 3, pos: g.garage.driving ? g.garage.doorPoint() : { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
+      v: 3, pos: g.garage.driving ? g.garage.doorPoint() : g.room ? g.interiors.doorOut() : { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
       player: g.player.toJSON(), quests: g.quests.toJSON(), learner: g.learner.toJSON(), vehicle: g.garage.toJSON(),
       hist: Object.fromEntries(Object.entries(g.dialogue.history).map(([k, v]) => [k, v.slice(-8)])),
     });
@@ -556,6 +571,7 @@ async function boot() {
     g.net.update(dt);
     g.quests.update(dt, t);
     g.crafting.update(dt, t);
+    g.interiors.update(dt, t);
     g.dialogue.update();
     g.world.update(dt, t);
     g.pad.update(dt);
@@ -567,6 +583,7 @@ async function boot() {
     veg.update(p.x, p.z);
     g.fishing.update(t, p.x, p.z);
     g.sky.update(dt, p);
+    if (g.room) g.sky.rainMesh.visible = false;   // no rain indoors
     smoke?.update(dt, p, 0.6 + g.sky.weather);
     grass.uniforms.uCenter.value.copy(p);
     for (const w of builder.windmills) w.rotation.z -= dt * 0.8;

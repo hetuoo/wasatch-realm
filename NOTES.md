@@ -112,6 +112,27 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
 - Rocks have a height (collider.top/base): rides in the air pass over and can land on them; mined rubble is drivable.
 - Not yet: TURN relay for voice.
 
+## Towns, houses, interiors (2026-11-28)
+- Houses (towns.js `house()`): thick two-slab roofs with overhang + barge boards, gable ends in the wall colour, framed
+  plank doors, windows on all four sides, lanterns, door hoods, cabin porches. Stonework goes in its own builder/material
+  (`this.stone`, detail.js mode 'stone' = irregular fieldstone); the old grid "stone courses" shader made plaster and
+  timber look like brick and is gone. Plazas: detail.js 'flags' (voronoi flagstones).
+- Roads + squares are smooth meshes (world/paths.js: Chaikin-smoothed ribbons with wheel ruts, flagstone discs);
+  the terrain no longer paints road/plaza cells (that was the jagged dirt). Town ground = mowed lawn (terrain.lawn,
+  grass field type 5 = short blades).
+- Shops (game/shops.js): the first houses around each square, per TOWN_SHOPS (general, smith, bakery, inn, tackle,
+  outfitter): awning, hanging sign (one canvas atlas, TownBuilder.buildSigns), own stock (panels.openShop(town, name, stock)).
+- Interiors (world/interiors.js): every house except ruins. E at the door. The room is built on entry from the house's
+  seed at y = ROOM_Y (3000) above the house (same x/z: minimap/online positions stay right; two players in one house
+  see each other; mp.js hides remotes >300 units above/below you). Controller uses `room` (floor, walls, furniture,
+  ceiling clamp); walls between camera and player hide (dollhouse). Homes: bed (nap = heal), fireplace, table, cat
+  sometimes. Shops: counter + keeper (Trade), inn has Rest by the fire. Teleporting away closes the room; saves made
+  indoors store the spot outside the door. Creatures can't hit you indoors; R (summon ride) is blocked.
+- Colliders have heights now (base/top; houses also a gable roof profile): rides in the air pass over anything and land
+  on roofs/rocks (colliders.surfaceAt); rides roll over things lower than `climb` (Tacoma 0.85, bikes 0.3).
+- Online: position jumps >12 units are flagged as teleports; the server catches up at top speed instead of freezing a
+  player who moved too far in one tick (before: anyone who jumped 14-60 units looked frozen to everyone else).
+
 ## Voices
 - Skye, the read-along narrator and the story narrator use **Chatterbox** (Resemble AI, MIT, free + local):
   `tools/chatterbox_server.py` on :8790, venv `~/.local/share/wasatch/chatterbox` (Python 3.12, torch 2.6 cu124,

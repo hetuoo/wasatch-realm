@@ -27,6 +27,7 @@ import { Workshop } from './learn/do/workshop.js';
 import { FORGE } from './learn/do/forge.js';
 import { ORCHARD, OrchardField } from './learn/do/orchard.js';
 import { BRIDGE } from './learn/do/bridge.js';
+import { RUNES } from './learn/do/runes.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -206,7 +207,7 @@ async function boot() {
   g.SUBJECTS = SUBJECTS;
   g.challenge = new ChallengeUI(g);
   g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
-  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE });   // ...and the forge, the orchard, the footbridge
+  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES });   // ...and the forge, the orchard, the footbridge
   g.orchardField = new OrchardField(g);   // the trees you planted for Hal, growing
   g.world = new LearnWorld(g);
   g.onPathLevel = (s, l) => g.world.onPathLevel(s, l);

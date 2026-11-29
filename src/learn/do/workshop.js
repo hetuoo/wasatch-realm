@@ -59,7 +59,9 @@ export class Workshop {
     item.prompt = task.key || item.prompt;
     this.cur = { item, task, misses: 0, hints: 0, attempts: 0, t0: performance.now(), entry: '' };
     this.render();
-    this.speak(task.say);
+    // a prompt Skye reads out (the rune doors: every child can play, readers or not)
+    if (task.speak) { this.speak(task.say, true); setTimeout(() => { if (this.cur?.task === task) this.skye(task.speak); }, 250); }
+    else this.speak(task.say);
   }
   // Prefer what this activity can do with your hands: a skill whose current level it covers; if the child sits just
   // below one (say arrays are one level up), practise that one level up, never more. Only then the slate.
@@ -87,10 +89,10 @@ export class Workshop {
     body.querySelector('.ws-go').onclick = () => this.submit();
     this.drawEntry();
   }
-  speak(text) {
+  speak(text, quiet = false) {
     const n = this.opts.npc, b = this.el.querySelector('.ws-say');
     if (b) b.innerHTML = `${n ? `<b>${esc(n.def.name.split(' ').pop())}:</b> ` : ''}“${esc(text)}”`;
-    try { if (n) this.g.voice.say(text, n.def.id, { def: n.def }); } catch {}
+    try { if (n && !quiet) this.g.voice.say(text, n.def.id, { def: n.def }); } catch {}
   }
   skye(text) { this.g.guide?.say(text, { hold: 7000, now: true }); }
   key(k) {

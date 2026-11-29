@@ -101,11 +101,20 @@ export const QUESTS = [
     rewards: { coins: 50, items: { scone: 2 } },
   },
   {
+    id: 'lo_runes', title: 'The Sealed Archive', giver: 'ingrid', tier: 'Path of Lore', path: 'reading', requires: ['first_steps'],
+    offer: ['Oh, you’ve come at a good time. The old archive doors are sealed with RUNES. Letters and words, carved in stone.', 'The right letter, the right word, and the door opens. Skye can read every rune out loud for you.'],
+    accept: 'Stand right here by me. The first door is the easy one.',
+    steps: [
+      { type: 'do', activity: 'runes', npc: 'ingrid', skills: ['k.letters', 'k.sounds', 'k.sight', 'r.phonics', 'r.words'], count: 4, say: ['Here’s the first door. Listen to Skye, then tap the right rune.'], text: 'Open 4 rune doors in the archive', after: 'You opened them all! The archive hasn’t been this open in a hundred years.' },
+    ],
+    rewards: { coins: 40, items: { scone: 2 } },
+  },
+  {
     id: 'lo2', title: 'The Word Weaver', giver: 'ingrid', tier: 'Path of Lore', path: 'reading', requires: ['lo1'],
     offer: ['Words are built like walls: little pieces stacked together. un-, re-, -ful, -less...', 'Help me sort a box of old word-tiles?'],
     accept: 'Mind the dust.',
     steps: [
-      { type: 'learn', npc: 'ingrid', skills: ['r.words', 'r.phonics'], count: 4, intro: 'Let’s build some words.', text: 'Sort the word-tiles with Ingrid' },
+      { type: 'do', activity: 'runes', npc: 'ingrid', skills: ['r.words', 'r.phonics'], count: 4, say: ['The back rooms of the archive are sealed with word-runes. Build the right word and the door swings open.'], text: 'Open 4 rune doors with Ingrid' },
       { type: 'learn', npc: 'ingrid', skills: ['r.vocab'], count: 3, intro: 'And now, what do these tricky words mean?', text: 'Work out tricky words with Ingrid' },
     ],
     rewards: { coins: 60 },

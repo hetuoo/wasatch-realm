@@ -1414,3 +1414,20 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 /* Alt mouse mode tag (main.js) */
 #mousetag { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 9; display: none; padding: 6px 14px; border-radius: 12px; background: rgba(20,30,40,.85); color: #fff; font: 800 15px Figtree, sans-serif; pointer-events: none; }
 #mousetag.on { display: block; } #mousetag small { font-weight: 600; opacity: .8; margin-left: 6px; }
+
+/* ---- rune doors (learn/do/runes.js) ---- */
+.ws-panel.ws-runes { background: linear-gradient(#6a5a8a, #4e4270); border-color: #3a2e58; }
+.rn-door { display: flex; justify-content: center; }
+.rn-arch { position: relative; min-width: 260px; padding: 16px 26px 14px; border-radius: 120px 120px 12px 12px; background: linear-gradient(#8a8f99, #6a6f79); box-shadow: inset 0 0 0 4px #4a4f59, 0 6px 0 #3a3f49; display: flex; flex-direction: column; align-items: center; gap: 8px; transition: transform .6s, opacity .6s; }
+.rn-door.open .rn-arch { transform: perspective(500px) rotateY(-70deg); opacity: .5; }
+.rn-show { display: flex; align-items: center; gap: 12px; min-height: 60px; }
+.rn-big { font: 900 64px 'Zilla Slab', serif; color: #e8dcff; text-shadow: 0 0 14px #b08aff; } .rn-q { font: 900 48px Figtree; color: #e8dcff; }
+.rn-pic { font-size: 54px; } .rn-word { font: 900 40px Figtree; letter-spacing: .12em; color: #fff; text-shadow: 0 0 10px #b08aff; } .rn-mean { font: 800 22px Figtree; color: #fff; }
+.rn-say { position: absolute; top: 8px; right: 10px; border: 0; border-radius: 50%; width: 38px; height: 38px; font-size: 18px; cursor: pointer; background: #fff4c8; box-shadow: 0 3px 0 #c9a35a; }
+.rn-slots { display: flex; gap: 6px; } .rn-slots i { display: grid; place-items: center; min-width: 40px; height: 48px; padding: 0 6px; border-radius: 8px; background: #3a3f49; border: 2px dashed #b08aff; font: 900 26px Figtree; font-style: normal; color: #fff; cursor: pointer; }
+.rn-slots i.full { border-style: solid; background: #5a4a8a; box-shadow: 0 0 10px #b08aff; }
+.rn-tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+.rn-tile { min-width: 56px; height: 60px; padding: 0 10px; border: 3px solid #c8b8ee; border-radius: 12px; background: #f4efff; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; box-shadow: 0 4px 0 #a898d0; }
+.rn-tile b { font: 900 26px Figtree; color: #3a2e58; } .rn-tile span { font-size: 34px; } .rn-tile.pic { min-width: 72px; height: 72px; }
+.rn-tile.on { border-color: #7a4ad8; background: #e4d8ff; transform: translateY(-2px); } .rn-tile.used { opacity: .3; pointer-events: none; }
+.rn-tile.dim { opacity: .35; } .rn-tile.glow { box-shadow: 0 0 0 4px #ffd84a, 0 4px 0 #a898d0; }

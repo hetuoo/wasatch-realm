@@ -15,6 +15,7 @@ import { STICKERS } from './stickers.js';
 import { item } from '../../game/items.js';
 import { SHOP_KINDS } from '../../game/shops.js';
 import { RECIPES } from '../../game/crafting.js';
+import * as RN from './runes.js';
 
 import { shortName } from '../world.js';
 const lower = (s) => s.toLowerCase();
@@ -119,6 +120,18 @@ export const T = {
   cuLetsLook: 'Let’s look again.',
   cuCountWithMe: 'Let’s count it together!',
   cuStreak: 'Three happy customers in a row! You’re a natural shopkeeper!',
+  // ---- the rune doors (learn/do/runes.js): every prompt is said out loud
+  rnFindLetter: (L) => `Find the letter ${L}.`,
+  rnStartsWith: (L) => `Which picture starts with ${L}?`,
+  rnVowel: (w) => `Which letter is missing in ${w}?`,
+  rnReadWord: 'Read the word on the door. Which picture is it?',
+  rnSameSound: (w) => `Which picture starts with the same sound as ${w}?`,
+  rnSight: (w) => `Find the word ${w}.`,
+  rnSpell: (w) => `Spell the word ${w}.`,
+  rnCompound: (w) => `Put two words together to make ${w}.`,
+  rnMeaning: (m) => `Build the word that means ${m}.`,
+  rnTap: 'Tap the runes first, then open the door!',
+  rnDone: 'The archive is open! You read the runes!',
   // ---- smarter Skye
   oneTrip: 'We can get everything in one trip!',
   tryAnother: 'Hmm, that isn’t working. Let’s try another way!',
@@ -170,6 +183,12 @@ export function allSkyeLines() {
   for (const t of ['fishing rod', 'axe', 'pickaxe']) add(T.needTool(t));
   for (const k of Object.values(SHOP_KINDS)) add(T.shopSells(k.name));
   for (const v of ['smelt', 'smith', 'cook', 'craft']) add(T.arriveStation(v));
+  for (const L of RN.LETTERS) { add(T.rnFindLetter(L)); add(T.rnStartsWith(L)); }
+  for (const w of Object.keys(RN.PICS)) { add(T.rnSameSound(w)); add(T.rnSpell(w)); add(T.rnCompound(w)); }
+  for (const w of RN.CVC) add(T.rnVowel(w));
+  for (const w of RN.SIGHT.flat()) add(T.rnSight(w));
+  for (const lv of RN.SPELL) for (const x of lv) add(T.rnSpell(Array.isArray(x) ? x[2] : x));
+  for (const set of RN.AFFIX) for (const x of set) add(T.rnMeaning(x[2]));
   for (const s of STICKERS) if (s.fact) add(s.fact);   // "Did you know?" + a fact
   return out;
 }

@@ -112,6 +112,7 @@ export class Dialogue {
     if (def.role === 'merchant' || def.role === 'fisher') opts.push({ label: '🛒 Trade', fn: () => { this.close(); g.ui.openShop(n.town, def.name); } });
     // once you've minded Hollis's stall for the quest, you can take another shift any time (it counts as school)
     if (def.id === 'brann' && g.quests.isDone('rk2') && !g.adventure) opts.push({ label: '⚒️ Help at the forge', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'forge', npc, count: 4, ctx: 'forge' }); } });
+    if (def.id === 'ingrid' && g.quests.isDone('lo_runes') && !g.adventure) opts.push({ label: '🔮 Open more rune doors', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'runes', npc, count: 4, ctx: 'runes' }); } });
     if (def.id === 'hal' && g.quests.isDone('orchard') && !g.adventure) opts.push({ label: '🌳 Plant trees with Hal', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'orchard', npc, count: 3, ctx: 'orchard' }); } });
     if (def.id === 'hollis' && g.quests.isDone('rk1') && !g.adventure) opts.push({ label: '🪙 Mind the stall', fn: () => { const npc = this.npc; this.close(); g.counter.start({ npc, count: 5, ctx: 'stall' }); } });
     if (def.role === 'banker') opts.push({ label: '🏦 Open my bank', fn: () => { this.close(); g.ui.openBank(); } });

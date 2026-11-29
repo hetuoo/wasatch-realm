@@ -110,6 +110,14 @@ export const T = {
   arriveBank: 'Here’s the bank chest! Press E to open it.',
   arriveCook: 'Press E at the fire to cook.',
   arriveStation: (verb) => `Here! Press E to ${verb}.`,
+  // ---- food before fights
+  hurtNoFood: 'You’re hurt, and we don’t have any food!',
+  backAway: 'Back away from the fight first!',
+  noFoodFight: 'We have no food with us. Maybe skip this fight!',
+  foodBeforeFight: 'Before we fight, let’s pack some food!',
+  letsGetFood: 'Let’s get some food.',
+  gotFood: 'Now we have food! If you get hurt, press I and click it to eat.',
+  fightAnyway: 'Okay, brave adventurer! Let’s go.',
   idle: ['Press N and I’ll show you where to go next!', 'I love flying with you!', 'Want to see your stickers? Press B!', 'Let’s go find something fun to do!'],
 };
 

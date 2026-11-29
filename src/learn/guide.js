@@ -171,6 +171,7 @@ export class Guide {
     // gathering for a quest: when the tree/rock runs out, fly to the next one without being asked
     // ...and whenever the pack changes while she's working a plan (caught enough fish? off to the range), re-plan
     this.plan = new Planner(g);
+    this.foodSkip = new Set();   // quests where the player chose to fight without food
     on('gather', () => this.replanSoon());
     on('inventory', () => { this._inv = (this._inv || 0) + 1; this.replanSoon(); });
     on('craft', () => this.replanSoon());
@@ -346,6 +347,13 @@ export class Guide {
         return pl ? { ...pl, quest: id, plan: true } : this.stationT(CRAFT_AT(st.items ? st.items[0] : st.item), st.text, id);
       }
       case 'kill': {
+        // a real fight (something that hits back) with no food in the pack? pack some food first
+        const want0 = st.creatures || [st.creature];
+        const risky = st.spawn || want0.some((cid) => ['aggressive', 'neutral', 'boss'].includes(CREATURES[cid]?.behavior));
+        if (risky && !this.foodSkip.has(id) && !this.plan.hasEnoughFood()) {
+          const f = this.plan.food();
+          if (f) return { ...f, say: `${T.foodBeforeFight} ${f.say}`, quest: id, plan: true, steps: [...f.steps, { t: st.text }], buttons: [{ label: 'Fight anyway', fn: () => { this.foodSkip.add(id); this.say(T.fightAnyway, { hold: 3000, now: true }); setTimeout(() => this.go({ ...this.questTarget(id), why: 'quest' }), 900); } }] };
+        }
         if (st.spawn) { const pl = Q.place(st.spawn); return { kind: 'place', x: pl.x, z: pl.z, text: st.text, say: `${T.step(st.text)} ${T.braveFood}`, quest: id }; }
         const want = st.creatures || [st.creature];
         const c = g.creatures.list.filter((c2) => c2.alive && want.includes(c2.defId)).sort((a, b) => Math.hypot(a.pos.x - p.x, a.pos.z - p.z) - Math.hypot(b.pos.x - p.x, b.pos.z - p.z))[0];
@@ -368,6 +376,14 @@ export class Guide {
       this._replan = null;
       const cur = this.target;
       if (cur && cur !== t) return;                       // she's already off doing something else
+      if (!cur && this.lastPlan?.t !== t) return;          // she was told to stop in the meantime
+      if (t.food && !t.quest) {                            // a food run: done when there's enough in the pack
+        if (this.plan.hasEnoughFood()) { this.stopLeading(); this.say(T.gotFood, { hold: 6000, now: true }); return; }
+        const f = this.plan.food();
+        if (f && f.key === t.key && cur) { cur.steps = f.steps; cur.text = f.text; if (f.x !== cur.x || f.z !== cur.z || f.creature !== cur.creature) { cur.x = f.x; cur.z = f.z; cur.creature = f.creature; this.arrived = false; } }
+        else if (f && f.key !== t.key) this.go({ ...f, plan: true, why: 'food' });
+        return;
+      }
       if (!this.g.quests.state[t.quest] || this.g.quests.state[t.quest].status !== 'active') return;
       const n = this.questTarget(t.quest);
       if (!n) return;
@@ -521,10 +537,10 @@ export class Guide {
     // school time: say how much is left, so there's always a finish line in sight
     const st = this.study(), left = st.active ? this.lessonsLeft() : 0;
     const line = n.say || pick(SKYE_LINES.lost);
-    this.say(left > 0 && n.why === 'learn' ? `${line} ${left === 1 ? 'Just 1 more lesson' : `${left} more lessons`}, then free adventure!` : line, { hold: 6000, now, spoken: line });
+    this.say(left > 0 && n.why === 'learn' ? `${line} ${left === 1 ? 'Just 1 more lesson' : `${left} more lessons`}, then free adventure!` : line, { hold: n.buttons ? 9000 : 6000, now, spoken: line, buttons: n.buttons || [] });
   }
   lessonsLeft() { return this.L.trail().reduce((a, t) => a + Math.max(0, t.goal - t.done), 0); }
-  stopLeading() { this.target = null; this.final = null; this.cd = null; this.path = null; this.lastPlan = null; }
+  stopLeading() { this.target = null; this.final = null; this.cd = null; this.path = null; this.lastPlan = null; clearTimeout(this._replan); this._replan = null; }
   // the player said "stop" (N, the ✕ / Not now buttons, or just walking off somewhere else): stop, and don't
   // start leading again by herself for a few minutes (Study Time included)
   dismiss(why = 'asked') {
@@ -814,6 +830,12 @@ export class Guide {
     if (has('take me', 'lead me', 'lead the way', 'show me', 'where do i go', 'where should i go', 'which way', 'go to the next', 'next thing', 'next quest', 'next objective', 'guide me', 'let s go', 'lets go', 'i m lost', 'im lost', 'where do i start'))
       return { reply: 'Follow me!', action: 'lead', sure: true };
     if (has('something else', 'different', 'another one', 'not that')) return { reply: 'Okay, something different!', action: 'other', sure: true };
+    if (has('need food', 'get food', 'find food', 'no food', 'i m hungry', 'im hungry', 'something to eat')) {
+      const f = this.plan.food();
+      if (!f) return { reply: 'You have enough food! Press I and click food to eat it.', action: 'none', sure: true };
+      this.pendingLead = { ...f, plan: true, why: 'food' };
+      return { reply: `${f.text}. Follow me!`, action: 'lead', sure: true };
+    }
     // "I have nothing to cook" / "where do I get fish" / "what do I need": answer with the plan, then lead
     if (has('nothing to cook', 'what can i cook', 'what do i cook', 'what do i need', 'how do i get', 'where do i get', 'where can i get', 'where can i find', 'i don t have', "i don't have", 'i dont have', 'need ingredients', 'no food', 'how do i cook', 'how do i make')) {
       const Q = this.g.quests, tq = Q.tracked && Q.state[Q.tracked]?.status === 'active' ? Q.tracked : Q.active().find((id) => !Q.def(id).errand);
@@ -888,21 +910,36 @@ export class Guide {
   point(x, z, r = 1, secs = 4.5) { this.pointing = { x, z, y: this.g.terrain.heightAt(x, z), r, until: this.t + secs }; }
   seen(key, cool) { const t = this.spotted.get(key); return t != null && this.t - t < cool; }
   mark(key) { this.spotted.set(key, this.t); }
+  // hurt: important enough to cut in (runs even mid-fight, when the rest of the spotter is quiet)
+  hurtCheck() {
+    const g = this.g, p = g.controller.pos, P = g.player;
+    if (!g.started || g.dead || this.seen('hurt', 90) || P.hp / P.maxHp >= 0.4 || g.challenge?.open) return false;
+    const say = (key, text) => { this.mark(key); this.say(text, { hold: 5500, now: true }); return true; };
+    if (this.plan.foodHeal() > 0) return say('hurt', T.hurt);
+    // hurt with nothing to eat: say so, and offer to take them to food (mid-fight: back away first)
+    this.mark('hurt');
+    if (this.target?.food) return true;
+    this.cd = null; this.pend = null;   // more important than the countdown to the next thing
+    const enemyNear = g.creatures.list.some((c) => c.alive && c.def.behavior !== 'flee' && Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 18);
+    const f = this.plan.food();
+    this.say(`${T.hurtNoFood} ${enemyNear ? T.backAway + ' ' : ''}${T.letsGetFood}`, { hold: 9000, now: true, buttons: f ? [{ label: 'Get food ➜', fn: () => this.go({ ...f, plan: true, why: 'food' }, { now: true }) }, { label: 'Not now', fn: () => this.hide() }] : [] });
+    return true;
+  }
   spot(dt) {
     this.spotT -= dt;
     if (this.spotT > 0 || !this.g.started) return;
     this.spotT = 0.5;
     const g = this.g, p = g.controller.pos, P = g.player;
+    const say = (key, text, at, now = false) => { this.mark(key); if (at) this.point(at.x, at.z, at.r || 1); this.say(text, { hold: 5500, spot: !now, now }); return true; };
+    const foodless = this.plan.foodHeal() === 0;
     if (g.voice.speaking || this.cd || this.bubble.classList.contains('on')) return;
     const quiet = this.chat === 'quiet', gap = this.chat === 'some' ? 35 : 14;
     const since = this.t - this.lastTalk;
-    const say = (key, text, at, now = false) => { this.mark(key); if (at) this.point(at.x, at.z, at.r || 1); this.say(text, { hold: 5500, spot: !now, now }); return true; };
     // 1. things that matter right now (always)
-    if (P.hp / P.maxHp < 0.4 && !this.seen('hurt', 90)) return say('hurt', T.hurt, null, true);
     for (const c of g.creatures.list) {
       if (!c.alive || (c.def.behavior !== 'aggressive' && c.def.behavior !== 'boss')) continue;
       const d = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
-      if (d < Math.max(14, (c.def.aggro || 10) + 4) && !this.seen('danger:' + c.defId, 75)) return say('danger:' + c.defId, T.danger(c.def.name), { x: c.pos.x, z: c.pos.z, r: 1.2 }, true);
+      if (d < Math.max(14, (c.def.aggro || 10) + 4) && !this.seen('danger:' + c.defId, 75)) return say('danger:' + c.defId, `${T.danger(c.def.name)}${foodless && P.hp / P.maxHp < 0.7 ? ' ' + T.noFoodFight : ''}`, { x: c.pos.x, z: c.pos.z, r: 1.2 }, true);
     }
     // a new town or a summit (always nice)
     const reg = g.hud.regionAt(p.x, p.z, p.y)?.name;
@@ -1111,6 +1148,7 @@ export class Guide {
 
     this.pumpSay();
     // ---- nudges and Study Time auto-leading
+    if (!g.dialogue.npc && !g.ui.modalOpen) this.hurtCheck();
     const busy = g.challenge.open || g.dialogue.npc || g.ui.modalOpen || g.sparkUI?.open || g.dead || g.combat.inCombatT > 0 || this.chatEl.classList.contains('on') || g.ears?.listening || g.hud.mapOpen;
     if (busy) { if (this.cd) this.cd.end = Math.max(this.cd.end, this.t + 1.5); if (this.pend != null) this.pend = Math.max(this.pend, this.t + 0.6); return; }
     this.spot(dt);

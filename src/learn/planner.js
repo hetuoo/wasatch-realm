@@ -11,7 +11,7 @@ import { RECIPES, STATION_INFO } from '../game/crafting.js';
 import { TREES, ROCKS, FISH } from '../game/gathering.js';
 import { CREATURES } from '../game/creatures.js';
 import { SHOP_KINDS, stockFor } from '../game/shops.js';
-import { item } from '../game/items.js';
+import { item, isFood } from '../game/items.js';
 import { T, nodeLabel } from './data/skye-talk.js';
 
 const lower = (s) => s.toLowerCase();
@@ -108,6 +108,29 @@ export class Planner {
     }
     if (!s) return { kind: 'tip', key: 'nostation', text, say: T.nothingToMake };
     return { kind: 'station', key: 'station:' + type, x: s.x, z: s.z, text, say: `${T.haveWhatWeNeed} ${T.station(STATION_NAME[type])} ${T.inTown(s.town.name)}`, arrive: T.arriveStation(lower(verb)), cost: this.dist(s.x, s.z) };
+  }
+
+  // ---------------------------------------------------------------- food
+  // how much healing is in the pack, and how much is "enough" to go into a fight (half your health bar)
+  foodHeal() { let h = 0; for (const s of this.P.slots) if (s && isFood(s.id)) h += item(s.id).heal * s.n; return h; }
+  foodGoal() { return Math.max(10, Math.round(this.P.maxHp * 0.5)); }
+  hasEnoughFood() { return this.foodHeal() >= this.foodGoal(); }
+  // the quickest way to get enough food: buy bread, pick berries/apples, or catch/hunt and cook
+  food() {
+    const need = this.foodGoal() - this.foodHeal();
+    if (need <= 0) return null;
+    const opts = [];
+    for (const id of ['bread', 'scone', 'berries', 'apple']) {
+      const o = this.obtain(id, Math.ceil(need / item(id).heal), 2);
+      if (o && o.kind !== 'tip') opts.push(o);
+    }
+    const cooks = RECIPES.filter((r) => r.cook && r.station === 'cook' && this.lvl('cooking') >= r.lvl);
+    const m = cooks.length && this.make(cooks.map((r) => r.id), Math.ceil(need / 5), 1);
+    if (m && m.kind !== 'tip') opts.push({ ...m, cost: (m.cost ?? 300) + 60 });
+    const best = opts.sort((a, b) => a.cost - b.cost)[0];
+    if (!best) return null;
+    const have = this.foodHeal(), goal = this.foodGoal();
+    return { ...best, key: 'food:' + best.key, food: true, steps: [...(best.steps || [{ t: best.text }]), { t: `Food in your pack ${have}/${goal} ❤` }] };
   }
 
   // ---------------------------------------------------------------- getting things

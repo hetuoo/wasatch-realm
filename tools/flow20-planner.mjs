@@ -89,6 +89,41 @@ check('chat understands "nothing to cook"', a.action === 'lead', a.reply);
 const lines = await ev(async () => { const m = await import('/src/learn/data/skye-talk.js'); return m.allSkyeLines().length; });
 check('voice line list builds', lines > 100, lines);
 
+// 7. FOOD: a real fight with no food -> Skye packs food first (with a "Fight anyway" choice)
+await ev(() => { const g = game; g.guide.stopLeading(); g.player.slots = g.player.slots.map(() => null); g.player.coins = 40; g.player.bank = {};
+  const q = g.quests.def('mq2'), i = q.steps.findIndex((x) => x.type === 'kill');
+  g.quests.state.mq2 = { status: 'active', step: i, progress: 0, stepStart: performance.now() / 1000 }; g.quests.tracked = 'mq2'; });
+let f = await ev(() => { const n = game.guide.questTarget('mq2'); return n && { key: n.key, food: n.food, say: n.say, steps: n.steps?.map((x) => x.t), btn: n.buttons?.map((b) => b.label) }; });
+console.log('   boss fight, no food:', JSON.stringify(f));
+check('no food -> food before the fight', f?.food && /Before we fight/.test(f.say), f?.say);
+check('checklist ends with the fight', f?.steps?.some((x) => /Defeat the guardian/.test(x)) && f.steps.some((x) => /Food in your pack 0\//.test(x)), JSON.stringify(f?.steps));
+check('"Fight anyway" choice', f?.btn?.includes('Fight anyway'));
+await ev(() => game.guide.go({ ...game.guide.questTarget('mq2'), why: 'quest' }));
+await ev(() => game.player.add('bread', 10));
+await wait(1200);
+f = await ev(() => { const n = game.guide.target; return n && { key: n.key, food: !!n.food, text: n.text }; });
+console.log('   after getting bread:', JSON.stringify(f));
+check('with enough food she moves on to the fight', f && !f.food && /guardian|Timpanogos|waystone/i.test(f.text), JSON.stringify(f));
+// "Fight anyway" skips the food step for that quest
+await ev(() => { game.player.remove('bread', 10); game.guide.stopLeading(); game.guide.foodSkip.add('mq2'); });
+f = await ev(() => { const n = game.guide.questTarget('mq2'); return n && { food: !!n.food, text: n.text }; });
+check('"Fight anyway" respected', f && !f.food, JSON.stringify(f));
+// 8. hurt with no food: Skye says so and offers to take you to food
+await ev(() => { const g = game; g.ui.closeModal(); while (g.sparkUI.cur) { g.sparkUI.cur = null; g.sparkUI.close?.(); } g.guide.stopLeading(); g.guide.hide(); g.voice.stop(); g.guide.spotted.clear(); g.guide.spotT = 0; g.player.hp = Math.floor(g.player.maxHp * 0.3); });
+await page.waitForFunction(() => /any food/.test(document.querySelector('#skye-bubble')?.textContent || ''), null, { timeout: 8000 }).catch(() => {});
+const bub = await ev(() => ({ txt: document.querySelector('#skye-bubble')?.textContent || '', btns: [...document.querySelectorAll('#skye-bubble button')].map((b) => b.textContent) }));
+check('hurt + no food -> warns and offers food', /any food/.test(bub.txt) && bub.btns.some((b) => /Get food/.test(b)), JSON.stringify(bub));
+await page.screenshot({ path: `${out}/food-warning.png` });
+await ev(() => [...document.querySelectorAll('#skye-bubble button')].find((b) => /Get food/.test(b.textContent))?.click());
+await wait(300);
+f = await ev(() => { const n = game.guide.target; return n && { key: n.key, food: !!n.food, text: n.text }; });
+check('Get food leads to food', f?.food, JSON.stringify(f));
+await ev(() => game.player.add('bread', 10));
+await wait(1200);
+check('food run ends once there is enough', await ev(() => !game.guide.target), '');
+const chat = await ev(() => { game.player.remove('bread', 10); return game.guide.localAnswer('I need food'); });
+check('chat "I need food" plans a food run', chat.action === 'lead', chat.reply);
+
 check('no page errors', !errs.length, errs.join('\n'));
 await browser.close();
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

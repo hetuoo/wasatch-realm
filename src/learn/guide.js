@@ -22,6 +22,8 @@ import { T, nodeLabel } from './data/skye-talk.js';
 import { STICKERS } from './data/stickers.js';
 import { Nav, project, pointAt } from './nav.js';
 import { pref, stageOf, skyeLevel } from './stage.js';
+import { Planner } from './planner.js';
+import { RECIPES, recipesFor } from '../game/crafting.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pick = (a) => a[(Math.random() * a.length) | 0];
@@ -167,7 +169,11 @@ export class Guide {
     on('quest', (d) => this.onQuest(d));
     on('clue', () => { if (this.target?.why === 'clue') this.stopLeading(); this.momentum(1); });
     // gathering for a quest: when the tree/rock runs out, fly to the next one without being asked
-    on('gather', () => { const t = this.target; if (t?.kind === 'node' && t.quest) setTimeout(() => { const n = this.next(); if (n?.kind === 'node' && n.quest === t.quest && this.target === t) { this.target = n; this.arrived = false; this.minD = Infinity; } }, 400); });
+    // ...and whenever the pack changes while she's working a plan (caught enough fish? off to the range), re-plan
+    this.plan = new Planner(g);
+    on('gather', () => this.replanSoon());
+    on('inventory', () => this.replanSoon());
+    on('craft', () => this.replanSoon());
     // ---- getting around: a real path around walls (Skye flies along it; you just follow her)
     this.nav = new Nav(g);
     g.guideTalk = { T };
@@ -307,11 +313,30 @@ export class Guide {
     };
     switch (st.type) {
       case 'talk': case 'learn': return npcT(st.npc, st.text);
-      case 'deliver': return P.has(st.item, st.count) ? npcT(st.npc, st.text) : gatherT(st.item) || (CRAFT_AT(st.item) && this.stationT(CRAFT_AT(st.item), st.text, id)) || { kind: 'tip', text: st.text, say: `${T.needItems(st.count, item(st.item).name)} ${T.step(st.text)}`, quest: id };
-      case 'gather': case 'have': return gatherT(st.item) || { kind: 'tip', text: st.text, say: T.step(st.text), quest: id };
-      case 'craft':
-        if (st.item === 'fire') return { kind: 'tip', text: st.text, say: T.lightFire, quest: id };
-        return this.stationT(CRAFT_AT(st.items ? st.items[0] : st.item), st.text, id);
+      case 'deliver': {
+        if (P.has(st.item, st.count)) return npcT(st.npc, st.text);
+        const left = st.count - P.count(st.item);
+        const pl = RECIPES.some((r) => r.id === st.item) ? this.plan.make([st.item], left) : this.plan.obtain(st.item, left);
+        if (pl) return { ...pl, quest: id, plan: true };
+        return gatherT(st.item) || { kind: 'tip', text: st.text, say: `${T.needItems(st.count, item(st.item).name)} ${T.step(st.text)}`, quest: id };
+      }
+      case 'gather': case 'have': {
+        if (st.type === 'have' && P.has(st.item, st.count || 1)) return null;
+        const pl = this.plan.obtain(st.item, Math.max(1, (st.count || 1) - (st.type === 'have' ? P.count(st.item) : (Q.state[id]?.progress || 0))));
+        return pl ? { ...pl, quest: id, plan: true } : gatherT(st.item) || { kind: 'tip', text: st.text, say: T.step(st.text), quest: id };
+      }
+      case 'craft': {
+        if (st.item === 'fire') {
+          // a fire needs logs you can burn and a tinderbox
+          const log = P.slots.find((sl) => sl && item(sl.id).burn && P.skills.level('firemaking') >= item(sl.id).burn.lvl);
+          const miss = !P.has('tinderbox') ? this.plan.obtain('tinderbox', 1) : !log ? this.plan.obtain('logs_pine', 1) : null;
+          if (miss) return { ...miss, say: `${T.needMore} ${miss.say}`, quest: id, plan: true };
+          return { kind: 'tip', text: st.text, say: T.lightFire, quest: id };
+        }
+        // work backwards: what can you make, what's missing, where to get it (see planner.js)
+        const pl = this.plan.make(st.items || [st.item], Math.max(1, (st.count || 1) - (Q.state[id]?.progress || 0)));
+        return pl ? { ...pl, quest: id, plan: true } : this.stationT(CRAFT_AT(st.items ? st.items[0] : st.item), st.text, id);
+      }
       case 'kill': {
         if (st.spawn) { const pl = Q.place(st.spawn); return { kind: 'place', x: pl.x, z: pl.z, text: st.text, say: `${T.step(st.text)} ${T.braveFood}`, quest: id }; }
         const want = st.creatures || [st.creature];
@@ -325,6 +350,35 @@ export class Guide {
       case 'errand': return this.stationT('board', st.text, id);
       default: return null;
     }
+  }
+
+  // the pack changed: if she's working a plan, check whether the next move is still the same
+  replanSoon() {
+    const t = this.target || (this.lastPlan && this.t - this.lastPlan.at < 90 ? this.lastPlan.t : null);
+    if (!t?.plan || this.final || this._replan) return;
+    this._replan = setTimeout(() => {
+      this._replan = null;
+      const cur = this.target;
+      if (cur && cur !== t) return;                       // she's already off doing something else
+      if (!this.g.quests.state[t.quest] || this.g.quests.state[t.quest].status !== 'active') return;
+      const n = this.questTarget(t.quest);
+      if (!n) return;
+      if (n.key && n.key === t.key) {                      // same plan: just move to the closest one (next tree, next rabbit)
+        if (!cur) { this.target = { ...n, why: 'quest' }; this.lastPlan = { t: this.target, at: this.t }; this.arrived = false; this.minD = Infinity; }
+        else if (n.x !== cur.x || n.z !== cur.z || n.creature !== cur.creature) { this.target = { ...n, why: cur.why }; this.lastPlan = { t: this.target, at: this.t }; this.arrived = false; this.minD = Infinity; }
+        return;
+      }
+      this.go({ ...n, why: 'quest' });                     // the plan moved on: say what's next and lead there
+    }, 450);
+  }
+  // what to do at a station where nothing can be made right now (shown in the crafting panel)
+  stationHint(type) {
+    const Q = this.g.quests, id = Q.tracked && Q.state[Q.tracked]?.status === 'active' ? Q.tracked : null;
+    const st = id && Q.curStep(id);
+    if (st && (st.type === 'craft' || st.type === 'deliver')) { const t = this.questTarget(id); if (t?.plan) return t; }
+    const lv = (r) => this.g.player.skills.level(r.skill) >= r.lvl;
+    const list = recipesFor(type).filter(lv);
+    return list.length ? this.plan.make(list.map((r) => r.id), 1) : null;
   }
 
   stationT(type, text, quest) {
@@ -445,6 +499,7 @@ export class Guide {
     }
     this.final = null;
     this.target = n;
+    if (n.plan) this.lastPlan = { t: n, at: this.t };
     this.arrived = false; this.minD = Infinity; this.callbacks = 0;
     // school time: say how much is left, so there's always a finish line in sight
     const st = this.study(), left = st.active ? this.lessonsLeft() : 0;
@@ -452,7 +507,7 @@ export class Guide {
     this.say(left > 0 && n.why === 'learn' ? `${line} ${left === 1 ? 'Just 1 more lesson' : `${left} more lessons`}, then free adventure!` : line, { hold: 6000, now, spoken: line });
   }
   lessonsLeft() { return this.L.trail().reduce((a, t) => a + Math.max(0, t.goal - t.done), 0); }
-  stopLeading() { this.target = null; this.final = null; this.cd = null; this.path = null; }
+  stopLeading() { this.target = null; this.final = null; this.cd = null; this.path = null; this.lastPlan = null; }
   // the player said "stop" (N, the ✕ / Not now buttons, or just walking off somewhere else): stop, and don't
   // start leading again by herself for a few minutes (Study Time included)
   dismiss(why = 'asked') {
@@ -709,7 +764,7 @@ export class Guide {
     if (this.hist.length > 30) this.hist.splice(0, this.hist.length - 30);
     this.renderChat();
     this.g.hud.sfx('chirp');
-    if (action === 'lead' || action === 'show') { this.toggleChat(false); this.leadNext(); return; }
+    if (action === 'lead' || action === 'show') { this.toggleChat(false); const pl = this.pendingLead; this.pendingLead = null; if (pl) this.go({ ...pl, why: 'quest' }, { now: true }); else this.leadNext(); return; }
     if (action === 'other') { this.toggleChat(false); this.leadNext({ other: true }); return; }
     if (action === 'fun') { this.toggleChat(false); this.go(this.next({ fun: true })); return; }
     this.say(reply, { now: true, hold: 7000 });
@@ -742,6 +797,13 @@ export class Guide {
     if (has('take me', 'lead me', 'lead the way', 'show me', 'where do i go', 'where should i go', 'which way', 'go to the next', 'next thing', 'next quest', 'next objective', 'guide me', 'let s go', 'lets go', 'i m lost', 'im lost', 'where do i start'))
       return { reply: 'Follow me!', action: 'lead', sure: true };
     if (has('something else', 'different', 'another one', 'not that')) return { reply: 'Okay, something different!', action: 'other', sure: true };
+    // "I have nothing to cook" / "where do I get fish" / "what do I need": answer with the plan, then lead
+    if (has('nothing to cook', 'what can i cook', 'what do i cook', 'what do i need', 'how do i get', 'where do i get', 'where can i get', 'where can i find', 'i don t have', "i don't have", 'i dont have', 'need ingredients', 'no food', 'how do i cook', 'how do i make')) {
+      const Q = this.g.quests, tq = Q.tracked && Q.state[Q.tracked]?.status === 'active' ? Q.tracked : Q.active().find((id) => !Q.def(id).errand);
+      const n = (tq && this.questTarget(tq)) || this.next();
+      if (n && n.quest) this.pendingLead = n;
+      return n ? { reply: `${n.text}. ${n.x != null ? 'Follow me!' : ''}`.trim(), action: n.x != null ? 'lead' : 'none', sure: true } : { reply: T.caughtUp, action: 'none', sure: true };
+    }
     if (has('quiz', 'practice', 'test me', 'question for me', 'give me a question')) return { reply: 'Tweet! Here comes a quick quiz!', action: 'quiz', sure: true };
     if (has('play', 'have fun', 'free roam', 'explore', 'adventure')) {
       if (st.active) return { reply: `Free adventure starts when today’s school is done! ${this.studyProgressText()} Let’s keep going!`, action: 'lead', sure: true };
@@ -967,9 +1029,9 @@ export class Guide {
       if (d < 5 && !this.arrived) {
         this.arrived = true;
         const k = this.target.kind;
-        const line = this.target.why === 'clue' ? SKYE_LINES.arriveClue[0] : k === 'study' ? SKYE_LINES.arriveStudy[0] : k === 'node' ? T.arriveNode : k === 'place' ? T.arrivePlace : k === 'waystone' ? T.arriveWaystone : k === 'creature' ? T.arriveCreature : pick(SKYE_LINES.arrive);
+        const line = this.target.arrive ? this.target.arrive : this.target.why === 'clue' ? SKYE_LINES.arriveClue[0] : k === 'study' ? SKYE_LINES.arriveStudy[0] : k === 'node' ? T.arriveNode : k === 'place' ? T.arrivePlace : k === 'waystone' ? T.arriveWaystone : k === 'creature' ? T.arriveCreature : pick(SKYE_LINES.arrive);
         this.say(line, { hold: 5000 });
-        if (k === 'place') setTimeout(() => { if (this.target?.kind === 'place') this.target = null; }, 8000);
+        if (k === 'place' && !this.target.plan) setTimeout(() => { if (this.target?.kind === 'place') this.target = null; }, 8000);
       }
       if (this.arrived && d > 40 && this.target.kind !== 'waystone') this.arrived = false;
       // heading clearly somewhere else (30 units further than the closest you've come)? she stops leading

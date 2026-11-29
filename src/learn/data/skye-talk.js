@@ -13,11 +13,17 @@ import { PASSAGES } from './passages.js';
 import { FIELD_NOTES } from './science.js';
 import { STICKERS } from './stickers.js';
 import { item } from '../../game/items.js';
+import { SHOP_KINDS } from '../../game/shops.js';
+import { RECIPES } from '../../game/crafting.js';
 
 import { shortName } from '../world.js';
 const lower = (s) => s.toLowerCase();
 const an = (w) => (/^[aeiou]/i.test(w) ? 'an' : 'a');
 const stoneKind = (subject) => (subject === 'social' ? 'history marker' : subject === 'science' ? 'ranger’s sign' : 'Lore Stone');
+const HUNT_WHERE = {
+  'Jackrabbit': 'Jackrabbits hop around the valley fields.', 'Wild turkey': 'Wild turkeys wander the valleys and foothills.', 'Mule deer': 'Mule deer graze on the foothills.',
+  'Black bear': 'Black bears live in the mountain forests.', 'Bull moose': 'Bull moose wander the high forests around Brighton.',
+};
 export const nodeLabel = (src) => (src[0] === 'tree' ? lower(SPECIES[src[1]]?.name || 'tree') : `${src[1]} rock`);
 
 export const T = {
@@ -86,6 +92,24 @@ export const T = {
   arrivePlace: 'We’re here!',
   arriveWaystone: 'Touch the waystone with E, then pick the town on the map!',
   arriveCreature: 'There it is! Click or press F to fight. Be careful!',
+  // ---- planning (learn/planner.js): working backwards from what a quest needs
+  nothingToCook: 'We don’t have anything to cook yet!',
+  nothingToMake: 'We don’t have the materials yet!',
+  needMore: 'We need a little more first.',
+  haveWhatWeNeed: 'Now we have what we need!',
+  useFire: 'There’s a campfire right here. Let’s cook on it!',
+  rangeFar: 'The cooking range is far away. Let’s make a campfire instead!',
+  inBank: 'You have some in your bank! Let’s go get it.',
+  levelLow: 'You need a higher level for that one. Let’s practice first!',
+  needTool: (tool) => `First we need ${an(tool)} ${tool}.`,
+  huntFor: (name) => `I see ${an(name)} ${lower(name)}! Let’s hunt it.`,
+  huntWhere: (name) => `${HUNT_WHERE[name] || 'Let’s go hunting.'}`,
+  dropsIt: (itemName) => `It drops ${itemName}.`,
+  shopSells: (shop) => `The ${shop} sells what we need.`,
+  arriveShop: 'Here’s the shop! Walk in and trade.',
+  arriveBank: 'Here’s the bank chest! Press E to open it.',
+  arriveCook: 'Press E at the fire to cook.',
+  arriveStation: (verb) => `Here! Press E to ${verb}.`,
   idle: ['Press N and I’ll show you where to go next!', 'I love flying with you!', 'Want to see your stickers? Press B!', 'Let’s go find something fun to do!'],
 };
 
@@ -109,6 +133,11 @@ export function allSkyeLines() {
   for (const src of [['tree', 'pine'], ['tree', 'oak'], ['tree', 'aspen'], ['tree', 'fir'], ['tree', 'maple'], ['tree', 'dead'], ['tree', 'fruit'], ['tree', 'bush'], ['rock', 'stone'], ['rock', 'copper'], ['rock', 'tin'], ['rock', 'iron'], ['rock', 'coal'], ['rock', 'silver'], ['rock', 'gold']]) {
     const l = nodeLabel(src); add(T.foundNode(l)); add(T.pointNode(l, src[0] === 'tree' ? 'chop' : 'mine'));
   }
+  for (const [, c] of Object.entries(CREATURES)) { add(T.huntFor(c.name)); add(T.huntWhere(c.name)); }
+  for (const id of new Set(RECIPES.flatMap((r) => Object.keys(r.in)))) add(T.dropsIt(lower(item(id).name)));
+  for (const t of ['fishing rod', 'axe', 'pickaxe']) add(T.needTool(t));
+  for (const k of Object.values(SHOP_KINDS)) add(T.shopSells(k.name));
+  for (const v of ['smelt', 'smith', 'cook', 'craft']) add(T.arriveStation(v));
   for (const s of STICKERS) if (s.fact) add(s.fact);   // "Did you know?" + a fact
   return out;
 }

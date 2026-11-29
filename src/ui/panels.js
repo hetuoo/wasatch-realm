@@ -281,9 +281,15 @@ export class UI {
         <div class="rbtns">${max ? `<button data-i="${i}" data-n="1">1</button><button data-i="${i}" data-n="5">5</button><button data-i="${i}" data-n="999">All (${max})</button>` : ''}</div>
       </div>`;
     });
+    // nothing you can make here? Skye works out what you need and where to get it
+    const none = !recipesFor(st.type).some((r) => P.skills.level(r.skill) >= r.lvl && g.crafting.maxMake(r) > 0);
+    const hint = none && st.type !== 'bank' ? g.guide?.stationHint(st.type) : null;
     this.modalEl.innerHTML = `<div class="mhead">${info.name}<button class="x">✕</button></div><div class="mbody">${rows.join('')}</div>
+      ${hint ? `<div class="skyehint">🐦 <b>Skye:</b> ${esc(hint.text)}${hint.x != null ? ' <button class="showme">Show me ➜</button>' : ''}</div>` : ''}
       <div class="mfoot">Your pack: ${P.freeSlots} free slots · Esc to close</div>`;
     this.modalEl.querySelector('.x').onclick = () => this.closeModal();
+    const sm = this.modalEl.querySelector('.showme');
+    if (sm) sm.onclick = () => { this.closeModal(); g.guide.go({ ...hint, why: 'quest' }, { now: true }); };
     const list = recipesFor(st.type);
     this.modalEl.querySelectorAll('button[data-i]').forEach((b) => (b.onclick = () => {
       g.crafting.make(list[+b.dataset.i], +b.dataset.n, st.ref);

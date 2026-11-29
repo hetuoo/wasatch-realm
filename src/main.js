@@ -91,8 +91,16 @@ async function boot() {
     if (b.byteLength !== bytes) b = await fetch(`./${DATA_DIR}/${name}?v=${ver}-${Date.now()}`, { cache: 'reload' }).then((r) => r.arrayBuffer());
     return b;
   };
-  const [hbuf, wbuf] = await Promise.all([getBin('heights.bin', meta.grid * meta.grid * 4), getBin('water.bin', meta.grid * meta.grid)]);
-  const terrain = new Terrain(meta, new Float32Array(hbuf), new Uint8Array(wbuf));
+  // heights come packed (tools/pack_heights.py): int16 decimeters above minH, as differences along each row (3x smaller)
+  const NN = meta.grid * meta.grid;
+  const [hbuf, wbuf] = await Promise.all([meta.h16 ? getBin('heights.d16', NN * 2) : getBin('heights.bin', NN * 4), getBin('water.bin', NN)]);
+  let heights;
+  if (meta.h16) {
+    const d = new Int16Array(hbuf), N = meta.grid;
+    heights = new Float32Array(NN);
+    for (let j = 0; j < N; j++) { let acc = 0; for (let i = 0; i < N; i++) { acc += d[j * N + i]; heights[j * N + i] = meta.minH + acc / 10; } }
+  } else heights = new Float32Array(hbuf);
+  const terrain = new Terrain(meta, heights, new Uint8Array(wbuf));
   const colliders = new Colliders();
   const shared = {
     uTime: { value: 0 }, uSunCol: { value: new THREE.Color() }, uAmbCol: { value: new THREE.Color() },

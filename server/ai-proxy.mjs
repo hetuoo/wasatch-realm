@@ -276,7 +276,7 @@ The child says: "${clip(b.message, 300)}"`;
   } catch { return { reply: null }; }
 }
 
-const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
+const MIME = { '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.d16': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
 
 const readBody = (req) => new Promise((resolve, reject) => {
   let raw = '';
@@ -411,11 +411,14 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(fp) && fs.statSync(fp).isDirectory()) fp = path.join(fp, 'index.html');
     if (fs.existsSync(fp)) {
       // hashed build files and recorded voices never change under the same name; the page itself always revalidates
-      const forever = /^\/(assets|voices|data)\//.test(url.pathname) && !fp.endsWith('.json');   // manifests change
-      res.writeHead(200, { 'content-type': MIME[path.extname(fp)] || 'application/octet-stream', 'content-length': fs.statSync(fp).size,
-        'cache-control': forever ? 'public, max-age=604800' : 'no-cache', 'x-content-type-options': 'nosniff' });
+      const forever = /^\/(assets|voices|data(-x\d)?)\//.test(url.pathname) && !fp.endsWith('.json');   // manifests change
+      // map files have a gzipped twin made by tools/deploy.sh: send that when the browser takes gzip (3-400x smaller)
+      const gz = /\.(bin|d16)$/.test(fp) && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(fp + '.gz') ? fp + '.gz' : null;
+      res.writeHead(200, { 'content-type': MIME[path.extname(fp)] || 'application/octet-stream', 'content-length': fs.statSync(gz || fp).size,
+        'cache-control': forever ? 'public, max-age=604800' : 'no-cache', 'x-content-type-options': 'nosniff',
+        ...(gz ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}) });
       if (req.method === 'HEAD') return res.end();
-      return fs.createReadStream(fp).on('error', () => res.destroy()).pipe(res);
+      return fs.createReadStream(gz || fp).on('error', () => res.destroy()).pipe(res);
     }
   }
   res.writeHead(404); res.end();

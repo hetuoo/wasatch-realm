@@ -8,5 +8,6 @@
  "gslLevel": 1280.0,
  "minH": 1268.5,
  "maxH": 3604.933161423756,
- "source": "AWS Terrain Tiles (terrarium), zoom 12"
+ "source": "AWS Terrain Tiles (terrarium), zoom 12",
+ "h16": true
 }

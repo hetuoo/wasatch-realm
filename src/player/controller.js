@@ -65,9 +65,11 @@ export class Controller {
 
   lock() {
     if (this.touch) return;
+    if (this.g?.wantsMouse?.()) return;   // something on screen needs the mouse (main.js g.wantsMouse)
     try {
       const p = this.dom.requestPointerLock?.({ unadjustedMovement: true });
-      if (p && p.catch) p.catch(() => { try { this.dom.requestPointerLock?.()?.catch?.(() => {}); } catch {} });
+      // refused (no raw mouse here, or the browser's short cool-down right after letting go): plain, then once more later
+      if (p && p.catch) p.catch(() => { try { this.dom.requestPointerLock?.()?.catch?.(() => setTimeout(() => { if (!document.pointerLockElement && !this.g?.wantsMouse?.()) this.dom.requestPointerLock?.()?.catch?.(() => {}); }, 1100)); } catch {} });
     } catch { this.dom.requestPointerLock?.(); }
   }
 

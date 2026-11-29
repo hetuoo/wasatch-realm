@@ -183,6 +183,7 @@ async function boot() {
   g.character = new Character({}, { showCape: false });
   scene.add(g.character.root);
   g.controller = new Controller(g.character, camera, terrain, colliders, canvas);
+  g.controller.g = g;
   g.hud = new HUD(terrain);
   g.hud.bind(g);
   g.particles = new Particles(scene);
@@ -257,7 +258,14 @@ async function boot() {
     addEventListener('mouseover', (e) => { const el = e.target.closest?.('button, [data-say]'); clearTimeout(hoverT); if (el) hoverT = setTimeout(() => hear(el), 450); else lastEl = null; });
     g.hearFocus = (el) => { clearTimeout(hoverT); hoverT = setTimeout(() => hear(el), 350); };
   }
-  g.relock = () => { if (g.started && !g.ui.inMenus && !g.sparkUI.open && !g.hud.mapOpen && !g.challenge.open && !g.dead && !document.body.classList.contains('padmode')) g.controller.lock(); };
+  // ---- the mouse: ONE rule for the whole game. Whenever anything you click is on screen (questions, reading, lesson
+  // screens, chests, menus, the map, the shop counter, workshops, chat...), the mouse is free; otherwise the world has
+  // it. A check every frame lets go of a captured mouse if anything needs it, so two screens racing (the questions
+  // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
+  // Alt = mouse mode at any time (tap again, or click the world, to look around again).
+  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
+    || g.freeMouse || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
+  g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
   g.title = new Title(g);
 
@@ -571,7 +579,7 @@ async function boot() {
   $('sens').oninput = (e) => { g.controller.sens = +e.target.value; try { localStorage.setItem('wasatch-sens', e.target.value); } catch {} };
   $('mute').onchange = (e) => { g.hud.muted = e.target.checked; };
   canvas.addEventListener('click', () => {
-    if (g.started && !g.controller.locked && !g.ui.modalOpen && !g.hud.mapOpen) { g.ui.closePanel(); if (g.guide.chatOpen) g.guide.toggleChat(false); else g.controller.lock(); }
+    if (g.started && !g.controller.locked && !g.ui.modalOpen && !g.hud.mapOpen) { g.ui.closePanel(); if (g.guide.chatOpen) g.guide.toggleChat(false); else if (g.freeMouse) setFree(false); else g.controller.lock(); }
   });
   addEventListener('keydown', (e) => {
     if (!g.started || (e.target && e.target.tagName === 'INPUT')) return;
@@ -587,10 +595,21 @@ async function boot() {
     // Esc / controller Start without a captured mouse: open the pause menu directly
     else if (e.code === 'Escape' && !document.pointerLockElement && !g.ui.inMenus && !g.sparkUI.open && menu.classList.contains('hidden')) { menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block'; }
   });
+  // Alt: mouse mode (a free cursor without the pause menu), and back
+  const mouseTag = document.createElement('div'); mouseTag.id = 'mousetag'; mouseTag.innerHTML = '🖱️ Mouse mode <small>Alt or click the world to look around</small>'; document.body.appendChild(mouseTag);
+  const setFree = (on) => { g.freeMouse = on; mouseTag.classList.toggle('on', on); if (on) document.exitPointerLock?.(); else g.relock(); };
+  addEventListener('keydown', (e) => {
+    if ((e.code !== 'AltLeft' && e.code !== 'AltRight') || e.repeat || !g.started) return;
+    e.preventDefault();                                   // (Alt alone would move focus to the browser's menu)
+    if (g.freeMouse) setFree(false);
+    else if (document.pointerLockElement) setFree(true);
+  });
+  document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement && g.freeMouse) { g.freeMouse = false; mouseTag.classList.remove('on'); } });
+  g.mouseWatch = () => { if (document.pointerLockElement && g.wantsMouse() && !g.freeMouse) document.exitPointerLock?.(); };
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement && g.started && !g.sayOpen && !g.ui.inMenus && !g.hud.mapOpen && !g.dead && (!params.has('auto') || params.has('menus'))) {
+    if (!document.pointerLockElement && g.started && !g.sayOpen && !g.freeMouse && !g.wantsMouse() && !g.dead && (!params.has('auto') || params.has('menus'))) {
       setTimeout(() => {
-        if (document.pointerLockElement || g.sayOpen || g.ui.inMenus || g.hud.mapOpen) return;
+        if (document.pointerLockElement || g.sayOpen || g.freeMouse || g.wantsMouse()) return;
         menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block';
       }, 60);
     }
@@ -650,6 +669,7 @@ async function boot() {
     interact();
     g.particles.update(dt);
     g.counter.update(dt);
+    g.mouseWatch();
     g.orchardField.update();
     const p = view;
     veg.update(p.x, p.z);

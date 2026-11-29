@@ -1410,3 +1410,7 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 @media (max-width: 760px) { .ws-body { grid-template-columns: 1fr; } .ws-side { width: auto; } .or-field { grid-template-columns: repeat(var(--c), 26px); grid-template-rows: repeat(var(--r), 26px); } }
 
 .recipe.skyewant { box-shadow: 0 0 0 3px #5aaaf0; background: rgba(90,170,240,.18); } .recipe .sw { font-size: 12px; font-weight: 800; color: #9fd8ff; margin-left: 4px; }
+
+/* Alt mouse mode tag (main.js) */
+#mousetag { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 9; display: none; padding: 6px 14px; border-radius: 12px; background: rgba(20,30,40,.85); color: #fff; font: 800 15px Figtree, sans-serif; pointer-events: none; }
+#mousetag.on { display: block; } #mousetag small { font-weight: 600; opacity: .8; margin-left: 6px; }

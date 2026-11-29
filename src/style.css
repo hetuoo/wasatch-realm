@@ -814,6 +814,10 @@ body.driving #inventory, body.driving #quickpack { opacity: .35; }
 #tb-boost { right: 116px; bottom: 116px; display: none; background: radial-gradient(circle at 35% 30%, #ffd27a, #e0601a); }
 #tb-car { right: 92px; bottom: 270px; width: 54px; height: 54px; font-size: 24px; display: none; }
 body.driving #tb-boost { display: block; }
+#tb-radio { right: 186px; bottom: 40px; width: 54px; height: 54px; font-size: 24px; display: none; }
+body.driving[data-ride="truck"] #tb-radio { display: block; }
+.dr-radio { grid-column: 1 / -1; text-align: center; font-size: 13px; font-weight: 700; color: #ffe7a8; text-shadow: 0 1px 2px rgba(0,0,0,.6); min-height: 0; }
+.dr-radio:empty { display: none; }
 body.driving #tb-atk { right: 200px; bottom: 60px; }
 body.has-ride:not(.driving) #tb-car { display: block; }
 body.touch #drive { bottom: auto; top: 14px; }

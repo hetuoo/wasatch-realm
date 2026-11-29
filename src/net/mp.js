@@ -82,6 +82,7 @@ class Remote {
       this.anim = c[5];
       this.setRide(c[6]);
       this.seatCode = c[7] ?? null;
+      this.radio = c[8] ?? -1;
     }
     if (this.ridingAlong(this.seatCode)) {   // a passenger: the truck carries them
       this.char.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, seated: true, ride: 'truck', steer: 0 });
@@ -218,7 +219,7 @@ export class Net {
       const g = this.g, c = g.controller, ride = g.garage?.cur;
       const P = ride?.pos || c.pos;
       const tp = this.lastSent && (Math.hypot(P.x - this.lastSent.x, P.z - this.lastSent.z) > 12 || Math.abs(P.y - this.lastSent.y) > 50);   // a jump (door, Go to, waystone), not running
-      this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, seat: this.seatCode ?? undefined, tp: tp || undefined });
+      this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, seat: this.seatCode ?? undefined, rd: ride?.spec.kind === 'truck' && g.radio?.ch >= 0 ? g.radio.ch : undefined, tp: tp || undefined });
       this.lastSent = { x: P.x, y: P.y, z: P.z };
     }
     this.placeTags();

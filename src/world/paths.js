@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import { TOWNS } from './towns.js';
-import { hash2 } from '../util/noise.js';
 
-// Roads and town squares as their own smooth meshes laid over the terrain, instead of colouring whole terrain
-// cells (which made stair-stepped, jagged dirt). Each road is a ribbon along a smoothed version of its path:
-// packed dirt with two worn wheel tracks, feathering into the real ground colour at its edges. Each square is a
-// round flagstone disc (the flagstone pattern itself comes from the detail shader, see detail.js 'flags').
-const DIRT = new THREE.Color(0xb48a58), DIRT_D = new THREE.Color(0x9a7348), RUT = new THREE.Color(0x87653f);
-const FLAG = new THREE.Color(0xb9b0a2), FLAG_D = new THREE.Color(0xa49b8e);
-// town streets are cobbled (cool grey, blue a hair above red: detail.js reads that as 'cobbles, not flagstones')
-const COB = new THREE.Color(0x9b9aa0), COB_D = new THREE.Color(0x87868c), CURB = new THREE.Color(0x77757a);
-const ROAD_W = 3.6, FEATHER = 0.6, STEP = 1.2;
+// Roads and town squares, baked into one texture the ground shader paints from (see detail.js `roads`), instead of
+// colouring whole 6-unit terrain cells (jagged) or laying a separate ribbon on top (smeared, floating).
+// For every texel (about 1.5 units) it stores:
+//   R  how far outside the paved surface this point is, s (negative = on the road). Encoded (s + 4) / 12.
+//   G  signed distance across the road from its centre line (wheel ruts). Encoded (d + 10) / 20.
+//   B  how cobbled it is: 1 on town streets, fading to 0 (dirt) a little way out of town.
+//   A  1 on a town square (flagstones, no ruts).
+// Because it's a distance field, edges stay smooth curves at any zoom. The CPU keeps the same s values so the
+// truck knows when it's on the road (terrain.roadAt), and the grass shader leaves the road bare.
+export const ROAD_TEX = 2048;
+const HALF_DIRT = 1.9, HALF_TOWN = 2.3;
 
-function chaikin(pts, iters = 3) {
+function chaikin(pts, iters = 4) {
   let p = pts;
   for (let it = 0; it < iters; it++) {
     const q = [p[0]];
@@ -25,119 +26,73 @@ function chaikin(pts, iters = 3) {
   }
   return p;
 }
-function resample(p, step) {
-  const out = [p[0]];
-  let carry = 0;
-  for (let i = 0; i < p.length - 1; i++) {
-    const [ax, az] = p[i], [bx, bz] = p[i + 1], L = Math.hypot(bx - ax, bz - az);
-    let t = step - carry;
-    while (t <= L) { out.push([ax + ((bx - ax) * t) / L, az + ((bz - az) * t) / L]); t += step; }
-    carry = L - (t - step);
-  }
-  out.push(p[p.length - 1]);
-  return out;
-}
+// the path search walks the 8-neighbour grid: keep every third point before smoothing so the zig-zag irons out
+const thin = (p) => p.filter((_, i) => i % 3 === 0 || i === p.length - 1);
 
-export function buildPaths(terrain, roads, scene, material) {
-  const T = terrain, pos = [], col = [], idx = [];
-  const nrm = new THREE.Vector3(), ground = new THREE.Color(), c = new THREE.Color();
-  const groundCol = (x, z) => {
-    T.normalAt(x, z, nrm);
-    T.faceColor(x, z, T.heightAt(x, z), nrm.y, {}, ground);
-    const gx = Math.round(T.gx(x)), gz = Math.round(T.gz(z)), ao = T.ao ? T.ao[T.idx(Math.max(0, Math.min(T.N - 1, gx)), Math.max(0, Math.min(T.N - 1, gz)))] : 1;
-    return ground.multiplyScalar(0.58 + 0.42 * Math.pow(ao, 1.6));
-  };
-  const plazaR = (tw) => (tw.type === 'city' ? tw.r * 0.45 : tw.type === 'ghost' ? 0 : tw.r * 0.32);
-  const inPlaza = (x, z) => TOWNS.some((tw) => Math.hypot(x - tw.x, z - tw.z) < plazaR(tw) - 1);
-  // 1 on a town's streets (and a little way out of town), 0 out in the country: dirt there
+export const plazaR = (tw) => (tw.type === 'city' ? tw.r * 0.45 : tw.type === 'ghost' ? 0 : tw.r * 0.32);
+
+export function buildRoadMap(terrain, roads) {
+  const T = terrain, S = ROAD_TEX, W = T.W, D = T.D, px = W / S, pz = D / S;
+  const s = new Float32Array(S * S).fill(8), lat = new Float32Array(S * S), cob = new Float32Array(S * S), sq = new Uint8Array(S * S);
   const cobbled = (x, z) => {
     let k = 0;
     for (const tw of TOWNS) {
       if (tw.type === 'ghost') continue;
-      const d = Math.hypot(x - tw.x, z - tw.z), r0 = tw.r + 12, r1 = tw.r + 22;
+      const d = Math.hypot(x - tw.x, z - tw.z), r0 = tw.r + 10, r1 = tw.r + 20;
       if (d < r1) k = Math.max(k, d < r0 ? 1 : 1 - (d - r0) / (r1 - r0));
     }
     return k;
   };
-  const dirt = new THREE.Color();
-  const push = (x, z, lift, color) => { pos.push(x, T.heightAt(x, z) + lift, z); col.push(color.r, color.g, color.b); return pos.length / 3 - 1; };
-
-  // ---- road ribbons
-  // across the road: edge (ground colour) | dirt | rut | dirt crown | rut | dirt | edge
-  const ACROSS = [-ROAD_W / 2 - FEATHER, -ROAD_W / 2, -0.95, -0.55, 0.55, 0.95, ROAD_W / 2, ROAD_W / 2 + FEATHER];
-  roads.forEach((road, ri) => {
+  const tx = (x) => (x + W / 2) / px - 0.5, tz = (z) => (z + D / 2) / pz - 0.5;
+  // ---- roads: every segment of every smoothed path writes the texels around it (keeping the nearest road)
+  for (const road of roads) {
     const raw = road.pts.map((v) => [v.x, v.z]);
-    if (raw.length < 3) return;
-    const p = resample(chaikin(raw), STEP);
-    const lift = 0.09 + (ri % 7) * 0.006;   // roads that share a stretch sit a hair apart instead of flickering
-    let prevRow = null;
-    for (let i = 0; i < p.length; i++) {
-      const [x, z] = p[i];
-      if (inPlaza(x, z)) { prevRow = null; continue; }
-      const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
-      let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
-      const nx = -tz, nz = tx;
-      const n = hash2(Math.floor(x * 0.7), Math.floor(z * 0.7)), cob = cobbled(x, z);
-      const row = ACROSS.map((o, k) => {
-        const wob = k === 0 || k === ACROSS.length - 1 ? (hash2(Math.floor(x * 1.3) + k, Math.floor(z * 1.3)) - 0.5) * 0.5 : 0;   // ragged grassy edge
-        const px = x + nx * (o + Math.sign(o) * wob), pz = z + nz * (o + Math.sign(o) * wob);
-        if (k === 0 || k === ACROSS.length - 1) return push(px, pz, lift, groundCol(px, pz));
-        dirt.copy(k === 2 || k === 5 ? RUT : n > 0.55 ? DIRT_D : DIRT).multiplyScalar(0.94 + n * 0.1);
-        if (k === 1 || k === ACROSS.length - 2) dirt.multiplyScalar(1.04);
-        if (cob > 0) {   // cobbles, with a darker kerb of stones along each side
-          c.copy(k === 1 || k === ACROSS.length - 2 ? CURB : n > 0.5 ? COB_D : COB);
-          dirt.lerp(c, cob);
-        }
-        return push(px, pz, lift, dirt);
-      });
-      if (prevRow) for (let k = 0; k < row.length - 1; k++) idx.push(prevRow[k], row[k], prevRow[k + 1], prevRow[k + 1], row[k], row[k + 1]);
-      prevRow = row;
+    if (raw.length < 2) continue;
+    const p = chaikin(thin(raw));
+    for (let i = 0; i < p.length - 1; i++) {
+      const [ax, az] = p[i], [bx, bz] = p[i + 1];
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-6, L = Math.sqrt(L2);
+      const c = cobbled((ax + bx) / 2, (az + bz) / 2), half = HALF_DIRT + (HALF_TOWN - HALF_DIRT) * c;
+      const reach = half + 6;
+      const i0 = Math.max(0, Math.floor(tx(Math.min(ax, bx) - reach))), i1 = Math.min(S - 1, Math.ceil(tx(Math.max(ax, bx) + reach)));
+      const j0 = Math.max(0, Math.floor(tz(Math.min(az, bz) - reach))), j1 = Math.min(S - 1, Math.ceil(tz(Math.max(az, bz) + reach)));
+      for (let j = j0; j <= j1; j++) for (let ii = i0; ii <= i1; ii++) {
+        const wx = (ii + 0.5) * px - W / 2, wz = (j + 0.5) * pz - D / 2;
+        let t = ((wx - ax) * dx + (wz - az) * dz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const v = Math.hypot(ax + dx * t - wx, az + dz * t - wz) - half, k = j * S + ii;
+        if (v < s[k]) { s[k] = v; lat[k] = ((wx - ax) * dz - (wz - az) * dx) / L; cob[k] = c; }
+      }
     }
-  });
-
-  // ---- town squares: flagstone discs, feathered at the rim
+  }
+  // ---- town squares: flagstone discs over the ends of the roads that run into them
   for (const tw of TOWNS) {
     const R = plazaR(tw);
     if (R <= 0) continue;
-    const SEG = 56, rings = [0, R * 0.35, R * 0.7, R, R + 1.2];
-    const center = push(tw.x, tw.z, 0.13, FLAG);
-    let prev = null;
-    for (let ri = 1; ri < rings.length; ri++) {
-      const row = [];
-      for (let s = 0; s < SEG; s++) {
-        const ang = (s / SEG) * Math.PI * 2, rr = rings[ri] + (ri === rings.length - 1 ? (hash2(s, ri + Math.floor(tw.x)) - 0.5) * 0.8 : 0);
-        const px = tw.x + Math.cos(ang) * rr, pz = tw.z + Math.sin(ang) * rr;
-        const n = hash2(Math.floor(px * 0.5), Math.floor(pz * 0.5));
-        if (ri === rings.length - 1) row.push(push(px, pz, 0.13, groundCol(px, pz).lerp(FLAG, 0.25)));
-        else row.push(push(px, pz, 0.13, c.copy(n > 0.5 ? FLAG_D : FLAG)));
+    const reach = R + 6;
+    for (let j = Math.max(0, Math.floor(tz(tw.z - reach))); j <= Math.min(S - 1, Math.ceil(tz(tw.z + reach))); j++)
+      for (let ii = Math.max(0, Math.floor(tx(tw.x - reach))); ii <= Math.min(S - 1, Math.ceil(tx(tw.x + reach))); ii++) {
+        const wx = (ii + 0.5) * px - W / 2, wz = (j + 0.5) * pz - D / 2, k = j * S + ii;
+        const v = Math.hypot(wx - tw.x, wz - tw.z) - R;
+        if (v < 0) { s[k] = Math.min(v, s[k]); lat[k] = 9; cob[k] = 1; sq[k] = 1; }       // on the square
+        else if (v < s[k]) { s[k] = v; lat[k] = 9; cob[k] = 1; sq[k] = 1; }              // its rim
       }
-      for (let s = 0; s < SEG; s++) {
-        const s1 = (s + 1) % SEG;
-        if (!prev) idx.push(center, row[s1], row[s]);
-        else idx.push(prev[s], prev[s1], row[s], prev[s1], row[s1], row[s]);
-      }
-      prev = row;
-    }
   }
-
-  // every triangle must face up (front side toward the sky), whichever way the road was walked
-  for (let i = 0; i < idx.length; i += 3) {
-    const a = idx[i] * 3, b = idx[i + 1] * 3, c2 = idx[i + 2] * 3;
-    const ux = pos[b] - pos[a], uz = pos[b + 2] - pos[a + 2], vx = pos[c2] - pos[a], vz = pos[c2 + 2] - pos[a + 2];
-    if (uz * vx - ux * vz < 0) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
+  const data = new Uint8Array(S * S * 4);
+  const q = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+  for (let k = 0; k < S * S; k++) {
+    data[k * 4] = q((s[k] + 4) / 12); data[k * 4 + 1] = q((Math.max(-10, Math.min(10, lat[k])) + 10) / 20);
+    data[k * 4 + 2] = q(cob[k]); data[k * 4 + 3] = sq[k] ? 255 : 0;
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  geo.setIndex(idx);
-  const nr = new Float32Array(pos.length);   // the ground's own normals: lit exactly like the terrain under it
-  for (let i = 0; i < pos.length; i += 3) { T.normalAt(pos[i], pos[i + 2], nrm); nr[i] = nrm.x; nr[i + 1] = nrm.y; nr[i + 2] = nrm.z; }
-  geo.setAttribute('normal', new THREE.BufferAttribute(nr, 3));
-  geo.computeBoundingSphere();
-  material.polygonOffset = true; material.polygonOffsetFactor = -2; material.polygonOffsetUnits = -4;
-  const mesh = new THREE.Mesh(geo, material);
-  mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  scene.add(mesh);
-  return mesh;
+  const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat, THREE.UnsignedByteType);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+  // CPU side: on the road or not (truck grip and top speed)
+  T.roadAt = (x, z) => {
+    const ii = Math.round(tx(x)), j = Math.round(tz(z));
+    if (ii < 0 || j < 0 || ii >= S || j >= S) return false;
+    return s[j * S + ii] < 0.2;
+  };
+  T.roadTex = tex;
+  return tex;
 }

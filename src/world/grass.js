@@ -8,6 +8,8 @@ const TERRAIN_GLSL = /* glsl */ `
   uniform sampler2D uColor;  // ground colour
   uniform vec4 uGrid;        // W, D, cellX, cellZ
   uniform float uN;
+  uniform sampler2D uRoad;   // road map (world/paths.js): R = distance outside the paved surface
+  float roadS(vec2 w) { return texture2D(uRoad, vec2((w.x + uGrid.x * 0.5) / uGrid.x, (w.y + uGrid.y * 0.5) / uGrid.y)).r * 12.0 - 4.0; }
   vec4 fetchD(int i, int j) { return texelFetch(uData, ivec2(clamp(i, 0, int(uN) - 1), clamp(j, 0, int(uN) - 1)), 0); }
   float terrainH(vec2 w, out vec4 info) {
     float gx = clamp((w.x + uGrid.x * 0.5) / uGrid.z, 0.0, uN - 1.001);
@@ -26,9 +28,11 @@ function makeMaterial(uniforms, isFlower) {
     uniforms,
     side: THREE.DoubleSide,
     fog: true,
+    lights: true,          // so the sun's shadow map reaches the grass (you, trees and houses cast shadows on it)
     vertexShader: /* glsl */ `
       #include <common>
       #include <fog_pars_vertex>
+      #include <shadowmap_pars_vertex>
       ${TERRAIN_GLSL}
       attribute vec4 offset;   // x, z, random, random2
       attribute vec3 tint;
@@ -47,6 +51,10 @@ function makeMaterial(uniforms, isFlower) {
         float dens = info.g;
         float field = info.b;
         float keep = step(offset.z, dens * ${isFlower ? '0.55' : '1.0'});
+        // no grass on roads and squares; it thins and shortens along the edge (a worn verge, not a cut line)
+        float rs = roadS(w) + (offset.w - 0.5) * 0.5;
+        keep *= step(0.15, rs);
+        float verge = smoothstep(0.15, 1.6, rs);
         ${isFlower ? 'keep *= step(field, 0.5) * step(h, 38.0);' : ''}
         float tall = 1.0;
         ${isFlower ? '' : `
@@ -54,7 +62,7 @@ function makeMaterial(uniforms, isFlower) {
         else if (field > 1.5 && field < 2.5) tall = 1.7;   // crops
         else if (field > 4.5) tall = 0.34;   // mowed town lawn
         else if (field > 3.5) tall = 0.8;`}
-        float s = fade * keep * (0.7 + offset.w * 0.6);
+        float s = fade * keep * (0.7 + offset.w * 0.6) * (0.45 + 0.55 * verge);
         vec3 pos = position;
         pos.y *= tall;
         // rotate per instance
@@ -76,16 +84,23 @@ function makeMaterial(uniforms, isFlower) {
         vCol = mix(base, tipc, clamp(position.y / 0.8, 0.0, 1.0)) * tint;`}
         vec4 mvPosition = viewMatrix * vec4(world, 1.0);
         gl_Position = projectionMatrix * mvPosition;
+        vec4 worldPosition = vec4(world, 1.0);
+        vec3 transformedNormal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+        #include <shadowmap_vertex>
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
       #include <common>
+      #include <packing>
       #include <fog_pars_fragment>
+      #include <lights_pars_begin>
+      #include <shadowmap_pars_fragment>
+      #include <shadowmask_pars_fragment>
       uniform vec3 uSun; uniform vec3 uAmb;
       varying vec3 vCol;
       varying float vTip;
       void main() {
-        vec3 c = vCol * (uAmb + uSun * 0.85);
+        vec3 c = vCol * (uAmb + uSun * 0.85 * getShadowMask());
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -96,7 +111,7 @@ function makeMaterial(uniforms, isFlower) {
 
 export function createGrass(terrain, colorTex, shared) {
   const t = terrain;
-  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, THREE.UniformsLib.lights, {
     uData: { value: t.dataTex }, uColor: { value: colorTex },
     uGrid: { value: new THREE.Vector4(t.W, t.D, t.cx, t.cz) }, uN: { value: t.N },
     uCenter: { value: new THREE.Vector3() }, uTile: { value: 110 },
@@ -104,6 +119,7 @@ export function createGrass(terrain, colorTex, shared) {
   // share time + lighting uniforms by reference
   uniforms.uTime = shared.uTime; uniforms.uSun = shared.uSunCol; uniforms.uAmb = shared.uAmbCol;
   uniforms.uData.value = t.dataTex; uniforms.uColor.value = colorTex;
+  uniforms.uRoad = { value: t.roadTex };
 
   // tuft of 3 bent blades
   const blade = [];
@@ -125,7 +141,7 @@ export function createGrass(terrain, colorTex, shared) {
   g.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3));
   g.instanceCount = COUNT;
   const grass = new THREE.Mesh(g, makeMaterial(uniforms, false));
-  grass.frustumCulled = false;
+  grass.frustumCulled = false; grass.receiveShadow = true;
 
   // flowers: stem + little diamond head
   const fl = [
@@ -149,7 +165,7 @@ export function createGrass(terrain, colorTex, shared) {
   fg.setAttribute('tint', new THREE.InstancedBufferAttribute(ftint, 3));
   fg.instanceCount = FC;
   const flowers = new THREE.Mesh(fg, makeMaterial(uniforms, true));
-  flowers.frustumCulled = false;
+  flowers.frustumCulled = false; flowers.receiveShadow = true;
 
   return { grass, flowers, uniforms };
 }

@@ -117,9 +117,18 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
   plank doors, windows on all four sides, lanterns, door hoods, cabin porches. Stonework goes in its own builder/material
   (`this.stone`, detail.js mode 'stone' = irregular fieldstone); the old grid "stone courses" shader made plaster and
   timber look like brick and is gone. Plazas: detail.js 'flags' (voronoi flagstones).
-- Roads + squares are smooth meshes (world/paths.js: Chaikin-smoothed ribbons with wheel ruts, flagstone discs);
-  the terrain no longer paints road/plaza cells (that was the jagged dirt). Town ground = mowed lawn (terrain.lawn,
-  grass field type 5 = short blades).
+- Roads + squares (2026-11-28, v2): world/paths.js bakes a 2048² distance-field texture (R: distance outside the
+  paved surface, G: signed distance across the road for ruts, B: cobble amount, A: town square). The terrain shader
+  paints from it (detail.js ROADS: dirt with ruts, pebbles, grassy crown, worn verge; domed cobbles + kerb in towns,
+  fading to dirt by town.r+20; flagstone squares). Grass reads the same map (no blades on the road, shorter at the
+  verge); terrain.roadAt(x, z) drives the truck's on-road grip. The terrain no longer paints road/plaza cells, and the
+  grass colour map (mapImage(false)) has no roads (the minimap still does). Town ground = mowed lawn (terrain.lawn).
+- Grass receives the sun's shadow map (ShaderMaterial lights: true + three's shadowmap chunks): you, trees and houses
+  cast shadows on it like on bare ground.
+- Truck radio (game/radio.js): G next station, Shift+G off, volume in Settings. 10 stations (40s/50s/60s/2000s) from
+  radio-browser.info, all HTTPS audio/mpeg, checked 2026-11-28. Plays from the truck: muffled + fading outside
+  (WebAudio when the station allows CORS, plain <audio> otherwise), paused past 70 units. Passengers hear the
+  driver's station (`rd` in state/snapshots). A dead station says so in chat; swap URLs in STATIONS.
 - Shops (game/shops.js): the first houses around each square, per TOWN_SHOPS (general, smith, bakery, inn, tackle,
   outfitter): awning, hanging sign (one canvas atlas, TownBuilder.buildSigns), own stock (panels.openShop(town, name, stock)).
 - Interiors (world/interiors.js): every house except ruins. E at the door. The room is built on entry from the house's

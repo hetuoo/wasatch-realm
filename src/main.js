@@ -40,8 +40,9 @@ import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
 import { Post, defaultTier } from './world/post.js';
 import { addDetail } from './world/detail.js';
-import { buildPaths } from './world/paths.js';
+import { buildRoadMap } from './world/paths.js';
 import { Interiors } from './world/interiors.js';
+import { Radio } from './game/radio.js';
 import { Garage } from './game/vehicles.js';
 import { Net } from './net/mp.js';
 import { Smoke } from './world/smoke.js';
@@ -99,6 +100,7 @@ async function boot() {
   planTowns(terrain);
   await step(25, 'Surveying roads through the canyons…');
   const roads = planRoads(terrain);
+  buildRoadMap(terrain, roads);   // roads + squares as a distance-field texture the ground and grass shaders read
   planFields(terrain);
   await step(38, 'Raising mountains…');
   terrain.buildMeshes(scene);
@@ -122,13 +124,8 @@ async function boot() {
   if (!lowGfx) {
     addDetail(townMats.solid);                                                  // plaster mottle, shingles, grain
     addDetail(townMats.stone, { mode: 'stone' });                               // fieldstone walls (only real stonework)
-    addDetail(terrain.material, { mode: 'flags', roofs: false, plaster: false, grain: 0.09 });   // flagstone plazas + ground grain
-  }
-  {   // roads + town squares as smooth meshes over the terrain (the terrain itself no longer paints them cell by cell)
-    const pathMat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    if (!lowGfx) addDetail(pathMat, { mode: 'flags', roofs: false, plaster: false, grain: 0.1 });
-    buildPaths(terrain, roads, scene, pathMat);
-  }
+    addDetail(terrain.material, { mode: 'none', roofs: false, plaster: false, grain: 0.09, roads: { tex: terrain.roadTex, W: terrain.W, D: terrain.D } });   // roads, squares, ground grain
+  } else addDetail(terrain.material, { mode: 'none', roofs: false, plaster: false, grain: 0, roads: { tex: terrain.roadTex, W: terrain.W, D: terrain.D } });
   const builder = new TownBuilder(terrain, colliders);
   builder.low = lowGfx;          // phones: no yard props
   builder.buildAll(scene, townMats);
@@ -212,6 +209,7 @@ async function boot() {
   g.sparkUI = new SparkUI(g);
   g.pad = new Gamepad(g);
   g.garage = new Garage(g);
+  g.radio = new Radio(g);
   g.TOWNS = TOWNS;
   // back to looking around after a screen closes (called from the click/key that closed it, so the browser allows it)
   // pre-readers: rest on any button (mouse or controller highlight) and Skye says what it is
@@ -503,6 +501,7 @@ async function boot() {
   };
   g.syncSkyeSetting();
   $('sens').value = g.controller.sens;
+  $('radiovol').value = g.radio.vol; $('radiovol').oninput = (e) => g.radio.setVolume(+e.target.value);
   $('sens').oninput = (e) => { g.controller.sens = +e.target.value; try { localStorage.setItem('wasatch-sens', e.target.value); } catch {} };
   $('mute').onchange = (e) => { g.hud.muted = e.target.checked; };
   canvas.addEventListener('click', () => {
@@ -511,7 +510,7 @@ async function boot() {
   addEventListener('keydown', (e) => {
     if (!g.started || (e.target && e.target.tagName === 'INPUT')) return;
     if (e.code === 'KeyM' && !g.dialogue.npc) { g.hud.toggleMap(); if (!g.hud.mapOpen && !g.ui.inMenus) g.controller.lock(); }
-    if (e.code === 'KeyC') g.character.capePivot.visible = !g.character.capePivot.visible;
+    if (e.code === 'KeyC' && !g.garage.driving) g.character.capePivot.visible = !g.character.capePivot.visible;
     if (e.code === 'Slash' || e.code === 'F1') { e.preventDefault(); document.body.classList.toggle('hints-off'); }
     if (e.code === 'KeyT' && e.shiftKey) {
       // online the world has one shared clock: Free Roam players can move it on for everyone, the School World's runs by itself
@@ -575,6 +574,7 @@ async function boot() {
     g.quests.update(dt, t);
     g.crafting.update(dt, t);
     g.interiors.update(dt, t);
+    g.radio.update(dt);
     g.dialogue.update();
     g.world.update(dt, t);
     g.pad.update(dt);

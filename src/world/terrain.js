@@ -287,7 +287,7 @@ export class Terrain {
       const m = this.yToM(this.h[k]);
       const slope = this.slopeAtCell(i, j);
       let g = 1;
-      if (this.water[k] || this.shore[k] || this.road[k] || this.plaza[k] || (this.pit && this.pit[k])) g = 0;
+      if (this.water[k] || this.shore[k] || (this.pit && this.pit[k])) g = 0;   // roads + squares: the grass shader reads the road map
       else if (this.field[k] === 3) g = 0;
       else g = (1 - smooth(0.45, 0.75, slope)) * (1 - smooth(2900, 3150, m));
       data[k * 4] = this.h[k];
@@ -314,7 +314,8 @@ export class Terrain {
       const x = this.wx(i), z = this.wz(j);
       if (this.water[k]) col.set(this.water[k] === 2 ? 0x6fb4d8 : 0x3f8fd0);
       else {
-        flags.water = 0; flags.pit = this.pit ? this.pit[k] : 0; flags.plaza = this.plaza[k]; flags.road = this.road[k];
+        // roads only on the map; the grass colour map (shade = false) is plain ground, so verge blades stay green
+        flags.water = 0; flags.pit = this.pit ? this.pit[k] : 0; flags.plaza = shade && this.plaza[k]; flags.road = shade && this.road[k];
         flags.field = this.field[k]; flags.shore = this.shore ? this.shore[k] : 0;
         const ny = 1 / Math.sqrt(1 + this.slopeAtCell(i, j) ** 2);
         this.faceColor(x, z, this.h[k], ny, flags, col);

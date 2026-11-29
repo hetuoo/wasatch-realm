@@ -116,6 +116,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           me.x = Math.max(-2000, Math.min(2000, me.x)); me.z = Math.max(-2000, Math.min(2000, me.z));
           me.yaw = +m.yaw || 0; me.anim = /^[a-z]{1,10}$/.test(m.anim) ? m.anim : 'idle';
           me.ride = /^[a-z]{1,12}$/.test(m.ride || '') ? m.ride : null;
+          me.radio = Number.isInteger(m.rd) && m.rd >= 0 && m.rd < 64 ? m.rd : null;
           me.seat = Number.isInteger(m.seat) && m.seat >= 8 && m.seat < 8e6 ? m.seat : null;   // riding along: driverId * 8 + seat
           me.last = now;
           break;
@@ -166,7 +167,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
     for (const W of Object.keys(worlds)) {
       const list = worlds[W];
       if (list.size < 2) continue;
-      const snap = JSON.stringify({ t: 'snap', p: [...list.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim, p.ride, p.seat ?? null]) });
+      const snap = JSON.stringify({ t: 'snap', p: [...list.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim, p.ride, p.seat ?? null, p.radio ?? null]) });
       for (const p of list.values()) if (p.ws.readyState === 1) p.ws.send(snap);
     }
     // drop silent connections (no state for 30 s)

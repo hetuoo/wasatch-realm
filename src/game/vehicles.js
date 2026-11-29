@@ -441,7 +441,7 @@ export const SPECS = {
     tune: { accel: 32, brake: 52, reverse: 16, top: 61, topDirt: 53, topBoost: 84, boostAccel: 36, grip: 9, gripDirt: 6.5, gripDrift: 1.3, turn: 2.2, climb: 0.75, mph: 2.0 },
     seat: TRUCK.seat, cam: { dist: 13.5, focus: 2.3 }, collide: { offs: [1.75, -1.8, 0], r: [1.1, 1.1, 1.05] }, door: 2.1, getOut: 6, fells: true,
     prompt: 'Get in your Tacoma', sub: '2025 · Underground grey', arrive: 'Your Tacoma pulls up.',
-    keys: [['W', 'S', 'gas · brake'], ['A', 'D', 'steer'], ['Space', 'drift'], ['Shift', 'boost'], ['F', 'horn'], ['E', 'get out']], touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
+    keys: [['W', 'S', 'gas · brake'], ['A', 'D', 'steer'], ['Space', 'drift'], ['Shift', 'boost'], ['F', 'horn'], ['G', 'radio'], ['E', 'get out']], touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
   },
   bike: {
     kind: 'bike', name: 'bike', K: (size) => clamp(size / 0.93, 0.85, 1.35) * 1.3, build: (o) => buildBike(o.color), wheelbase: 0.54, track: 0, R: 0.36,
@@ -525,7 +525,7 @@ class Ride {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), rx = -fz, rz = fx;
     let vF = this.v.x * fx + this.v.z * fz, vR = this.v.x * rx + this.v.z * rz;
     const k = Math.round(T.gx(this.pos.x)), j = Math.round(T.gz(this.pos.z));
-    const onRoad = !!(T.road[T.idx(k, j)] || T.plaza[T.idx(k, j)]);
+    const onRoad = T.roadAt ? T.roadAt(this.pos.x, this.pos.z) : !!(T.road[T.idx(k, j)] || T.plaza[T.idx(k, j)]);
     const ground0 = this.groundAt(this.pos.x, this.pos.z), depth = T.waterLevelAt(this.pos.x, this.pos.z) - ground0;
     const st = inp.st;
     this.steer += (st - this.steer) * (1 - Math.exp(-dt * (st ? (this.grounded ? 7 : 16) : 10)));
@@ -762,19 +762,20 @@ export class Garage {
     const el = document.createElement('div');
     el.id = 'drive';
     el.innerHTML = `<div class="dr-speed"><b>0</b><span>mph</span></div><div class="dr-gear">P</div>
-      <div class="dr-boost"><i></i><label>BOOST</label></div><div class="dr-keys"></div><div class="dr-pop"></div>`;
+      <div class="dr-boost"><i></i><label>BOOST</label></div><div class="dr-radio"></div><div class="dr-keys"></div><div class="dr-pop"></div>`;
     document.getElementById('hud').appendChild(el);
     const lines = document.createElement('div'); lines.id = 'speedlines'; document.getElementById('hud').appendChild(lines);
     const t = document.getElementById('touch');
     const mk = (id, txt) => { const b = document.createElement('button'); b.className = 'tb'; b.id = id; b.textContent = txt; t.appendChild(b); return b; };
-    const boost = mk('tb-boost', '🔥'), car = mk('tb-car', '🛻');
+    const boost = mk('tb-boost', '🔥'), car = mk('tb-car', '🛻'), radio = mk('tb-radio', '📻');
+    radio.addEventListener('touchstart', (e) => { e.preventDefault(); dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' })); });
     const hold = (b, code) => {
       b.addEventListener('touchstart', (e) => { e.preventDefault(); this.g.controller.keys.add(code); dispatchEvent(new KeyboardEvent('keydown', { code })); });
       b.addEventListener('touchend', (e) => { e.preventDefault(); this.g.controller.keys.delete(code); dispatchEvent(new KeyboardEvent('keyup', { code })); });
     };
     hold(boost, 'ShiftLeft');
     car.addEventListener('touchstart', (e) => { e.preventDefault(); if (this.usable().length > 1) this.openGarage(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' })); });
-    return { el, lines, car, speed: el.querySelector('.dr-speed b'), gear: el.querySelector('.dr-gear'), boost: el.querySelector('.dr-boost i'), meter: el.querySelector('.dr-boost label'), keys: el.querySelector('.dr-keys'), pop: el.querySelector('.dr-pop') };
+    return { el, lines, car, speed: el.querySelector('.dr-speed b'), gear: el.querySelector('.dr-gear'), boost: el.querySelector('.dr-boost i'), meter: el.querySelector('.dr-boost label'), keys: el.querySelector('.dr-keys'), pop: el.querySelector('.dr-pop'), radio: el.querySelector('.dr-radio') };
   }
   pop(text) {
     const p = this.hud.pop;
@@ -964,6 +965,8 @@ export class Garage {
     if (r.two) this.hud.gear.textContent = vF < -0.5 ? 'R' : r.spec.kind === 'scooter' ? '🛴' : '🚲';
     else this.hud.gear.textContent = vF < -0.5 ? 'R' : speed < 0.5 && !inp.thr ? 'N' : String(GEARS.findIndex((s, i) => Math.abs(vF) < GEARS[i + 1]) + 1);
     this.hud.boost.style.width = Math.round(r.boost * 100) + '%';
+    const st = r.spec.kind === 'truck' ? g.radio?.station : null, rt = st ? `📻 ${st.era} · ${st.name}` : '';
+    if (this.hud.radio.textContent !== rt) { this.hud.radio.textContent = rt; this.hud.radio.title = st?.sub || ''; }
     this.hud.el.classList.toggle('boosting', boosting);
     this.hud.el.classList.toggle('tired', r.two && c.exhausted);
     // speed lines: the truck going flat out, or boosting

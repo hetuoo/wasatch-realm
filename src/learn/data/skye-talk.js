@@ -119,6 +119,9 @@ export const T = {
   cuLetsLook: 'Let’s look again.',
   cuCountWithMe: 'Let’s count it together!',
   cuStreak: 'Three happy customers in a row! You’re a natural shopkeeper!',
+  // ---- smarter Skye
+  oneTrip: 'We can get everything in one trip!',
+  tryAnother: 'Hmm, that isn’t working. Let’s try another way!',
   // ---- workshops (learn/do/workshop.js)
   wsEmpty: 'Give it a try first. Then press the green button!',
   wsStreak: 'Three in a row! You’re a natural!',

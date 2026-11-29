@@ -234,6 +234,9 @@ export class Quests {
         if (Math.hypot(pl.x - p.x, pl.z - p.z) < (st.r || pl.r)) { emit('visit', { place: st.place }); this.advance(id); }
       } else if (st.type === 'have') {
         if (P.has(st.item)) this.advance(id);
+      } else if (st.type === 'gather' && st.item && P.has(st.item, st.count || 1)) {
+        // gathering counts what's in your pack, however it got there (picked, bought, found, already had it)
+        this.advance(id);
       } else if (st.type === 'level') {
         if (P.skills.level(st.skill) >= st.lvl) this.advance(id);
       } else if (st.type === 'pathlevel') {
@@ -318,7 +321,8 @@ export class Quests {
     const q = this.def(id), st = this.curStep(id), s = this.state[id];
     if (!st) return null;
     let text = st.text || '';
-    if (['gather', 'craft', 'kill', 'study', 'lore', 'errand'].includes(st.type) && st.count > 1) text += ` (${s.progress}/${st.count})`;
+    if (st.type === 'gather' && st.item && st.count > 1) text += ` (${Math.min(st.count, Math.max(s.progress, this.g.player.count(st.item)))}/${st.count})`;
+    else if (['gather', 'craft', 'kill', 'study', 'lore', 'errand'].includes(st.type) && st.count > 1) text += ` (${s.progress}/${st.count})`;
     if (st.type === 'deliver') text += ` (${Math.min(this.g.player.count(st.item), st.count)}/${st.count})`;
     const steps = this.g.guide?.planSteps?.(id) || null;
     let timer = null;

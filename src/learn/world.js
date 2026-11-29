@@ -204,6 +204,16 @@ export class LearnWorld {
         if (Math.hypot(test.x - px, test.z - pz) > 0.01) continue;
         return { x: px, z: pz };
       }
+      // nothing in reach: spiral outward until there's dry, flat, open ground (never leave a stone in the lake)
+      for (let r = 4; r < 160; r += 3) for (let a = 0; a < Math.PI * 2; a += 0.35) {
+        const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+        if (t.waterLevelAt(px, pz) > t.heightAt(px, pz) - 0.5 || t.normalAt(px, pz).y < 0.85) continue;
+        const k = t.idx(Math.round(t.gx(px)), Math.round(t.gz(pz)));
+        if (t.road[k]) continue;
+        const test = new THREE.Vector3(px, 0, pz); g.colliders.resolve(test, 1.6);
+        if (Math.hypot(test.x - px, test.z - pz) > 0.01) continue;
+        return { x: px, z: pz };
+      }
       return { x, z };
     };
     for (const p of PASSAGES) {
@@ -285,6 +295,19 @@ export class LearnWorld {
     });
   }
 
+  // the stone's story, page by page, as plain reading (no questions): for 16+ adventurers
+  readPlain(s) {
+    const g = this.g, p = s.passage;
+    const pages = String(p.text).split(/\n\s*\n|(?<=[.!?])\s+(?=[A-Z“"])/).reduce((acc, sent) => { const last = acc.at(-1); if (last && (last + ' ' + sent).length < 260) acc[acc.length - 1] = last + ' ' + sent; else acc.push(sent); return acc; }, []);
+    let i = 0;
+    const show = () => {
+      const last = i >= pages.length - 1;
+      g.ui.showDialogue({ name: p.title, sub: p.subject === 'social' ? 'History marker' : p.subject === 'science' ? 'Ranger’s sign' : 'Lore Stone', text: pages[i],
+        options: [{ label: last ? 'Done' : 'Next ▸', key: 'Space', fn: () => { if (last) g.ui.hideDialogue?.(); else { i++; show(); } } }] });
+    };
+    show();
+  }
+
   // ------------------------------------------------------------------ field study (Q)
   studyTarget(px, pz) {
     const g = this.g;
@@ -330,7 +353,13 @@ export class LearnWorld {
 
   // ------------------------------------------------------------------ interaction hooks
   candidates(px, pz, out) {
-    if (this.g.adventure) return;
+    if (this.g.adventure) {   // grown-up adventurers: read the story itself (no questions, no school)
+      for (const s of this.stones) {
+        const d = Math.hypot(s.x - px, s.z - pz);
+        if (d < 3.2) out.push({ d: d - 1.2, label: `Read: ${s.passage.title}`, run: () => this.readPlain(s) });
+      }
+      return;
+    }
     for (const s of this.stones) {
       const d = Math.hypot(s.x - px, s.z - pz);
       if (d < 3.2) out.push({ d: d - 1.2, label: `${s.passage.subject === 'social' ? 'Read the history marker' : s.passage.subject === 'science' ? 'Read the ranger’s sign' : 'Read the Lore Stone'}: ${s.passage.title}${this.L.s.codex.includes(s.passage.id) ? ' ✔' : ' ✨'}`, run: () => this.readStone(s) });

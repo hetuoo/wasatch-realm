@@ -194,12 +194,42 @@ export class Planner {
       const m = this.make([id], n, depth + 1);
       if (m && m.kind !== 'tip') opts.push({ ...m, cost: (m.cost ?? 300) + 30 });
     }
-    return opts.sort((a, b) => a.cost - b.cost)[0] || null;
+    // a way that didn't work out this time (Skye's stuck check) is only used if there's nothing else
+    const fresh = this.avoid?.size || this.avoidAt?.length ? opts.filter((o) => !this.avoided(o)) : opts;
+    return (fresh.length ? fresh : opts).sort((a, b) => a.cost - b.cost)[0] || null;
+  }
+
+  // Several things to get at once (the next few steps of a quest): if one shop has them all and you can afford it,
+  // that's one trip instead of several. needs: [{ id, n }] (n = how many more). Returns a target or null.
+  bundle(needs) {
+    const g = this.g, P = this.P;
+    needs = needs.filter((x) => x.n > 0);
+    if (needs.length < 2 || !g.interiors?.houses) return null;
+    const price = needs.reduce((a, x) => a + (item(x.id).value || 1) * x.n, 0);
+    if (P.coins < price) return null;
+    const shops = g.interiors.houses.filter((h) => h.shop && h.town && needs.every((x) => stockFor(h.shop, h.town).includes(x.id)));
+    const h = this.nearest(shops.map((s) => ({ s, ...g.interiors.toWorld(s, 0, g.interiors.doorZ(s) + 0.9) })).filter((o) => !this.avoided(o)));
+    if (!h) return null;
+    // only worth it if it's not much further than getting the first thing on its own
+    const solo = this.obtain(needs[0].id, needs[0].n);
+    if (solo && this.dist(h.x, h.z) + 30 > solo.cost * 1.6 + 120) return null;
+    if (this.avoid?.has('shop:' + needs.map((x) => x.id).join('+'))) return null;   // tried that, it didn't work out
+    const plural = (n, w) => (n > 1 && !/s$/.test(w) ? w + 's' : w);
+    const list = needs.map((x) => `${x.n} ${plural(x.n, lower(item(x.id).name))}`);
+    const words = list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
+    const kind = SHOP_KINDS[h.s.shop].name;
+    return { kind: 'place', key: 'shop:' + needs.map((x) => x.id).join('+'), x: h.x, z: h.z, wants: needs,
+      text: `Buy ${words} at the ${kind} in ${h.s.town.name}`,
+      say: `${T.oneTrip} ${T.shopSells(kind)} ${T.inTown(h.s.town.name)}`, arrive: T.arriveShop, cost: this.dist(h.x, h.z),
+      steps: needs.map((x) => ({ t: `${item(x.id).name} ${P.count(x.id)}/${P.count(x.id) + x.n}` })) };
   }
 
   // a "get N of this" checklist line with live progress, e.g. "Catch carp 2/5"
   goal(base, id, n) { const have = this.P.count(id); return { t: `${base} ${have}/${have + n}` }; }
   stepsOf(o) { return o.steps || [{ t: o.text }]; }
+
+  // a way (or a place) that didn't work out this time
+  avoided(o) { return this.avoid?.has(o.key) || (o.x != null && (this.avoidAt || []).some((a) => Math.hypot(a.x - o.x, a.z - o.z) < 15)); }
 
   nearest(list) {
     let best = null, bd = Infinity;

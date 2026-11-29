@@ -303,7 +303,9 @@ export class Guide {
   questTarget(id) {
     const t = this._questTarget(id);
     if (t?.steps) {
-      const Q = this.g.quests, nx = Q.def(id)?.steps[(Q.state[id]?.step ?? -1) + 1];
+      // the quest's following step goes on the end of the checklist (unless this trip already covers it)
+      const Q = this.g.quests, q = Q.def(id), from = (Q.state[id]?.step ?? -1) + 1;
+      const nx = q?.steps.slice(from).find((st) => !(t.wants && st.item && t.wants.some((w) => w.id === st.item)));
       t.steps = [...t.steps, ...(nx?.text ? [{ t: nx.text }] : [])];
     }
     return t;
@@ -330,8 +332,13 @@ export class Guide {
         return gatherT(st.item) || { kind: 'tip', text: st.text, say: `${T.needItems(st.count, item(st.item).name)} ${T.step(st.text)}`, quest: id };
       }
       case 'gather': case 'have': {
-        if (st.type === 'have' && P.has(st.item, st.count || 1)) return null;
-        const pl = this.plan.obtain(st.item, Math.max(1, (st.count || 1) - (st.type === 'have' ? P.count(st.item) : (Q.state[id]?.progress || 0))));
+        // what's already in your pack counts (the quest agrees: quests.js finishes gather steps from the pack)
+        const have = Math.max(P.count(st.item), st.type === 'gather' ? (Q.state[id]?.progress || 0) : 0);
+        if (have >= (st.count || 1)) return null;
+        // the next few steps need things too? get them in one trip if a shop has them all
+        const both = this.plan.bundle(this.itemNeeds(id));
+        if (both) return { ...both, quest: id, plan: true };
+        const pl = this.plan.obtain(st.item, (st.count || 1) - have);
         return pl ? { ...pl, quest: id, plan: true } : gatherT(st.item) || { kind: 'tip', text: st.text, say: T.step(st.text), quest: id };
       }
       case 'craft': {
@@ -366,6 +373,28 @@ export class Guide {
       case 'errand': return this.stationT('board', st.text, id);
       default: return null;
     }
+  }
+
+  // the things this quest's next few steps need, minus what's in the pack: [{ id, n }]
+  itemNeeds(id) {
+    const Q = this.g.quests, P = this.g.player, q = Q.def(id), s = Q.state[id];
+    const need = new Map();
+    for (let i = s.step; i < q.steps.length; i++) {
+      const st = q.steps[i];
+      if (!['gather', 'have', 'deliver'].includes(st.type) || !st.item) break;
+      need.set(st.item, Math.max(need.get(st.item) || 0, st.count || 1));
+    }
+    return [...need].map(([iid, n]) => ({ id: iid, n: Math.max(0, n - P.count(iid)) }));
+  }
+  // what she wants you to buy right now (the shop panel highlights it): Map item -> how many more
+  wanted() {
+    // counted live from the quest and the pack, so it goes down as you buy
+    const t = this.target, out = new Map();
+    if (!t?.key?.startsWith('shop:')) return out;
+    const ids = t.key.slice(5).split('+');
+    const needs = t.quest ? this.itemNeeds(t.quest) : [];
+    for (const id of ids) { const n = needs.find((x) => x.id === id)?.n ?? (t.quest ? 0 : 1); if (n > 0) out.set(id, n); }
+    return out;
   }
 
   // the pack changed: if she's working a plan, check whether the next move is still the same
@@ -830,6 +859,11 @@ export class Guide {
     if (has('take me', 'lead me', 'lead the way', 'show me', 'where do i go', 'where should i go', 'which way', 'go to the next', 'next thing', 'next quest', 'next objective', 'guide me', 'let s go', 'lets go', 'i m lost', 'im lost', 'where do i start'))
       return { reply: 'Follow me!', action: 'lead', sure: true };
     if (has('something else', 'different', 'another one', 'not that')) return { reply: 'Okay, something different!', action: 'other', sure: true };
+    if (has('why', 'what are we doing', 'where are we going', 'what are you doing')) {
+      const t = this.target, q = t?.quest && this.g.quests.def(t.quest);
+      const after = q && q.steps[(this.g.quests.state[t?.quest]?.step ?? -1) + 1];
+      if (t) return { reply: `${t.text}${q ? `, for “${q.title}”` : ''}.${after?.text ? ` After that: ${after.text}.` : ''}`, action: 'none', sure: true };
+    }
     if (has('need food', 'get food', 'find food', 'no food', 'i m hungry', 'im hungry', 'something to eat')) {
       const f = this.plan.food();
       if (!f) return { reply: 'You have enough food! Press I and click food to eat it.', action: 'none', sure: true };
@@ -1069,6 +1103,20 @@ export class Guide {
     }
     this.unlockFlash = Math.max(0, (this.unlockFlash || 0) - dt);
 
+    // ---- stuck? She's at the spot, but nothing has moved on (no pack change, no quest step) for a while:
+    // say so and try another way (the planner skips the way that didn't work)
+    if (this.target?.plan && this.target.quest) {
+      const Q = g.quests, s = Q.state[this.target.quest];
+      const sig = `${this.target.quest}:${s?.step}:${s?.progress}:${this._inv || 0}`;
+      if (sig !== this.stuckSig) { this.stuckSig = sig; this.stuckAt = this.t; if (s?.step !== this.avoidStep) { this.plan.avoid = new Set(); this.plan.avoidAt = []; this.avoidStep = s?.step; } }
+      else if (this.arrived && this.t - this.stuckAt > 50 && !g.ui.modalOpen && !g.challenge.open) {
+        this.stuckAt = this.t;
+        (this.plan.avoid ||= new Set()).add(this.target.key);
+        (this.plan.avoidAt ||= []).push({ x: this.target.x, z: this.target.z });
+        const n = this.questTarget(this.target.quest);
+        if (n && n.key !== this.target.key) { this.say(T.tryAnother, { hold: 5000, now: true }); setTimeout(() => this.go({ ...n, why: 'quest' }), 1800); }
+      }
+    }
     // ---- waystone hop finished? continue to the real destination
     if (this.final && this.target?.kind === 'waystone' && Math.hypot(this.final.x - p.x, this.final.z - p.z) < 500) {
       this.target = this.final; this.final = null; this.arrived = false; this.minD = Infinity;

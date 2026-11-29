@@ -1408,3 +1408,5 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .br-act { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; } .br-act button { border: 2px solid #c9a66e; background: #fff; border-radius: 10px; padding: 8px 12px; font: 800 15px Figtree; cursor: pointer; box-shadow: 0 3px 0 #c9a66e; }
 .br-ruler { position: relative; height: 28px; margin-left: 50px; } .br-ruler i { position: absolute; left: calc(var(--i) * var(--s)); top: 0; height: 12px; border-left: 2px solid #3a2a14; } .br-ruler b { position: absolute; top: 12px; left: -4px; font: 800 12px Figtree; color: #3a2a14; }
 @media (max-width: 760px) { .ws-body { grid-template-columns: 1fr; } .ws-side { width: auto; } .or-field { grid-template-columns: repeat(var(--c), 26px); grid-template-rows: repeat(var(--r), 26px); } }
+
+.recipe.skyewant { box-shadow: 0 0 0 3px #5aaaf0; background: rgba(90,170,240,.18); } .recipe .sw { font-size: 12px; font-weight: 800; color: #9fd8ff; margin-left: 4px; }

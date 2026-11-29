@@ -308,9 +308,11 @@ export class UI {
     const g = this.g, P = g.player;
     const stock = this.shopStock || shopFor(this.shopTown);
     const sellable = P.slots.filter((s) => s && !item(s.id).quest && sellPrice(s.id) > 0);
+    // what Skye is here to buy: highlighted, with how many more (counting down as you buy)
+    const want = g.guide?.wanted?.() || new Map();
     this.modalEl.innerHTML = `<div class="mhead">${esc(this.shopKeeper)}’s wares<button class="x">✕</button></div>
       <div class="mbody two">
-        <div><h4>Buy</h4>${stock.map((id, i) => `<div class="recipe ${P.coins >= item(id).value ? '' : 'off'}"><span class="ic">${item(id).icon}</span><div class="rinfo"><b>${esc(item(id).name)}</b><br><small>🪙 ${item(id).value}</small></div><div class="rbtns"><button data-b="${i}" data-n="1">Buy</button>${item(id).heal || ['coal', 'raw_carp'].includes(id) ? `<button data-b="${i}" data-n="5">×5</button>` : ''}</div></div>`).join('')}</div>
+        <div><h4>Buy</h4>${stock.map((id, i) => `<div class="recipe ${P.coins >= item(id).value ? '' : 'off'} ${want.has(id) ? 'skyewant' : ''}"><span class="ic">${item(id).icon}</span><div class="rinfo"><b>${esc(item(id).name)}</b>${want.has(id) ? ` <span class="sw">🐦 Skye: get ${want.get(id)}</span>` : ''}<br><small>🪙 ${item(id).value}</small></div><div class="rbtns"><button data-b="${i}" data-n="1">Buy</button>${item(id).heal || ['coal', 'raw_carp'].includes(id) ? `<button data-b="${i}" data-n="5">×5</button>` : ''}</div></div>`).join('')}</div>
         <div><h4>Sell</h4>${sellable.length ? sellable.map((s) => `<div class="recipe"><span class="ic">${item(s.id).icon}</span><div class="rinfo"><b>${esc(item(s.id).name)}</b> ×${s.n}<br><small>🪙 ${sellPrice(s.id)} each</small></div><div class="rbtns"><button data-s="${s.id}" data-n="1">1</button><button data-s="${s.id}" data-n="999">All</button></div></div>`).join('') : '<div class="empty">Nothing to sell.</div>'}</div>
       </div><div class="mfoot">🪙 ${P.coins.toLocaleString()} coins · shops buy at half value${P.flags.discount ? ' · <b>🎉 20% off your next item!</b>' : P.flags.haggle && !this.haggled ? ' · <button id="haggle">🪙 Haggle</button>' : ''}</div>`;
     this.modalEl.querySelector('.x').onclick = () => this.closeModal();

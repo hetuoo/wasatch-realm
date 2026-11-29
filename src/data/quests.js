@@ -73,7 +73,7 @@ export const QUESTS = [
     offer: ['Ah, a customer! Or... an apprentice? My ledgers are a mess and my eyes aren’t what they were.', 'Help me count the till and I’ll teach you the trader’s greatest trick: haggling.'],
     accept: 'Splendid! Coins first.',
     steps: [
-      { type: 'learn', npc: 'hollis', skills: ['m.money'], count: 3, intro: 'Let’s count today’s coins.', text: 'Help Hollis count coins' },
+      { type: 'do', activity: 'counter', npc: 'hollis', skills: ['m.money'], count: 4, say: ['Busy market day, and my knees are done. Mind my stall for a bit?', 'Customers pay, you count it up and give the right change. The till is under the counter.'], text: 'Mind Hollis’s stall for 4 customers', after: 'Look at you, a natural behind the counter.' },
       { type: 'learn', npc: 'pell', skills: ['m.addsub', 'm.place'], count: 3, intro: 'Hollis sent you? Good. These deposit slips need adding up.', text: 'Check the deposit slips with Banker Pell in Provo' },
       { type: 'talk', npc: 'hollis', text: 'Return to Hollis', say: ['Pell says you’re sharp! Here’s the trick: in any shop, try "Haggle". Solve the trader’s puzzle and you’ll get a fifth off.', 'And a tip from an old merchant: coins in the bank earn interest every day. Savers win in the end.'] },
     ],

@@ -39,6 +39,7 @@ export class Dialogue {
     const steps = g.quests.stepsFor(npc.def.id);
     const ready = steps.find((s) => s.ready);
     if (ready && ready.step.type === 'learn') return this.playLines(ready.step.say || [ready.step.intro || 'I could use your help with something.'], () => this.runLearnStep(ready));
+    if (ready && ready.step.type === 'do') return this.playLines(ready.step.say || [ready.step.intro || 'Give me a hand, would you?'], () => this.runDoStep(ready));
     if (ready) return this.playLines(ready.step.say || ['...'], () => {
       g.quests.runTalkStep(ready.quest.id);
       this.menu(true);
@@ -63,6 +64,16 @@ export class Dialogue {
       this.say(line, [{ label: i < lines.length ? 'Continue ▸' : 'Continue ▸', fn: next, key: 'Space' }]);
     };
     next();
+  }
+
+  // learning by doing (learn/do/): the step's activity runs in the world instead of a question card
+  runDoStep(ready) {
+    const g = this.g, st = ready.step, n = this.npc;
+    this.close();
+    if (st.activity === 'counter') g.counter.start({ npc: n, count: st.count || 4, ctx: 'quest:' + ready.quest.id, onDone: () => {
+      g.quests.runTalkStep(ready.quest.id);
+      if (st.after) g.hud.chat(`${n.def.name.split(' ').pop()}: "${st.after}"`, 'quest');
+    } });
   }
 
   runLearnStep(ready) {
@@ -97,6 +108,8 @@ export class Dialogue {
       } });
     }
     if (def.role === 'merchant' || def.role === 'fisher') opts.push({ label: '🛒 Trade', fn: () => { this.close(); g.ui.openShop(n.town, def.name); } });
+    // once you've minded Hollis's stall for the quest, you can take another shift any time (it counts as school)
+    if (def.id === 'hollis' && g.quests.isDone('rk1') && !g.adventure) opts.push({ label: '🪙 Mind the stall', fn: () => { const npc = this.npc; this.close(); g.counter.start({ npc, count: 5, ctx: 'stall' }); } });
     if (def.role === 'banker') opts.push({ label: '🏦 Open my bank', fn: () => { this.close(); g.ui.openBank(); } });
     if (ROLE_TIPS[def.role]) opts.push({ label: '💡 Any advice?', fn: () => {
       const tips = ROLE_TIPS[def.role];

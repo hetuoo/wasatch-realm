@@ -22,6 +22,7 @@ import { HUD } from './ui/hud.js';
 import { UI } from './ui/panels.js';
 import { Overlay } from './ui/overlay.js';
 import { ChallengeUI } from './ui/challenge.js';
+import { ShopCounter } from './learn/do/counter.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -195,6 +196,7 @@ async function boot() {
   g.rules = rules; g.events = events;
   g.SUBJECTS = SUBJECTS;
   g.challenge = new ChallengeUI(g);
+  g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
   g.world = new LearnWorld(g);
   g.onPathLevel = (s, l) => g.world.onPathLevel(s, l);
   g.learner = new Learner({ id: 'none', grade: 2, settings: {} });
@@ -635,6 +637,7 @@ async function boot() {
     if (g.started && !g.adventure) g.spark.update(dt, t);
     interact();
     g.particles.update(dt);
+    g.counter.update(dt);
     const p = view;
     veg.update(p.x, p.z);
     terrain.updateLOD(p.x, p.z);

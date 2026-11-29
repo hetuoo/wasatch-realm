@@ -110,6 +110,15 @@ export const T = {
   arriveBank: 'Here’s the bank chest! Press E to open it.',
   arriveCook: 'Press E at the fire to cook.',
   arriveStation: (verb) => `Here! Press E to ${verb}.`,
+  // ---- the shop counter (learn/do/counter.js)
+  cuBiggest: 'Start with the biggest coins, then count on.',
+  cuQuarters: 'Start with quarters if you can.',
+  cuBills: 'Count the dollar bills first, then the coins.',
+  cuAltogether: 'Altogether means add them up.',
+  cuCountUp: 'Count up from the price to what they paid.',
+  cuLetsLook: 'Let’s look again.',
+  cuCountWithMe: 'Let’s count it together!',
+  cuStreak: 'Three happy customers in a row! You’re a natural shopkeeper!',
   // ---- food before fights
   hurtNoFood: 'You’re hurt, and we don’t have any food!',
   backAway: 'Back away from the fight first!',

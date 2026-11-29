@@ -321,7 +321,7 @@ export class Guide {
       return n ? { kind: 'node', x: n.x, z: n.z, text: st.text, say: `${T.foundNode(nodeLabel(src))} ${T.follow}`, quest: id } : null;
     };
     switch (st.type) {
-      case 'talk': case 'learn': return npcT(st.npc, st.text);
+      case 'talk': case 'learn': case 'do': return npcT(st.npc, st.text);
       case 'deliver': {
         if (P.has(st.item, st.count)) return npcT(st.npc, st.text);
         const left = st.count - P.count(st.item);
@@ -1106,6 +1106,7 @@ export class Guide {
       const f = c.facing, right = { x: -Math.cos(f), z: Math.sin(f) };
       want = new THREE.Vector3(p.x + right.x * 0.9 - Math.sin(f) * 0.4, p.y + 2.25 + Math.sin(this.t * 2.1) * 0.12, p.z + right.z * 0.9 - Math.cos(f) * 0.4);
     }
+    if (g.counter?.active && g.counter.perch) want = g.counter.perch.clone();   // perched on the shop counter
     const R = g.garage?.cur;
     if (R) {
       // in the truck she rides in the bed; on a bike she perches on the handlebars (a bird can't keep up)

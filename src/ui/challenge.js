@@ -16,11 +16,15 @@ export class ChallengeUI {
   constructor(game) {
     this.g = game;
     this.el = document.getElementById('challenge');
-    this.open = false;
+    this._open = false;
+    this.ext = 0;   // activities in the world (learn/do/) that pause the game the same way a card does
     addEventListener('keydown', (e) => this.onKey(e));
   }
 
   get learner() { return this.g.learner; }
+
+  get open() { return this._open || this.ext > 0; }
+  set open(v) { this._open = v; }
 
   start({ items, source, sourceIcon, intro, onDone, allowLater = true, ctx = '' }) {
     this.g.spark?.lessonStart({ items, ctx });
@@ -33,7 +37,7 @@ export class ChallengeUI {
     this.ctx = ctx;
     this.results = { correct: 0, total: items.length, xp: 0, firstTry: 0, proofs: 0, proofable: 0, rushed: 0 };
     this.readId = null; this.rd = null;
-    this.open = true;
+    this._open = true;
     this.g.controller.enabled = false;
     this.g.actions?.cancel(true);
     document.exitPointerLock?.();
@@ -48,7 +52,7 @@ export class ChallengeUI {
     tts.stop();
     if (this.rd) this.rd.tok++;
     this.g.voice?.stop();
-    this.open = false;
+    this._open = false;
     this.el.style.display = 'none';
     this.g.controller.enabled = true;
     if (finished && this.onDone) this.onDone(this.results);
@@ -124,7 +128,7 @@ export class ChallengeUI {
   // pre-readers: the intro, the question, then each answer, one at a time, with the answer lighting up as it is said
   async readListen() {
     const c = this.cur, it = c.it, v = this.g.voice, tok = (this.listenTok = (this.listenTok || 0) + 1);
-    const live = () => this.open && this.cur === c && !c.solved && this.listenTok === tok;
+    const live = () => this._open && this.cur === c && !c.solved && this.listenTok === tok;
     v.stop();
     if (this.intro && this.i === 0 && !c.introSaid) { c.introSaid = true; await v.say(this.intro, 'skye'); if (!live()) return; }
     await v.say(it.say || it.prompt, 'skye', { interrupt: false });
@@ -140,7 +144,7 @@ export class ChallengeUI {
   armStall() {
     clearTimeout(this.stallT);
     this.stallT = setTimeout(() => {
-      if (!this.open || this.cur.solved) return;
+      if (!this._open || this.cur.solved) return;
       const h = this.el.querySelector('.hint');
       if (h) h.classList.add('pulse');
       this.say('Want a hint? Tap the light bulb.', 'dim');
@@ -198,7 +202,7 @@ export class ChallengeUI {
     this.el.querySelector('.disp .v').innerHTML = this.cur.entry || '&nbsp;';
   }
   onKey(e) {
-    if (!this.open) return;
+    if (!this._open) return;
     if (e.target && e.target.tagName === 'INPUT') return;
     if (this.cur?.reading) {
       if (e.code === 'Enter' || e.code === 'Space') { this.turnPage(); e.preventDefault(); }
@@ -290,7 +294,7 @@ export class ChallengeUI {
     if (!this.g.ai?.enabled) return;
     const c = this.cur, it = c.it;
     const res = await this.g.ai.tutor(it, this.g.profile);
-    if (!res || this.cur !== c || c.solved || !this.open) return;
+    if (!res || this.cur !== c || c.solved || !this._open) return;
     const fb = this.el.querySelector('.feedback');
     if (fb) { fb.className = 'feedback tutor'; fb.innerHTML = `<b>🐦 Skye:</b> ${esc(res)}`; tts.speak(res); }
   }

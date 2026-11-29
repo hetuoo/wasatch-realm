@@ -42,7 +42,7 @@ export class Quests {
     const out = [];
     for (const id of this.active()) {
       const st = this.curStep(id);
-      if (st && (st.type === 'talk' || st.type === 'deliver' || st.type === 'learn') && st.npc === npcId) {
+      if (st && (st.type === 'talk' || st.type === 'deliver' || st.type === 'learn' || st.type === 'do') && st.npc === npcId) {
         out.push({ quest: this.def(id), step: st, ready: st.type !== 'deliver' || this.g.player.has(st.item, st.count) });
       }
     }

@@ -20,7 +20,7 @@ CACHE = os.path.join(HERE, 'tiles')
 LAT_MIN, LAT_MAX = 39.80, 40.86
 LON_MIN, LON_MAX = -112.30, -110.86
 Z = 12
-GRID = 512
+GRID = int(os.environ.get("DEM_GRID", 640))
 
 def lonlat_to_tile(lon, lat, z):
     n = 2 ** z

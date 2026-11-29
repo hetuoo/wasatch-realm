@@ -257,3 +257,19 @@ Each line costs roughly a fraction of a cent; for CrazyGames you'd host `npm run
 ## Ideas / next
 NPC voices (local TTS), player housing, more bosses + dungeons (mine interiors), boats on Utah Lake, Jordan River,
 seasons/weather, CrazyGames SDK, multiplayer.
+
+## Bigger map + town quests (2026-11-28)
+- Map scale: 1 unit = 32 real meters (was 40), so the whole map is 1.25x bigger (about 3,820 x 3,690 units) and the
+  mountains keep their shape (heights use the same scale). Elevation re-baked at 640x640 (`DEM_GRID`, default 640 in
+  tools/fetch_dem.py; tiles cached in tools/tiles) so terrain cells stay ~6 units. Road map 2560². Saves store `mpu`;
+  older saves (40) are moved to the same real spot on load (x, z times old/new, also parked rides). Everything is
+  placed by lat/lon or relative to towns/peaks, and altitude rules work in real meters, so nothing else needed changing.
+  Scene geometry ~2.67M triangles (was 2.16M), still 60 fps. Server bounds (±2000) still cover the map.
+- Town quests: `src/data/quests-towns.js` (TOWN_QUESTS + TOWN_PLACES, merged into QUESTS/PLACES at the end of
+  data/quests.js). 42 quests for the 22 town characters outside Provo (75 total), each town's run unlocking in order,
+  built on real history (Timpanogos Cave 1887, Lehi Roller Mills, Pony Express, Geneva steel, Domínguez–Escalante 1776,
+  Thistle slide 1983, Camp Floyd 1858, Stagecoach Inn, Mercur, Murray stacks, Bingham pit, Saltair, Alta avalanches,
+  Silver Lake, Park City silver, Heber Creeper, Soldier Summit). Most runs have one `learn` step (questions at the
+  player's level; counts toward a student's school day). New quest items in game/items.js (flour_sack ... baron_portrait).
+- Quest places: new kind `ll` (real lat/lon). `ll` and `town` pickups step out in a spiral to dry, open, not-steep ground.
+- Checks: `node tools/quest-check.mjs` (all references), scratchpad qplay test (places, Skye targets, a full playthrough).

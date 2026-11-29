@@ -1,5 +1,5 @@
 {
- "grid": 512,
+ "grid": 640,
  "latMin": 39.8,
  "latMax": 40.86,
  "lonMin": -112.3,
@@ -7,6 +7,6 @@
  "utahLakeLevel": 1370.05,
  "gslLevel": 1280.0,
  "minH": 1268.5,
- "maxH": 3586.609601914543,
+ "maxH": 3604.933161423756,
  "source": "AWS Terrain Tiles (terrarium), zoom 12"
 }

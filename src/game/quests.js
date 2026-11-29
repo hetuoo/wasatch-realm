@@ -178,6 +178,7 @@ export class Quests {
     if (!p) return null;
     if (p.kind === 'peak') { const pk = PEAKS.find((k) => k.name === p.name); pos = { x: pk.x + 4, z: pk.z + 3, r: 35 }; }
     else if (p.kind === 'saltair') pos = { x: SALTAIR.x + (p.offset?.[0] || 0), z: SALTAIR.z + (p.offset?.[1] || 0), r: 20 };
+    else if (p.kind === 'll') { const w = t.latLonToWorld(p.lat, p.lon); pos = { x: w.x, z: w.z, r: p.r || 14 }; }   // a real place by its coordinates
     else if (p.kind === 'town') { const tw = TOWNS.find((k) => k.name === p.name); pos = { x: tw.x + (p.offset?.[0] || 0), z: tw.z + (p.offset?.[1] || 0), r: 12 }; }
     else if (p.kind === 'bench') {
       // walk uphill from the town until we reach the old shoreline elevation
@@ -193,6 +194,18 @@ export class Quests {
         }
       }
       pos = { x: best.x, z: best.z, r: 18 };
+    }
+    // a glowing pickup must sit on open, dry ground: step out in a spiral until it does
+    if (p.kind === 'll' || p.kind === 'town') {
+      const C = this.g.colliders, wet = (x, z) => { const i = Math.round(t.gx(x)), j = Math.round(t.gz(z)); return t.water?.[j * t.N + i] > 0; };
+      const steep = (x, z) => Math.abs(t.heightAt(x + 2, z) - t.heightAt(x - 2, z)) + Math.abs(t.heightAt(x, z + 2) - t.heightAt(x, z - 2)) > 3.2;   // somewhere a kid can stand
+      const bad = (x, z) => { const y = t.heightAt(x, z); return wet(x, z) || steep(x, z) || C?.blocks(x, y + 0.5, z, y); };
+      if (bad(pos.x, pos.z)) {
+        search: for (let d = 2; d < 70; d += 2) for (let a = 0; a < 6.28; a += 0.4) {
+          const x = pos.x + Math.cos(a) * d, z = pos.z + Math.sin(a) * d;
+          if (!bad(x, z)) { pos.x = x; pos.z = z; break search; }
+        }
+      }
     }
     pos.y = t.heightAt(pos.x, pos.z);
     this.places[id] = pos;

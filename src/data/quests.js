@@ -470,3 +470,8 @@ export const PLACES = {
   thistle_dig: { kind: 'town', name: 'Thistle', offset: [6, 4] },
   town_orem: { kind: 'town', name: 'Orem', offset: [0, 0] },
 };
+
+// every town's own quests (data/quests-towns.js)
+import { TOWN_QUESTS, TOWN_PLACES } from './quests-towns.js';
+QUESTS.push(...TOWN_QUESTS);
+Object.assign(PLACES, TOWN_PLACES);

@@ -95,6 +95,21 @@ export const ITEMS = {
   outlaw_ledger: { name: 'Outlaw’s ledger', icon: '📒', value: 0, quest: true },
   silver_lattice: { name: 'Silver lattice', icon: '🕸️', value: 0, quest: true },
   pigments: { name: 'Canyon pigments', icon: '🎨', value: 0, quest: true },
+  // town quests (data/quests-towns.js)
+  flour_sack: { name: 'Sack of Roller Mills flour', icon: '🌾', value: 0, quest: true, desc: 'Milled in Lehi. Says so right on the sack.' },
+  mail_pouch: { name: 'Pony Express mochila', icon: '👜', value: 0, quest: true, desc: 'A leather mail cover that slips over a saddle. Riders swapped horses, never the mochila.' },
+  cave_lantern: { name: 'Hansen’s cave lantern', icon: '🏮', value: 0, quest: true, desc: 'A tin lantern from 1887, the year Martin Hansen found a cave high in American Fork Canyon.' },
+  forest_assay: { name: 'Forest City assay slip', icon: '📄', value: 0, quest: true, desc: 'Ezra’s proof that there really was silver up the canyon.' },
+  geneva_rivet: { name: 'Geneva steel rivet', icon: '🔩', value: 0, quest: true, desc: 'Steel from the old works by Utah Lake.' },
+  survey_notes: { name: 'Escalante’s survey notes', icon: '📜', value: 0, quest: true, desc: 'A copy of the 1776 expedition’s notes about the valley and its lake.' },
+  floyd_button: { name: 'Camp Floyd brass button', icon: '🔘', value: 0, quest: true, desc: 'From an army coat, 1858. Thousands of soldiers camped here, then left.' },
+  inn_key: { name: 'Stagecoach Inn key', icon: '🗝️', value: 0, quest: true },
+  mercur_scale: { name: 'Mercur gold scale', icon: '⚖️', value: 0, quest: true, desc: 'The assayer’s brass scale. Honest weights, for once.' },
+  alta_lamp: { name: 'Miner’s carbide lamp', icon: '🔦', value: 0, quest: true, desc: 'Dug out of old snow. Avalanches buried Alta more than once.' },
+  stack_brick: { name: 'Smokestack brick', icon: '🧱', value: 0, quest: true, desc: 'From Murray’s old smelter stacks, the tallest things in the valley for a century.' },
+  creeper_whistle: { name: 'Brass steam whistle', icon: '📯', value: 0, quest: true, desc: 'Off an old engine at Soldier Summit, the railroad town at the top of the pass.' },
+  saltair_ticket: { name: 'Saltair dance ticket', icon: '🎟️', value: 0, quest: true, desc: 'Good for one dance on the biggest dance floor in the world, so they said.' },
+  baron_portrait: { name: 'Portrait of the Baron', icon: '🖼️', value: 0, quest: true },
 };
 
 export const item = (id) => ITEMS[id] || { name: id, icon: '❔', value: 0 };

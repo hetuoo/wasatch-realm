@@ -10,7 +10,7 @@ import { TOWNS } from './towns.js';
 //   A  1 on a town square (flagstones, no ruts).
 // Because it's a distance field, edges stay smooth curves at any zoom. The CPU keeps the same s values so the
 // truck knows when it's on the road (terrain.roadAt), and the grass shader leaves the road bare.
-export const ROAD_TEX = 2048;
+export const ROAD_TEX = 2560;
 const HALF_DIRT = 1.9, HALF_TOWN = 2.3;
 
 function chaikin(pts, iters = 4) {

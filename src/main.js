@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Terrain } from './world/terrain.js';
+import { Terrain, M_PER_UNIT } from './world/terrain.js';
 import { TOWNS, planTowns, planRoads, planFields, TownBuilder } from './world/towns.js';
 import { Vegetation } from './world/vegetation.js';
 import { createGrass } from './world/grass.js';
@@ -241,6 +241,13 @@ async function boot() {
   const applyProfile = (p) => {
     g.profile = p;
     const save = profiles.readSave(p.id);
+    // a save from a different map scale: the same real place is at (x, z) * old / new (the map is centred on 0, 0)
+    if (save && (save.mpu || 40) !== M_PER_UNIT) {
+      const k = (save.mpu || 40) / M_PER_UNIT;
+      if (save.pos) { save.pos.x *= k; save.pos.z *= k; }
+      for (const r of Object.values(save.vehicle?.rides || {})) { r.x *= k; r.z *= k; }
+      save.mpu = M_PER_UNIT;
+    }
     g.learner = new Learner(p);
     g.learner.load(save?.learner);
     // 16+ and the parent player are adventurers: no school layer (no trail, stickers or Study Time; Skye is a quiet scout).
@@ -575,7 +582,7 @@ async function boot() {
   function save_() {
     if (!g.profile || !g.started) return;
     profiles.writeSave(g.profile.id, {
-      v: 3, pos: g.garage.driving ? g.garage.doorPoint() : g.room ? g.interiors.doorOut() : { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
+      v: 3, mpu: M_PER_UNIT, pos: g.garage.driving ? g.garage.doorPoint() : g.room ? g.interiors.doorOut() : { x: g.controller.pos.x, z: g.controller.pos.z }, yaw: g.controller.yaw, hour: g.sky.hour,
       player: g.player.toJSON(), quests: g.quests.toJSON(), learner: g.learner.toJSON(), vehicle: g.garage.toJSON(),
       hist: Object.fromEntries(Object.entries(g.dialogue.history).map(([k, v]) => [k, v.slice(-8)])),
     });

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { fbm, hash2, clamp, smooth } from '../util/noise.js';
 
-// World scale: 1 unit = 40 real meters horizontally, heights exaggerated for drama.
-export const M_PER_UNIT = 40;
+// World scale: 1 unit = 32 real meters horizontally (was 40 until 2026-11-28: the map grew 1.25x), heights exaggerated
+// for drama. Saves remember the scale they were made at (save.mpu) and are moved to the same real place on load.
+export const M_PER_UNIT = 32;
 export const VEX = 2.2;
 export const BASE_M = 1268; // lowest point (Great Salt Lake shore)
 export const CHUNK = 32;

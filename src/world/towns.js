@@ -339,11 +339,11 @@ export class TownBuilder {
 
   groundY(x, z) { return this.t.heightAt(x, z); }
 
-  isFree(x, z, rad, placed) {
+  isFree(x, z, rad, placed, roadPad = 1) {
     const t = this.t;
     if (t.waterLevelAt(x, z) > -Infinity) return false;
     const i = Math.round(t.gx(x)), j = Math.round(t.gz(z));
-    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+    for (let dj = -roadPad; dj <= roadPad; dj++) for (let di = -roadPad; di <= roadPad; di++) {
       const k = t.idx(clamp(i + di, 0, t.N - 1), clamp(j + dj, 0, t.N - 1));
       if (t.road[k]) return false;
     }
@@ -952,18 +952,26 @@ export class TownBuilder {
       dock: ['waystone', 'board', 'bank', 'range'],
       ghost: ['waystone'],
     }[town.type];
+    // every town gets every one of its stations: first try around the square, then further out, and as a last resort
+    // the least crowded spot found (quests and the tutorial depend on them being there)
     for (const kind of kinds) {
-      for (let tries = 0; tries < 60; tries++) {
+      let spot = null, fallback = null, fbScore = -1;
+      for (let tries = 0; tries < 200 && !spot; tries++) {
         const a = rng() * Math.PI * 2;
-        const d = town.type === 'city' ? plazaR * (0.45 + rng() * 0.4) : Math.max(4, plazaR * (0.55 + rng() * 0.5) + tries * 0.15);
+        const grow = tries * 0.12;
+        const d = town.type === 'city' ? plazaR * (0.45 + rng() * 0.4) + grow : Math.max(4, plazaR * (0.55 + rng() * 0.5) + grow);
         const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d;
-        if (!this.isFree(px, pz, 2.2 * BUILD_SCALE, placed)) continue;
-        const ry = face(px, pz);
-        this.station(kind, px, pz, ry);
-        town.stations.push({ type: kind, x: px, z: pz, ry });
-        placed.push({ x: px, z: pz, r: 2.4 * BUILD_SCALE });
-        break;
+        if (this.isFree(px, pz, 2.2 * BUILD_SCALE, placed, tries < 100 ? 1 : 0)) { spot = { px, pz }; break; }
+        if (this.t.waterLevelAt(px, pz) > -Infinity) continue;
+        let near = 1e9; for (const p of placed) near = Math.min(near, Math.hypot(p.x - px, p.z - pz) - p.r);
+        if (near > fbScore) { fbScore = near; fallback = { px, pz }; }
       }
+      spot ||= fallback;
+      if (!spot) continue;
+      const { px, pz } = spot, ry = face(px, pz);
+      this.station(kind, px, pz, ry);
+      town.stations.push({ type: kind, x: px, z: pz, ry });
+      placed.push({ x: px, z: pz, r: 2.4 * BUILD_SCALE });
     }
     // houses in rings
     const target = { city: 70, town: 26, village: 12, mining: 9, ghost: 8, lodge: 7, dock: 10 }[town.type];

@@ -125,10 +125,13 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
   grass colour map (mapImage(false)) has no roads (the minimap still does). Town ground = mowed lawn (terrain.lawn).
 - Grass receives the sun's shadow map (ShaderMaterial lights: true + three's shadowmap chunks): you, trees and houses
   cast shadows on it like on bare ground.
-- Truck radio (game/radio.js): G next station, Shift+G off, volume in Settings. 10 stations (40s/50s/60s/2000s) from
-  radio-browser.info, all HTTPS audio/mpeg, checked 2026-11-28. Plays from the truck: muffled + fading outside
-  (WebAudio when the station allows CORS, plain <audio> otherwise), paused past 70 units. Passengers hear the
-  driver's station (`rd` in state/snapshots). A dead station says so in chat; swap URLs in STATIONS.
+- Truck radio (game/radio.js): one station per era, number keys like car presets: 1 40s, 2 50s, 3 60s, 4 70s,
+  5 80s, 6 90s, 7 2000s, 8 2010s, 9 Now; 0 off (G is the Gear panel, don't use it). Touch 📻 steps up the dial.
+  Stations from radio-browser.info (Classic Vinyl HD, the "-0N- <decade> on Radio" family, 181.FM Power 181), all
+  HTTPS audio/mpeg, checked 2026-11-28. Numbers are ignored while a challenge/dialogue/panel is open (they answer
+  there); Skye's cards let digits through while driving. Plays from the truck: muffled + fading outside (WebAudio when
+  the station allows CORS, plain <audio> otherwise), paused past 70 units. Passengers hear the driver's station (`rd`).
+  A dead station says so in chat; swap its URL in STATIONS.
 - Shops (game/shops.js): the first houses around each square, per TOWN_SHOPS (general, smith, bakery, inn, tackle,
   outfitter): awning, hanging sign (one canvas atlas, TownBuilder.buildSigns), own stock (panels.openShop(town, name, stock)).
 - Interiors (world/interiors.js): every house except ruins. E at the door. The room is built on entry from the house's

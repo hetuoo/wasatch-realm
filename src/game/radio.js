@@ -1,18 +1,17 @@
-// The Tacoma's radio: real internet radio stations, picked from the Radio Browser directory (radio-browser.info),
-// all HTTPS (the game is served over HTTPS) and checked to stream audio/mpeg. G = next station, Shift+G = off.
-// The sound comes from the truck: full in the cab, quieter and muffled when you walk away, paused when you're far.
-// Riding along online, you hear whatever the driver has on (it's live radio, so you hear the same song).
+// The Tacoma's radio: one real internet station per era, like car radio presets. 1-9 picks a station, 0 turns it off
+// (G is the Gear panel). Picked from the Radio Browser directory (radio-browser.info): all HTTPS, all audio/mpeg,
+// all checked to stream (2026-11-28). The sound comes from the truck: full in the cab, quieter and muffled when you
+// walk away, paused when you're far. Riding along online, you hear whatever the driver has on.
 export const STATIONS = [
   { era: '40s', name: 'Classic Vinyl HD', sub: 'big band, swing and crooners', url: 'https://icecast.walmradio.com:8443/classic' },
-  { era: '40s', name: '1940s Radio', sub: 'wartime dance bands and sweethearts', url: 'https://cast2.asurahosting.com/proxy/1940sradio/stream' },
-  { era: '40s', name: 'Positively 1940s', sub: 'the hits of the forties', url: 'https://streaming.positivity.radio/pr/1940/icecast.audio' },
   { era: '50s', name: '50s on Radio', sub: 'doo-wop, crooners, early rock and roll', url: 'https://0n-50s.radionetz.de/0n-50s.mp3' },
-  { era: '50s', name: '181.FM Rock 40', sub: 'rock and roll', url: 'https://listen.181fm.com/181-rock40_128k.mp3' },
-  { era: '50s', name: '0nlineradio 50s', sub: 'fifties hits', url: 'https://stream.0nlineradio.com/50s' },
   { era: '60s', name: '60s on Radio', sub: 'Motown, the Beatles, surf and soul', url: 'https://0n-60s.radionetz.de/0n-60s.mp3' },
-  { era: '60s', name: 'Classic 21 Sixties', sub: 'sixties pop and rock', url: 'https://radios.rtbf.be/wr-c21-60-128.mp3' },
+  { era: '70s', name: '70s on Radio', sub: 'disco, soft rock and soul', url: 'https://0n-70s.radionetz.de/0n-70s.mp3' },
+  { era: '80s', name: '80s on Radio', sub: 'synth pop, rock and new wave', url: 'https://0n-80s.radionetz.de/0n-80s.mp3' },
+  { era: '90s', name: '90s on Radio', sub: 'pop, grunge and R&B', url: 'https://0n-90s.radionetz.de/0n-90s.mp3' },
   { era: '2000s', name: '2000s on Radio', sub: 'the hits of the 2000s', url: 'https://0n-2000s.radionetz.de/0n-2000s.mp3' },
-  { era: '2000s', name: '0nlineradio 2000s', sub: 'noughties pop and rock', url: 'https://stream.0nlineradio.com/2000er' },
+  { era: '2010s', name: '2010s on Radio', sub: 'the hits of the 2010s', url: 'https://0n-2010s.radionetz.de/0n-2010s.mp3' },
+  { era: 'Now', name: 'Power 181', sub: 'today’s top 40', url: 'https://listen.181fm.com/181-power_128k.mp3' },
 ];
 const HEAR = 38;          // units: beyond this a parked truck's radio is silent
 const PAUSE = 70;         // ...and beyond this the stream stops (no data used for nothing)
@@ -26,11 +25,16 @@ export class Radio {
     try { this.vol = parseFloat(localStorage.getItem('wasatch-radio-vol') ?? '0.7'); } catch { this.vol = 0.7; }
     try { const c = parseInt(localStorage.getItem('wasatch-radio-ch') ?? '-1', 10); this.last = Number.isFinite(c) ? c : -1; } catch { this.last = -1; }
     addEventListener('keydown', (e) => {
-      if (!g.started || e.code !== 'KeyG' || e.repeat || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
-      if (!g.garage.cur || g.garage.cur.spec.kind !== 'truck') { if (!g.passenger) g.hud.chat('The radio is in your Tacoma: get in and press G.', 'dim'); return; }
-      this.set(e.shiftKey ? -1 : this.ch < 0 && this.last >= 0 ? this.last : (this.ch + 1) % STATIONS.length);
+      if (!g.started || e.repeat || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+      const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+      if (!m || g.challenge?.open || g.dialogue?.npc || g.ui?.modal) return;   // numbers answer questions / pick replies there
+      if (!g.garage.cur || g.garage.cur.spec.kind !== 'truck') return;
+      const n = +m[1];
+      this.set(n === 0 ? -1 : n - 1);
+      e.preventDefault();
     });
   }
+  next() { this.set(this.ch + 1 >= STATIONS.length ? -1 : this.ch + 1); }   // the touch button: up the dial, then off
   set(ch) {
     this.ch = ch;
     if (ch >= 0) { this.last = ch; try { localStorage.setItem('wasatch-radio-ch', String(ch)); } catch {} }

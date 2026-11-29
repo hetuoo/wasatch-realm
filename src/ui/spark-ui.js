@@ -85,6 +85,7 @@ export class SparkUI {
       }
       return;
     }
+    if (this.g.garage?.cur && /^(Digit|Numpad)[0-9]$/.test(e.code)) return;   // the truck radio's presets still work under a card
     e.stopImmediatePropagation();
     if (e.repeat) return;
     if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); this.root.querySelector('.sp-go:not(:disabled)')?.click(); }

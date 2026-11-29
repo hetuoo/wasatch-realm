@@ -14,6 +14,12 @@ export const STAGES = {
   teen: { readAloud: false, readMode: 'self', label: 'Teen (6th grade and up)', reader: 'fluent', listen: false, maxChoices: 4, proof: true, passages: 'self', autoNext: false, skyeTalk: 'quiet', hook: false, countdown: 0, guide: 'gentle', dailyPerSubject: 5, hints: 'brief' },
 };
 
+// Everyone plays in one world. Under 16 you're a student: a little school each day with Skye (the Daily Trail), then the
+// whole realm is free. 16 and up (and the parent player) you're an adventurer: no school layer, your own name online,
+// typed chat and push-to-talk voice with other 16+ players.
+export const GROWN_AGE = 16;
+export function grownUp(p) { return p?.role === 'parent' || (p?.age ?? 8) >= GROWN_AGE; }
+
 export function stageId(p) {
   const g = p?.grade ?? 2, age = p?.age ?? 8;
   if (p?.role === 'parent') return 'adult';
@@ -37,7 +43,7 @@ export function skyeLevel(p) {
   const v = p?.settings?.skye;
   if (SKYE_LEVELS[v]) return v;
   const st = stageId(p);
-  if (p?.mode === 'adventure' || st === 'adult' || st === 'teen') return 'light';
+  if (grownUp(p) || st === 'adult' || st === 'teen') return 'light';
   return st === 'tween' ? 'medium' : 'heavy';
 }
 
@@ -46,7 +52,7 @@ export function pref(p, key) {
   const v = p?.settings?.[key];
   if (v !== undefined && v !== null && v !== '') return v;
   const st = stageId(p);
-  if (p?.settings?.skye || p?.mode === 'adventure') {
+  if (p?.settings?.skye || grownUp(p)) {
     const L = SKYE_LEVELS[skyeLevel(p)];
     // children who can't read yet always hear the questions, whatever Skye's level
     if (key in L && !(key === 'readAloud' && (st === 'pre' || st === 'early'))) return L[key];

@@ -33,18 +33,38 @@ export class HUD {
   }
 
   // ---------------- learning HUD: daily trail + wayfinder compass ----------------
+  // "School today": always on screen for students. How many of today's lessons are done, per subject, and what
+  // unlocks when they're done (or that it's free adventure time). Click it (or P) for My progress.
   renderTrail() {
-    const L = this.g?.learner;
-    if (!L) return;
-    const tr = L.trail();
-    const key = tr.map((t) => t.done).join(',') + L.day().chest;
+    const g = this.g, L = g?.learner;
+    if (!L || g.adventure) { if (this.trailEl.style.display !== 'none') this.trailEl.style.display = 'none'; return; }
+    const tr = L.trail(), st = g.guide?.study?.() || { mode: 'off' };
+    const dn = tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of = tr.reduce((a, t) => a + t.goal, 0);
+    const free = st.mode !== 'off' ? !st.active : dn >= of;
+    const key = `${tr.map((t) => t.done).join(',')}|${L.day().chest}|${st.active}|${st.mode}|${Math.floor(st.minutes || 0)}`;
     if (key === this._trailKey) return;
     this._trailKey = key;
-    const SUBJ = this.g.SUBJECTS;
-    this.trailEl.innerHTML = `<span class="tl">Today\u2019s Trail</span>` + tr.map((t) => {
-      const f = t.done / t.goal;
-      return `<span class="tr ${f >= 1 ? 'done' : ''}" style="--subj:${SUBJ[t.subject].color};--f:${f}" title="${SUBJ[t.subject].path}: ${t.done}/${t.goal}"><i>${SUBJ[t.subject].icon}</i></span>`;
-    }).join('') + (L.day().chest ? '<span class="tr chest">🌟</span>' : '');
+    if (!this.trailEl.onclick) this.trailEl.onclick = () => g.ui.openPanel?.('paths');
+    const SUBJ = g.SUBJECTS;
+    const subj = tr.map((t) => {
+      const f = Math.min(1, t.done / t.goal), S = SUBJ[t.subject];
+      return `<span class="sd-s ${f >= 1 ? 'done' : ''}" style="--subj:${S.color}" title="${S.path} (${S.school}): ${Math.min(t.done, t.goal)} of ${t.goal}"><i>${S.icon}</i>${f >= 1 ? '✓' : `${t.done}/${t.goal}`}<span class="pip"><u style="width:${f * 100}%"></u></span></span>`;
+    }).join('');
+    const mins = st.active && st.needMin ? ` · ${Math.floor(st.minutes)}/${st.needMin} min` : '';
+    this.trailEl.className = free ? 'free' : '';
+    this.trailEl.style.display = 'block';
+    this.trailEl.innerHTML = free
+      ? `<div class="sd-head"><b>🏕 Free adventure!</b><span class="sd-n">${dn}/${of} ✓</span></div>
+         <div class="sd-subj" style="margin-top:6px">${subj}</div>
+         <div class="sd-then">${dn >= of ? `School’s done for today${L.day().chest ? ' 🌟' : ''}. The whole realm is yours!` : 'Play freely. Today’s Trail is here when you want it.'}</div>`
+      : `<div class="sd-head"><b>📚 School today</b><span class="sd-n">${dn}<small>/${of}</small>${mins}</span></div>
+         <div class="sd-bar"><i style="width:${(dn / of) * 100}%"></i></div>
+         <div class="sd-subj">${subj}</div>
+         <div class="sd-then">${st.active ? '🔒 Then <b>free adventure</b>: rides, fishing, crafting, shops' : 'Finish all four for a 🌟 treasure chest'}</div>`;
+  }
+  schoolFlash() {
+    if (!this.trailEl) return;
+    this.trailEl.classList.remove('flash'); void this.trailEl.offsetWidth; this.trailEl.classList.add('flash');
   }
   updateCompass(yaw) {
     if (!this.g.player.flags.compass) { this.compassEl.style.display = 'none'; return; }

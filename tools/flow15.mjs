@@ -8,7 +8,7 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/chromium', arg
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 const errs = []; page.on('pageerror', (e) => errs.push(e.message));
 let fails = 0; const ok = (c, m, x = '') => { console.log(c ? 'PASS' : 'FAIL', m, x); if (!c) fails++; };
-await page.goto('http://localhost:5199/?auto=1&fresh=1&mode=adventure');
+await page.goto('http://localhost:5199/?auto=1&fresh=1&age=18');
 await page.waitForFunction(() => window.game?.started, null, { timeout: 120000 });
 await page.evaluate(() => { window.__minClear = 1e9; const r = game.renderer.render.bind(game.renderer); game.renderer.render = (s, c) => { if (game.title.dive) { const P = game.camera.position; window.__minClear = Math.min(window.__minClear, P.y - game.terrain.heightAt(P.x, P.z)); } r(s, c); }; });
 await page.waitForTimeout(1200);

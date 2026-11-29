@@ -36,8 +36,7 @@
       </div>
     </div>
     <div id="minimap-wrap"><canvas id="minimap" width="190" height="190"></canvas></div>
-    <div id="tracker"></div>
-    <div id="trail"></div>
+    <div id="rcol"><div id="tracker"></div><div id="trail"></div></div>
     <div id="compass"></div>
     <div id="xpdrops"></div>
     <div id="banner"></div>
@@ -48,14 +47,13 @@
     <div id="chat"></div>
     <div id="skye"><button class="portrait" title="Talk to Skye (H)"><span>🐦</span><i>H</i></button><div id="skye-bubble"></div></div>
     <div id="nextcard"></div>
-    <div id="studybar"></div>
     <div id="listening"></div>
     <div id="lookhint">🖱️ Click to look around</div>
     <div id="inventory"></div>
     <div id="hints">
       <span><b>WASD</b> move</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span>
       <span><b>E</b> interact</span><span><b>Click/F</b> attack</span><span><b>I</b> pack</span><span><b>K</b> skills</span>
-      <span><b>J</b> quests</span><span class="school"><b>P</b> paths</span><span class="school"><b>Q</b> study</span><span><b>N</b> lead me / stop</span><span class="school"><b>B</b> sticker book</span><span><b>H</b>/<b>V</b> Skye</span><span><b>M</b> map</span><span><b>Esc</b> menu</span>
+      <span><b>J</b> quests</span><span class="school"><b>P</b> progress</span><span class="school"><b>Q</b> study</span><span><b>N</b> lead me / stop</span><span class="school"><b>B</b> sticker book</span><span><b>H</b>/<b>V</b> Skye</span><span><b>M</b> map</span><span><b>Esc</b> menu</span>
       <span class="padhint"><b>L</b> move (click = run)</span><span class="padhint"><b>R</b> look</span><span class="padhint"><b>A</b> jump</span><span class="padhint"><b>X</b> use / talk</span><span class="padhint"><b>RT</b> attack</span><span class="padhint"><b>LT</b> study</span><span class="padhint"><b>Y</b> Skye</span><span class="padhint"><b>LB</b> stickers</span><span class="padhint"><b>RB</b> pack</span><span class="padhint"><b>View</b> map</span><span class="padhint"><b>Menu</b> pause</span>
     </div>
   </div>
@@ -64,7 +62,7 @@
   <div id="panel">
     <div class="tabs">
       <button data-tab="pack" title="Pack (I)">🎒</button><button data-tab="gear" title="Gear (G)">🛡️</button>
-      <button data-tab="skills" title="Skills (K)">📊</button><button data-tab="paths" title="Paths (P)">🎓</button><button data-tab="quests" title="Quests (J)">📜</button>
+      <button data-tab="skills" title="Skills (K)">📊</button><button data-tab="paths" title="My progress (P)">🎓</button><button data-tab="quests" title="Quests (J)">📜</button>
       <button id="panel-close" title="Close (Tab)">✕</button>
     </div>
     <div id="panel-body"></div>
@@ -118,12 +116,13 @@
       <button id="b-full" data-say="Full screen">⛶ <span>Full screen</span></button>
     </nav>
     <div class="t-drawer" id="d-online"><div class="t-dhead">🌐 Play online<button class="x" data-close>✕</button></div>
-      <div class="worlds">
-        <label class="world"><input type="radio" name="world" value="solo"><b>Solo</b><span>Just you. Plays offline too.</span></label>
-        <label class="world"><input type="radio" name="world" value="school"><b>School World</b><span>Open to everyone. You show up as a fun nickname, and players can only use friendly phrases and emotes. No voice.</span></label>
-        <label class="world"><input type="radio" name="world" value="freeroam"><b>Free Roam</b><span>Friends and family with the password. Your own name, typing, and voice chat with people near you.</span>
-          <input class="wpass" type="password" placeholder="Password" autocomplete="off"></label>
-      </div>
+      <label class="world on1"><input type="checkbox" id="online-on" checked><b>Play together online</b><span>One world for everyone: kids doing their school day and grown-ups out adventuring all share the same Utah. Turn this off to play solo.</span></label>
+      <ul class="w-rules">
+        <li><b>Under 16:</b> you show up as a fun nickname (never your real name) and talk with friendly phrases and emotes.</li>
+        <li><b>16 and older:</b> your own name, typed chat and voice with people near you (hold <b>Z</b>), only with other players 16+. Younger players never see or hear it.</li>
+        <li>Name tags show how everyone’s day is going: 📚 at school, 🏕 free adventure, 🧭 adventurer.</li>
+      </ul>
+      <label class="w-voice"><input type="checkbox" id="voice-on" checked> 🎙 Voice chat for players 16+ (hear people nearby, hold Z to talk)</label>
       <p class="wstatus"></p>
       <p class="t-dnote">Your progress always stays in your own save. Online, other players just explore the same Utah with you.</p>
     </div>
@@ -132,10 +131,11 @@
         <div><b>WASD</b> Move</div><div><b>Mouse</b> Look (click to lock)</div>
         <div><b>Shift</b> Sprint</div><div><b>Space</b> Jump / swim up</div>
         <div><b>E</b> Talk · gather · use</div><div><b>Click / F</b> Attack</div>
-        <div><b>I · G · K</b> Pack · Gear · Skills</div><div><b>J · P</b> Quests · Paths</div>
+        <div><b>I · G · K</b> Pack · Gear · Skills</div><div><b>J · P</b> Quests · My progress</div>
         <div><b>M</b> World map</div><div><b>Q</b> Study an animal or plant</div>
         <div><b>N</b> Skye leads the way</div><div><b>H</b> Talk to Skye</div>
         <div><b>R</b> Hop on your ride</div><div><b>Shift+R</b> Garage</div>
+        <div><b>T</b> Say something online</div><div><b>Z</b> (hold) Talk, 16+ only</div>
         <div><b>?</b> Show / hide key hints</div><div><b>Esc</b> Pause menu</div>
       </div>
       <p class="t-dnote">🎮 Controllers work too: left stick moves, A jumps, X uses, RT attacks. On a phone or tablet, the left side of the screen is a joystick.</p>

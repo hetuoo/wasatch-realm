@@ -48,9 +48,9 @@ Parents: 👪 button → 4-digit PIN → dashboard. `?auto=1&fresh=1` makes a th
 ## Title screen, character creator, players
 Look = "Trailhead" (2026-11-27, last layer of style.css): Zilla Slab headings, Figtree text, night-slate panels with gold
 trim and topo contours, chamfered sandstone buttons, paper pages for anything kids read. `src/ui/art.js` draws low-poly SVG
-art (story vistas per chapter, faceted badges, the chest) instead of emoji. Two ways to play, chosen in the creator:
-**Questworld School** (`mode: 'school'`, everything) or **Adventure** (`mode: 'adventure'`: body.adventure hides Skye,
-trail, stickers, study, Paths, NPC puzzles; for teens/adults who want the RPG). `?mode=adventure` for the auto tester.
+art (story vistas per chapter, faceted badges, the chest) instead of emoji. Who plays how:
+(Since 2026-11-28 there's no mode choice: under 16 = student, 16+ = adventurer, see "One world" below. body.adventure hides
+the trail, stickers, study, Paths, NPC puzzles.) `?age=18` makes an adventurer auto tester.
 Skye levels (Settings → Skye, per player, `settings.skye`; `skyeLevel()` + `SKYE_LEVELS` in learn/stage.js): light (text only, quiet,
 no read-aloud; default for Adventure/teens/adults), medium (speaks her own lines, not her running commentary), heavy
 (everything; young kids). Pre-readers always hear questions. Adventure players keep Skye as a scout (guide.spk = no school).
@@ -97,20 +97,32 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
   Public /api/tts: 12 lines/min per visitor, 2 at a time, 200 chars. Listed under Projects on hetuu.net. The edge worker in
   ~/projects/hetuu-site/edge shows the "right back" page when the PC is off.
 
-## Online play (multiplayer)
-`server/mp.mjs` (WebSocket `/mp`, attached to ai-proxy; dev vite proxies it) + `src/net/mp.js`. Title → 🌐 Play online.
-- **School World**: everyone. Nickname (Brave Fox...), never the real name; only `PHRASES` + emotes; no text, no voice.
-- **Free Roam** (the full open test world): password in `~/.config/wasatch/freeroam.pass` (user set it to password123, 2026-11-27; or WASATCH_FREEROAM_PASS); real names, typed chat (120
-  chars), proximity voice: WebRTC browser-to-browser (STUN only, no TURN yet: a few strict networks won't connect),
-  HRTF panner, audible within 45 units. Z = mic, T = say menu. 8 wrong passwords per IP per 10 min.
-- Server clamps speed/bounds, 40 players per world, drops silent sockets after 30 s. Progress stays in each player's save.
-- Play online panel shows a live status; the world + password are remembered per browser (localStorage).
-- Say menu (T) sets `g.sayOpen` so releasing the mouse for it doesn't pause.
-- Test: `tools/flow16.mjs` (two players, both worlds, fake mic), `tools/flow17.mjs` (grown-up Adventure, Skye levels, T, joining Free Roam from the pause menu). URL `?world=school|freeroam&pass=...&name=...`.
-- Remote players show on their ride (truck/bike/scooter, SPECS build) and as blue minimap dots; T menu → Go to (teleport next to them). Before 2026-11-28 the client sent garage.driving (a boolean) so rides never synced.
-- Each world has one clock (server, 24-min day, sent on join + every 5 s; Shift+T moves it on for everyone in Free Roam only) and shared campfires (server keeps them 120 s, late joiners see them).
-- Rocks have a height (collider.top/base): rides in the air pass over and can land on them; mined rubble is drivable.
-- Not yet: TURN relay for voice.
+## One world: school, then adventure (2026-11-28)
+Everyone plays in ONE online world (server/mp.mjs; no more School World / Free Roam, no password). Who you are decides
+what you can do, from the profile (`learn/stage.js` `grownUp(p)`: parent player or age 16+):
+- **Students (under 16)**: a little school every day, then free adventure. "School before play" (`guide.study()`) is ON by
+  default (`settings.studyMode` defaults to 'daily'; parents can pick school hours only or off). Today's goal = the Daily Trail
+  (dailyPerSubject correct answers in all four subjects; plus optional minutes, default 0). Until it's met Skye leads lesson to
+  lesson and rides, gathering, fishing, crafting, shops and the bank wait (`guide.blocks(activity)`; the tutorial and
+  quests Skye leads to still work, except rides). Then: banner "🏕 Free adventure!", everything opens for the rest of the day.
+- **Always visible**: the **School today** card under the minimap (hud.renderTrail: lessons done of total, a bar, the four
+  subjects, what unlocks; turns green "Free adventure!" when done; click = My progress). **P = My progress** (today, Scholar
+  level, streak, stickers, how much of their grade they've mastered per subject, Path cards). Player cards on the title show
+  "📚 School today 9/16" or "🏕 School done today". Online name tags show 📚 At school 9/16 · 🎓 lvl / 🏕 Free adventure / 🧭 Adventurer.
+- **Adventurers (16+, parent player)**: no school layer (g.adventure), Skye a quiet scout. The creator no longer asks "School or
+  Adventure": age decides (`profile.mode` is gone). Setting a player to 16+ asks for the parent PIN when one exists
+  (main.js grownCheck); the dashboard has an Age setting.
+- **Online**: on by default (Play online panel: one tick box, `wasatch-online`; `?world=solo` for tests), auto-reconnects every 30 s.
+  Kids: a nickname that's the same every time (hash of profile id), preset phrases + emotes only, never receive typed text,
+  never in voice. 16+: own name, typed text (only delivered to 16+), shared clock skip (Shift+T), **push-to-talk voice**:
+  every 16+ player with voice on (Settings tick `voice-on`) is in a WebRTC mesh with the other 16+ players (server relays
+  signalling only between two grown players); the mic is requested on the first **hold Z**, the track is enabled only while
+  Z is held (badge "🔴 Talking…", 🔊 on your tag for other 16+ players). HRTF panner, audible within 45 units. STUN only, no TURN yet.
+- Server: 60 players, clamps speed/bounds, drops silent sockets after 30 s, one clock + shared campfires (120 s).
+- Remote players show on their ride (truck/bike/scooter) and as blue minimap dots; T menu → Go to (teleport next to them).
+- Passengers: E next to a parked 16+/anyone's Tacoma → "Ride with ..." (seat code driverId*8+seat); riding along isn't held by school.
+- Tests: `tools/flow16.mjs` (kid + parent + 18-year-old: nicknames, text/voice rules, PTT audio level, tags, ride hold),
+  `tools/flow17.mjs` (grown-up Skye light, T menu, Play online on/off).
 
 ## Towns, houses, interiors (2026-11-28)
 - Houses (towns.js `house()`): thick two-slab roofs with overhang + barge boards, gable ends in the wall colour, framed

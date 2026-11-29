@@ -34,7 +34,7 @@ import { Voice } from './learn/voice.js';
 import { Spark } from './learn/spark.js';
 import { SparkUI } from './ui/spark-ui.js';
 import { Gamepad } from './game/gamepad.js';
-import { stageOf, skyeLevel } from './learn/stage.js';
+import { stageOf, skyeLevel, grownUp } from './learn/stage.js';
 import { T as SKYE_T } from './learn/data/skye-talk.js';
 import { Guide } from './learn/guide.js';
 import { Ears } from './learn/ears.js';
@@ -243,8 +243,9 @@ async function boot() {
     const save = profiles.readSave(p.id);
     g.learner = new Learner(p);
     g.learner.load(save?.learner);
-    // Adventure players (teens/grown-ups who just want the RPG) get no school layer: no Skye, trail, stickers or study
-    g.adventure = p.mode === 'adventure';
+    // 16+ and the parent player are adventurers: no school layer (no trail, stickers or Study Time; Skye is a quiet scout).
+    // Everyone younger is a student: a little school each day (the Daily Trail), then free adventure.
+    g.adventure = grownUp(p);
     document.body.classList.toggle('adventure', g.adventure);
     g.syncSkyeSetting?.();
     // rebuild the adventurer in this child's colours
@@ -371,6 +372,15 @@ async function boot() {
     }
   };
   const pick = $('profiles');
+  // a player 16+ gets typed chat and voice with other grown-ups online: on a family computer, a parent confirms it
+  const grownCheck = async (age) => {
+    if (age < 16 || !profiles.hasPin()) return true;
+    const box = $('parentbox'); box.style.display = 'grid';
+    const ok = await pinGate(profiles, box, 'Players 16 and older can type and voice chat with other grown-ups online. A parent confirms it with the PIN.');
+    box.style.display = 'none';
+    if (!ok) g.hud.chat('Saved as 15 (a parent can change it in the dashboard).', 'dim');
+    return ok;
+  };
   const showPicker = () => {
     play.style.display = 'none';
     renderPicker(pick, profiles, {
@@ -386,7 +396,10 @@ async function boot() {
       },
       onNew: () => openCreator({
         onCancel: showPicker,
-        onDone: (data) => { const p = profiles.create(data); returning = applyProfile(p); startGame(); },
+        onDone: async (data) => {
+          if (!(await grownCheck(data.age))) { data.age = 15; data.grade = Math.min(8, data.grade ?? 8); }
+          const p = profiles.create(data); returning = applyProfile(p); startGame();
+        },
       }),
       onEdit: async (p) => {
         if (p.role === 'parent') {
@@ -397,7 +410,11 @@ async function boot() {
         }
         openCreator({
           profile: p, parent: p.role === 'parent', onCancel: showPicker,
-          onDone: (d) => { p.outfit = d.outfit; p.name = d.name; if (p.role !== 'parent') { p.age = d.age; p.grade = d.grade; p.mode = d.mode; } profiles.update(p); showPicker(); },
+          onDone: async (d) => {
+            p.outfit = d.outfit; p.name = d.name;
+            if (p.role !== 'parent') { if (d.age >= 16 && (p.age ?? 0) < 16 && !(await grownCheck(d.age))) d.age = p.age; p.age = d.age; p.grade = d.grade; delete p.mode; }
+            profiles.update(p); showPicker();
+          },
         });
       },
     });
@@ -421,50 +438,58 @@ async function boot() {
   const drawer = (id) => { for (const d of document.querySelectorAll('.t-drawer')) d.classList.toggle('on', d.id === id && !d.classList.contains('on')); };
   $('b-how').onclick = () => drawer('d-how');
   $('b-online').onclick = () => drawer('d-online');
-  // ---- online play: which world (remembered), password for this browser session only
+  // ---- online play: one shared world, on by default (Play online → off for solo). Remembered per browser.
   const store = { get: (k, s = localStorage) => { try { return s.getItem(k); } catch { return null; } }, set: (k, v, s = localStorage) => { try { s.setItem(k, v); } catch {} } };
-  const radios = [...document.querySelectorAll('input[name=world]')], wpass = document.querySelector('.wpass');
-  const wantWorld = () => radios.find((r) => r.checked)?.value || 'solo';
-  const pick0 = params.get('world') || store.get('wasatch-world') || 'solo';
-  for (const r of radios) { r.checked = r.value === pick0; r.onchange = () => { store.set('wasatch-world', wantWorld()); wpass.style.display = wantWorld() === 'freeroam' ? '' : 'none'; if (wantWorld() === 'freeroam' && !g.started) setTimeout(() => wpass.focus(), 30); if (g.started) g.goOnline(); else setWStatus(''); }; }
-  wpass.value = params.get('pass') || store.get('wasatch-pass') || '';
+  const onBox = $('online-on'), voiceBox = $('voice-on');
+  const wantOnline = () => onBox.checked;
+  onBox.checked = params.get('world') ? params.get('world') !== 'solo' : store.get('wasatch-online') !== '0';
+  voiceBox.checked = store.get('wasatch-voice') !== '0';
+  g.net.wantVoice = voiceBox.checked;
+  onBox.onchange = () => { store.set('wasatch-online', onBox.checked ? '1' : '0'); if (g.started) g.goOnline(); else setWStatus(onBox.checked ? 'You’ll join the realm when you pick your adventurer.' : 'Playing solo.'); };
+  voiceBox.onchange = () => { store.set('wasatch-voice', voiceBox.checked ? '1' : '0'); g.net.wantVoice = voiceBox.checked; if (g.net.online) g.net.setVoice(voiceBox.checked).then(drawBadge); };
   const wstatus = document.querySelector('.wstatus');
   const setWStatus = (t, cls = '') => { wstatus.textContent = t; wstatus.className = 'wstatus ' + cls; };
-  wpass.style.display = pick0 === 'freeroam' ? '' : 'none';
-  let passT = 0;
-  wpass.oninput = () => { store.set('wasatch-pass', wpass.value); clearTimeout(passT); if (g.started && wantWorld() === 'freeroam') passT = setTimeout(() => g.goOnline(), 700); };
-  wpass.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') { clearTimeout(passT); if (g.started) g.goOnline(); else setWStatus('Saved. You join Free Roam when you pick your adventurer.'); } };
   const badge = $('mp-badge');
   const drawBadge = () => {
     const n = g.net;
     if (n.status === 'offline') { badge.className = ''; return; }
-    const W = n.world === 'freeroam' ? 'Free Roam' : 'School World';
     badge.className = 'on';
     badge.innerHTML = n.status === 'connecting' ? '<span>Connecting…</span>'
-      : `<b>${W}</b><span>${n.count()} online</span>${n.me && n.world === 'school' ? `<span>You are <b>${n.me.name}</b></span>` : ''}<span>T: say</span>${n.voiceAllowed ? `<button class="micb ${n.voiceOn ? 'live' : ''}">🎙 ${n.voiceOn ? 'Mic on' : 'Mic off'} (Z)</button>` : ''}`;
-    const mb = badge.querySelector('.micb'); if (mb) mb.onclick = () => n.setVoice(!n.voiceOn).then(drawBadge);
+      : `<b>🌐 Wasatch Realm</b><span>${n.count()} online</span>${n.me && !n.grown ? `<span>You are <b>${n.me.name}</b></span>` : ''}<span>T: say</span>${n.voiceAllowed && n.voiceOn ? `<button class="micb ${n.talking ? 'live' : ''}">${n.talking ? '🔴 Talking…' : '🎙 Hold Z to talk'}</button>` : ''}`;
+    const mb = badge.querySelector('.micb');
+    if (mb) { mb.onpointerdown = (e) => { e.preventDefault(); n.ptt(true); }; mb.onpointerup = mb.onpointerleave = () => n.ptt(false); }
   };
   g.net.onStatus = drawBadge;
-  g.goOnline = async () => {
-    const w = wantWorld();
-    if (w === 'solo') { g.net.disconnect(); setWStatus('Playing solo.'); return; }
-    if (w === 'freeroam' && !wpass.value.trim()) { g.net.disconnect(); setWStatus('Type the Free Roam password to join.', 'bad'); g.hud.chat('Free Roam needs the password: open Play online.', 'warn'); return; }
+  g.net.onTalk = drawBadge;
+  g.goOnline = async (quiet = false) => {
+    if (!wantOnline()) { g.net.disconnect(); setWStatus('Playing solo.'); return; }
+    if (g.net.online) return;
     setWStatus('Connecting…');
-    const look = g.profile?.outfit || {};
-    const r = await g.net.connect(w, { pass: wpass.value, name: g.player.name, look });
-    if (r.ok) { g.hud.chat(w === 'school' ? `You joined the School World as ${r.name}. Press T to say hi!` : 'You joined Free Roam. Press T to talk, Z for your mic.', 'good'); setWStatus(`Connected to ${w === 'school' ? 'the School World' : 'Free Roam'}.`, 'good'); }
-    else { g.hud.chat(`Could not join online: ${r.why}`, 'warn'); setWStatus(r.why || 'Could not connect.', 'bad'); }
+    const p = g.profile || {};
+    const r = await g.net.connect({ name: g.player.name, look: p.outfit || {}, grown: grownUp(p), nk: p.id, voice: voiceBox.checked });
+    if (r.ok) {
+      const others = g.net.remotes.size;
+      g.hud.chat(r.grown
+        ? `🌐 You’re online in the Wasatch Realm${others ? ` with ${others} other${others > 1 ? 's' : ''}` : ''}. T to talk${g.net.voiceAllowed ? ', hold Z for voice (16+ players near you)' : ''}.`
+        : `🌐 You’re online in the Wasatch Realm as ${r.name}${others ? ` with ${others} other${others > 1 ? 's' : ''}` : ''}. Press T to say hi!`, 'good');
+      setWStatus(`Connected${r.grown ? '' : ` as ${r.name}`}.`, 'good');
+    } else {
+      if (!quiet) g.hud.chat(`Playing solo for now (${r.why || 'the realm server isn’t answering'}). I’ll keep trying.`, 'dim');
+      setWStatus(r.why || 'Could not connect. Trying again soon.', 'bad');
+    }
     drawBadge();
   };
+  // dropped (server restart, wifi blip): come back by ourselves
+  setInterval(() => { if (g.started && wantOnline() && g.net.status === 'offline') g.goOnline(true); }, 30000);
   // ---- say menu (T): phrases + emotes; free roam can also type
   const sayBox = $('mp-say');
   const EMO = { wave: '👋 Wave', cheer: '🎉 Cheer', dance: '💃 Dance', point: '👉 Point', laugh: '😄 Laugh', heart: '❤️ Heart', thumbs: '👍 Nice', sit: '🪑 Sit' };
   const PHR = ['Hi!', 'Follow me!', 'Wait for me!', 'Over here!', 'Let’s explore!', 'Good job!', 'Thank you!', 'Want to go fishing?', 'Let’s race!', 'Help!', 'I found something cool!', 'Bye!'];
   const closeSay = () => { sayBox.classList.remove('on'); g.sayOpen = false; g.relock(); };
   const openSay = () => {
-    const n = g.net, free = n.world === 'freeroam', on = n.online;
+    const n = g.net, free = n.textAllowed, on = n.online;
     const phrases = (n.phrases || PHR).map((t) => [t, n.phrases ? n.phrases.indexOf(t) : -1]);
-    sayBox.innerHTML = `${on && free ? '<h4>Type</h4><input maxlength="120" placeholder="Say something… (Enter)">' : ''}${on ? `<h4 style="margin-top:${free ? 10 : 0}px">Say</h4>
+    sayBox.innerHTML = `${on && free ? '<h4>Type <small>(only players 16+ see typed messages)</small></h4><input maxlength="120" placeholder="Say something… (Enter)">' : ''}${on ? `<h4 style="margin-top:${free ? 10 : 0}px">Say</h4>
       <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>` : ''}
       <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>${on && n.remotes.size ? `<h4>Go to</h4><div class="row">${[...n.remotes.values()].map((r) => `<button data-go="${r.id}"></button>`).join('')}</div>` : ''}`;
     sayBox.querySelectorAll('[data-go]').forEach((b) => { b.textContent = '📍 ' + (n.remotes.get(+b.dataset.go)?.name || ''); b.onclick = () => { n.goTo(+b.dataset.go); closeSay(); }; });
@@ -480,8 +505,11 @@ async function boot() {
     if (!g.started || e.repeat || (e.target && e.target.tagName === 'INPUT') || g.paused() || g.challenge.open || g.dialogue.npc) return;
     if (e.code === 'KeyT' && !e.shiftKey) { e.preventDefault(); sayBox.classList.contains('on') ? closeSay() : openSay(); }
     else if (e.code === 'Escape' && sayBox.classList.contains('on')) { e.stopImmediatePropagation(); closeSay(); }
-    else if (e.code === 'KeyZ' && g.net.online && g.net.voiceAllowed) g.net.setVoice(!g.net.voiceOn).then(drawBadge);
+    else if (e.code === 'KeyZ' && g.net.online && g.net.voiceAllowed) { e.preventDefault(); g.net.ptt(true); }
   }, true);
+  // push to talk: talking stops the moment Z is let go (or the window loses focus)
+  addEventListener('keyup', (e) => { if (e.code === 'KeyZ') g.net.ptt(false); }, true);
+  addEventListener('blur', () => g.net.ptt(false));
   $('b-set').onclick = () => drawer('d-set');
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => drawer(null)));
   $('b-full').onclick = () => { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }); } catch {} };
@@ -513,8 +541,8 @@ async function boot() {
     if (e.code === 'KeyC' && !g.garage.driving) g.character.capePivot.visible = !g.character.capePivot.visible;
     if (e.code === 'Slash' || e.code === 'F1') { e.preventDefault(); document.body.classList.toggle('hints-off'); }
     if (e.code === 'KeyT' && e.shiftKey) {
-      // online the world has one shared clock: Free Roam players can move it on for everyone, the School World's runs by itself
-      if (g.net.online) { if (g.net.world === 'freeroam') g.net.send({ t: 'skip' }); else g.hud.chat('Everyone shares the clock in the School World.', 'dim'); }
+      // online the world has one shared clock: players 16+ can move it on for everyone
+      if (g.net.online) { if (g.net.grown) g.net.send({ t: 'skip' }); else g.hud.chat('Everyone online shares the same clock.', 'dim'); }
       else { g.sky.hour = (g.sky.hour + 1) % 24; g.hud.chat(`Time passes… ${g.sky.clockText()}`, 'dim'); }
     }
     if (e.code === 'Escape' && g.hud.mapOpen) g.hud.toggleMap(false);
@@ -534,7 +562,7 @@ async function boot() {
     let p = profiles.list.find((x) => x.name === tname);
     if (p && params.has('fresh')) { profiles.remove(p.id); p = null; }
     p ||= parent ? profiles.create({ name: tname, role: 'parent', outfit: { tunic: 0x3f7fd0, hair: 0x2a1a10, hat: 'cap', beard: 'full', top: 'jacket' } })
-      : profiles.create({ name: tname, age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {}, mode: params.get('mode') || 'school' });
+      : profiles.create({ name: tname, age: +(params.get('age') || 8), grade: +(params.get('grade') || 2), outfit: {} });
     returning = applyProfile(p);
     startGame();
   }

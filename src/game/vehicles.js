@@ -836,7 +836,7 @@ export class Garage {
   summon(id = this.usable()[0]?.id, mount = false) {
     const g = this.g, c = g.controller;
     if (!id || !ride(id)?.built || !this.has(id)) { this.openGarage(); return; }
-    if (this.cur) return;
+    if (this.cur || g.guide?.blocks('ride')) return;     // school first: rides wait until today's lessons are done
     const right = { x: -Math.cos(c.yaw), z: Math.sin(c.yaw) }, two = SPECS[id].kind !== 'truck';
     const r = this.place(id, c.pos.x + right.x * (two ? 1.2 : 5) + Math.sin(c.yaw) * (two ? 0.6 : 2.5), c.pos.z + right.z * (two ? 1.2 : 5) + Math.cos(c.yaw) * (two ? 0.6 : 2.5), c.yaw);
     g.particles.burst(r.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0xd8c8a8, two ? 10 : 18, 1.4, 0.6);
@@ -853,7 +853,7 @@ export class Garage {
   }
   enter(r) {
     const g = this.g, c = g.controller, ch = g.character, S = r.spec;
-    if (this.cur) return;
+    if (this.cur || g.guide?.blocks('ride')) return;
     if (Math.abs(r.K - S.K(ch.size || 1)) > 0.01) { const { x, z } = r.pos, yaw = r.yaw; r = this.place(r.id, x, z, yaw); }
     g.actions.cancel(true);
     this.cur = r; this.last = r.id; r.ridden = true;

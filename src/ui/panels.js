@@ -123,9 +123,26 @@ export class UI {
       const L = this.g.learner;
       const trail = L.trail();
       const stars = (id) => { const st = L.sk(id), n = LSKILLS[id].levels.length; return Array.from({ length: n }, (_, i) => `<i class="${st.mastered[i] ? 'on' : i === st.lvl ? 'cur' : ''}">★</i>`).join(''); };
+      const st = this.g.guide?.study?.() || { mode: 'off' };
+      const dn = trail.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of = trail.reduce((a, t) => a + t.goal, 0);
+      const free = st.mode !== 'off' ? !st.active : dn >= of;
+      const gr = this.g.profile?.grade ?? 2, sp = L.s.spark;
       this.body.innerHTML = `
-        <div class="scholar">🎓 Scholar level <b>${L.scholarLevel}</b>${P.flags.pet ? ` · ${PETS[P.flags.pet].icon} ${PETS[P.flags.pet].name}` : ''}</div>
-        <div class="trailbox"><b>Today\u2019s Trail</b>${trail.map((t) => `<span class="tchip ${t.done >= t.goal ? 'done' : ''}" style="--subj:${SUBJECTS[t.subject].color}">${SUBJECTS[t.subject].icon} ${t.done}/${t.goal}</span>`).join('')}${L.day().chest ? '<span class="tchip done">🌟 chest!</span>' : ''}</div>
+        <h3 class="mp-h">My progress</h3>
+        <div class="mp-today ${free ? 'free' : ''}">
+          <div class="mt-top"><b>${free ? '🏕 Free adventure!' : '📚 School today'}</b><span>${dn} of ${of} lessons${st.active && st.needMin ? ` · ${Math.floor(st.minutes)}/${st.needMin} min` : ''}</span></div>
+          <div class="mt-bar"><i style="width:${(dn / of) * 100}%"></i></div>
+          <div class="mt-subj">${trail.map((t) => `<span class="tchip ${t.done >= t.goal ? 'done' : ''}" style="--subj:${SUBJECTS[t.subject].color}">${SUBJECTS[t.subject].icon} ${SUBJECTS[t.subject].path} ${Math.min(t.done, t.goal)}/${t.goal}</span>`).join('')}</div>
+          <p>${free ? (dn >= of ? 'You finished today’s school. Rides, fishing, crafting and shops are all yours. Come back tomorrow to keep your streak!' : 'Play freely. Skye can still take you to a lesson (N).') : 'Skye leads you from lesson to lesson (N). When all four are done, rides, fishing, crafting and shops unlock for the rest of the day.'}</p>
+        </div>
+        <div class="mp-row">
+          <div class="mp-stat"><b>🎓 ${L.scholarLevel}</b><span>Scholar level</span></div>
+          <div class="mp-stat"><b>🔥 ${sp?.streak?.n || 0}</b><span>day streak</span></div>
+          <div class="mp-stat"><b>📖 ${sp ? Object.keys(sp.stickers || {}).length : 0}</b><span>stickers</span></div>
+          ${P.flags.pet ? `<div class="mp-stat"><b>${PETS[P.flags.pet].icon}</b><span>${PETS[P.flags.pet].name}</span></div>` : ''}
+        </div>
+        <div class="mp-grade"><b>${gr === 0 ? 'Kindergarten' : `Grade ${gr}`}: how much you’ve mastered</b>
+          ${SUBJECT_IDS.map((s) => { const f = L.gradeProgress(s, gr); return `<div class="mg" style="--subj:${SUBJECTS[s].color}"><span>${SUBJECTS[s].icon} ${SUBJECTS[s].school}</span><i><u style="width:${Math.round(f * 100)}%"></u></i><em>${Math.round(f * 100)}%</em></div>`; }).join('')}</div>
         ${SUBJECT_IDS.map((s) => {
           const S = SUBJECTS[s], lvl = L.pathLevel(s);
           return `<div class="pathcard" style="--subj:${S.color}">

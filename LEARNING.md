@@ -123,13 +123,18 @@ American Fork → Saratoga Springs → Springville → Spanish Fork → Sundance
 
 Tuning knobs: `DQ` (quest pool and goals) and chest odds in `spark.js`; `STREAK_GIFTS`, stickers and hats in `data/stickers.js`.
 
-## Study Time (parent mode: school first, then free roam)
-Parent dashboard → *Study Time*: Off / every session / only during school hours (days + times).
-- While on, Skye leads automatically from one learning stop to the next and a top bar shows progress.
-- Gathering, fishing, crafting, shops and the bank wait ("That's for after Study Time!"). Exceptions: the tutorial,
-  anything Skye is leading to (a quest that needs ore still works), and combat (a kid can always defend themselves).
-- Unlock rule: Daily Trail done and/or N minutes of **active** learning (time answering, reading, or walking to a learning stop with recent input;
-  idle time doesn't count). Then a banner + fanfare: free roam for the rest of the day. The dashboard shows today's minutes.
+## School before play (on by default for every student, 2026-11-28)
+Everyone shares one online world; anyone under 16 does a little school each day before free adventure.
+Parent dashboard → *School before play*: every day (default) / only during school hours (days + times) / off.
+- Today's goal: the Daily Trail (the daily goal per subject, in all four) and optionally N minutes of **active** learning
+  (time answering, reading, or walking to a learning stop with recent input; default no minimum).
+- Until then Skye leads from one learning stop to the next. Rides, gathering, fishing, crafting, shops and the bank wait
+  ("Rides wait until school's done! 9 of 16 lessons done today." + Lead me). Exceptions: the tutorial, anything Skye is
+  leading to (a quest that needs ore still works; not rides), riding along in someone else's truck, and combat.
+- Always visible: the **School today** card under the minimap (lessons done of total, a bar, the four subjects, what
+  unlocks; click it for My progress), **P = My progress** (today, Scholar level, streak, stickers, grade mastery per subject,
+  Paths), the player card on the title screen, and online name tags (📚 At school 9/16 / 🏕 Free adventure).
+- Done: banner + fanfare "🏕 Free adventure!", the card turns green, free roam for the rest of the day.
 
 ## Voices (`src/learn/voice.js`, `src/learn/cast.js`, `tools/tts_server.py`)
 Every character has a Kokoro neural voice (local, free, CPU). Each line tries, in order:

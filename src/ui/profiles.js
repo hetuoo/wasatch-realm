@@ -2,7 +2,7 @@ import { Learner } from '../learn/learner.js';
 import { SUBJECTS, SUBJECT_IDS, SKILLS, skillsOf } from '../learn/curriculum.js';
 import { rankOf } from '../learn/world.js';
 import { PASSAGES } from '../learn/data/passages.js';
-import { STAGES, stageOf, pref } from '../learn/stage.js';
+import { STAGES, stageOf, pref, grownUp } from '../learn/stage.js';
 import { RIDES } from '../game/vehicles.js';
 import { PUBLIC } from '../game/ai.js';
 import { portrait } from './stage3d.js';
@@ -53,7 +53,7 @@ export class Profiles {
   }
   persist() { ls.set(KEY, this.list); }
   get(id) { return this.list.find((p) => p.id === id); }
-  create({ name, age, grade, outfit, role, mode }) {
+  create({ name, age, grade, outfit, role }) {
     if (role === 'parent') { age = 35; grade = 8; }
     const young = age <= 9;
     const p = {
@@ -61,7 +61,6 @@ export class Profiles {
       settings: { gentle: young, aiChat: true, voices: true, breakMinutes: 20, v: 2 },   // everything else follows the stage (learn/stage.js)
       unlocks: {},   // rides unlocked by real-life milestones (id -> when a parent confirmed it)
       rideColors: {},
-      mode: mode === 'adventure' ? 'adventure' : 'school',
     };
     if (role === 'parent') { p.role = 'parent'; p.unlocks.tacoma = Date.now(); p.settings.studyMode = 'off'; }
     this.list.push(p); this.persist();
@@ -87,13 +86,14 @@ export class Profiles {
 export function renderPicker(el, profiles, { onPick, onNew, onEdit }) {
   const kids = profiles.list.filter((p) => p.role !== 'parent'), grown = profiles.list.filter((p) => p.role === 'parent');
   const card = (p) => {
-    const L = p.role === 'parent' ? null : profiles.learnerFor(p);
+    const L = grownUp(p) ? null : profiles.learnerFor(p);
     const rides = RIDES.filter((r) => p.unlocks?.[r.id] && r.built).map((r) => r.icon).join('');
     const sv = profiles.readSave(p.id), lvl = sv?.player ? '' : '<i class="pc-new">NEW</i>';
     return `<div class="pcard ${p.role === 'parent' ? 'grown' : ''}" data-id="${p.id}" tabindex="-1">
       <button class="pc-play" data-id="${p.id}" data-say="Play as ${esc(p.name)}"><span class="pav"><img alt="" src="${portrait(p.outfit || {}, p.role === 'parent')}"></span>
       <span class="pname">${esc(p.name)}</span>
-      <span class="pmeta">${p.role === 'parent' ? '👪 Grown-up' : p.mode === 'adventure' ? 'Adventure' : `${gradeLabel(p.grade)} · Scholar ${L.scholarLevel}`}</span>
+      <span class="pmeta">${p.role === 'parent' ? '👪 Grown-up' : grownUp(p) ? '🧭 Adventurer' : `${gradeLabel(p.grade)} · Scholar ${L.scholarLevel}`}</span>
+      ${L && !grownUp(p) ? (() => { const tr = L.trail(), dn = tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of = tr.reduce((a, t) => a + t.goal, 0); return `<span class="pschool ${dn >= of ? 'done' : ''}">${dn >= of ? '🏕 School done today' : `📚 School today ${dn}/${of}`}</span>`; })() : ''}
       ${rides ? `<span class="prides">${rides}</span>` : ''}${lvl}<span class="pgo">▶ Play</span></button>
       <button class="pc-edit" data-edit="${p.id}" title="Change look" data-say="Change look">✏️</button></div>`;
   };
@@ -169,6 +169,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         <table class="dtable log"><tr><th>When</th><th>Skill</th><th>Result</th><th>Hints</th><th>Time</th><th>Where</th></tr>${log || '<tr><td colspan="6">Nothing yet.</td></tr>'}</table>
         <h3>Settings for ${esc(p.name)}</h3>
         <div class="dset">
+          ${p.role === 'parent' ? '' : `<label>Age <select id="ds-age">${[4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map((a) => `<option value="${a}" ${a === p.age ? 'selected' : ''}>${a === 18 ? '18+' : a}${a === 16 ? ' (adventurer: no school, voice chat)' : ''}</option>`).join('')}</select></label>`}
           <label>School grade <select id="ds-grade">${[0, 1, 2, 3, 4, 5, 6, 7, 8].map((g) => `<option value="${g}" ${g === p.grade ? 'selected' : ''}>${gradeLabel(g)}</option>`).join('')}</select></label>
           <label>Reads on their own? <select id="ds-reader"><option value="" ${!S.reader ? 'selected' : ''}>Decide from their grade</option><option value="none" ${S.reader === 'none' ? 'selected' : ''}>Not yet: read everything aloud, picture answers</option></select></label>
           <p class="dfoot" style="margin:2px 0 6px">Right now ${esc(p.name)} plays as: <b>${esc(stageOf(p).label)}</b>. The settings below start from that; anything you change here stays changed.</p>
@@ -185,20 +186,22 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label>Streak counts <select id="ds-streak"><option value="all" ${S.streakDays !== 'weekdays' ? 'selected' : ''}>every day</option><option value="weekdays" ${S.streakDays === 'weekdays' ? 'selected' : ''}>school days only (weekends never break it)</option></select></label>
           <label>Brain break after <select id="ds-break">${[10, 15, 20, 30, 45].map((n) => `<option value="${n}" ${n === (S.breakMinutes || 20) ? 'selected' : ''}>${n} minutes</option>`).join('')}</select> of learning</label>
         </div>
-        <h3>📚 Study Time (school first, then free roam)</h3>
-        <p class="dfoot" style="margin-top:0">During Study Time Skye leads ${esc(p.name)} from one learning stop to the next. Gathering, fishing, crafting and shops wait
-          (quests Skye is leading to still work, and they can always defend themselves). When the goals below are met, free roam unlocks for the rest of the day.
-          ${(() => { const d = L.s.daily || {}; return d.key ? `Today so far: <b>${Math.floor((d.active || 0) / 60000)} learning minutes</b>${L.trailComplete() ? ', Daily Trail done' : ''}${d.unlocked ? ', free roam unlocked' : ''}.` : ''; })()}</p>
+        ${grownUp(p) ? `<h3>🧭 Adventurer (16+)</h3><p class="dfoot" style="margin-top:0">${esc(p.name)} plays without the school layer. Online they show their own name and can type and use push-to-talk voice (hold Z) with other players 16 and older. Younger players never see their typed messages or hear voice.</p>` : `
+        <h3>📚 School before play</h3>
+        <p class="dfoot" style="margin-top:0">Everyone plays in one world. Each day ${esc(p.name)} does a little school first: Skye leads from one lesson to the next, and
+          rides, gathering, fishing, crafting and shops wait (quests Skye leads to still work, and they can always defend themselves). When today's goal is met,
+          the whole realm is free for the rest of the day. They see their progress in the <b>School today</b> card and with <b>P</b> (My progress).
+          ${(() => { const tr = L.trail(), dn = tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of = tr.reduce((a, t) => a + t.goal, 0), d = L.s.daily || {}; return `Today so far: <b>${dn} of ${of} lessons</b>, ${Math.floor((d.active || 0) / 60000)} learning minutes${d.unlocked ? ', <b>free adventure unlocked</b>' : ''}.`; })()}</p>
         <div class="dset">
-          <label>Study Time <select id="ds-study">
-            <option value="off" ${(S.studyMode || 'off') === 'off' ? 'selected' : ''}>Off (play freely, Skye just guides)</option>
-            <option value="daily" ${S.studyMode === 'daily' ? 'selected' : ''}>Every time they play, until goals are met</option>
-            <option value="schedule" ${S.studyMode === 'schedule' ? 'selected' : ''}>Only during school hours (below)</option></select></label>
+          <label>School before play <select id="ds-study">
+            <option value="daily" ${(S.studyMode || 'daily') === 'daily' ? 'selected' : ''}>Every day, until today's goal is met</option>
+            <option value="schedule" ${S.studyMode === 'schedule' ? 'selected' : ''}>Only during school hours (below)</option>
+            <option value="off" ${S.studyMode === 'off' ? 'selected' : ''}>Off (play freely; Skye still guides)</option></select></label>
           <label>School hours <input type="time" id="ds-from" value="${(S.schedule || {}).start || '09:00'}"> to <input type="time" id="ds-to" value="${(S.schedule || {}).end || '11:00'}"></label>
           <label>On ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => `<input type="checkbox" class="ds-day" data-d="${i}" ${((S.schedule || {}).days || [1, 2, 3, 4, 5]).includes(i) ? 'checked' : ''}>${d}`).join(' ')}</label>
-          <label><input type="checkbox" id="ds-utrail" ${S.unlockTrail !== false ? 'checked' : ''}> Unlock needs today\u2019s Daily Trail finished</label>
-          <label>Unlock needs <select id="ds-umin">${[0, 15, 30, 45, 60, 90, 120].map((n) => `<option value="${n}" ${n === (S.unlockMinutes ?? 60) ? 'selected' : ''}>${n ? n + ' minutes' : 'no minimum'}</option>`).join('')}</select> of active learning</label>
-        </div>
+          <label><input type="checkbox" id="ds-utrail" ${S.unlockTrail !== false ? 'checked' : ''}> Today's goal includes the Daily Trail (the daily goal per subject above, in all four subjects)</label>
+          <label>…and at least <select id="ds-umin">${[0, 15, 30, 45, 60, 90, 120].map((n) => `<option value="${n}" ${n === (S.unlockMinutes ?? 0) ? 'selected' : ''}>${n ? n + ' minutes' : 'no minimum'}</option>`).join('')}</select> of active learning</label>
+        </div>`}
         <div class="dbtns"><button id="ds-export">⬇ Export progress (JSON)</button><button id="ds-reset" class="danger">Reset ${esc(p.name)}’s learning</button><button id="ds-del" class="danger">Delete player</button><button id="ds-pin">Change PIN</button><button id="ds-wipe" class="danger">Start over: delete every player</button></div>
         <p class="dfoot">Everything is stored on this device only. Standards: Utah Core (Math 2016 file, ELA May 2023, SEEd June 2023, Social Studies Dec 2022). Grade bars count the skill levels tagged to that grade that have been mastered (3 right in a row, no hints).</p>
       </div></div>`;
@@ -220,12 +223,16 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
     const saveSet = () => {
       // a new grade (or reader setting) moves the child to another stage: apply just that, then show the new defaults
       const g = +el.querySelector('#ds-grade').value, rd = el.querySelector('#ds-reader').value || undefined;
+      const ag = el.querySelector('#ds-age') ? +el.querySelector('#ds-age').value : p.age;
+      if (ag !== p.age) { p.age = ag; profiles.update(p); onChanged?.(p, true); draw(); return; }
       if (g !== p.grade || rd !== p.settings.reader) { p.grade = g; p.settings.reader = rd; profiles.update(p); onChanged?.(p); draw(); return; }
       p.grade = g;
       Object.assign(p.settings, {
         dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readMode: el.querySelector('#ds-rmode').value, proof: el.querySelector('#ds-proof').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
         voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value, autoNext: el.querySelector('#ds-auto').checked, skyeTalk: el.querySelector('#ds-talk').value, streakDays: el.querySelector('#ds-streak').value,
+      });
+      if (el.querySelector('#ds-study')) Object.assign(p.settings, {
         studyMode: el.querySelector('#ds-study').value, unlockTrail: el.querySelector('#ds-utrail').checked, unlockMinutes: +el.querySelector('#ds-umin').value,
         schedule: { start: el.querySelector('#ds-from').value || '09:00', end: el.querySelector('#ds-to').value || '11:00', days: [...el.querySelectorAll('.ds-day')].filter((c) => c.checked).map((c) => +c.dataset.d) },
       });
@@ -273,10 +280,10 @@ function ridesHTML(p) {
     <div class="drides">${rows}</div>`;
 }
 
-export async function pinGate(profiles, el) {
+export async function pinGate(profiles, el, why = '') {
   return new Promise((resolve) => {
     const make = !profiles.hasPin();
-    el.innerHTML = `<div class="pin"><h2>👪 Parents</h2><p>${make ? 'Create a 4-digit PIN to keep the parent area private.' : 'Enter your parent PIN.'}</p>
+    el.innerHTML = `<div class="pin"><h2>👪 Parents</h2><p>${why ? esc(why) + ' ' : ''}${make ? 'Create a 4-digit PIN to keep the parent area private.' : 'Enter your parent PIN.'}</p>
       <input id="pin-in" type="password" inputmode="numeric" maxlength="4" autocomplete="off"><div class="err"></div>
       <div class="btnrow"><button class="ghost" id="pin-x">Cancel</button><button class="go" id="pin-ok">${make ? 'Set PIN' : 'Open'}</button></div></div>`;
     const inp = el.querySelector('#pin-in');

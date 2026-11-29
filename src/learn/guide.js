@@ -38,9 +38,9 @@ export const SKYE_LINES = {
   trailDone: ['You finished today’s Trail! Tweet tweet hooray! The rest of the day is free adventure time!'],
   lost: ['Follow me! I’ll fly ahead and show you the way.'],
   dunno: ['Hmm, I’m just a little bird! Try asking me what to do next, or ask a grown-up.'],
-  studyBlock: ['That’s for after Study Time! Let’s finish our learning first, then the whole realm is yours.'],
-  unlocked: ['Study Time is done! You unlocked free roam for the rest of the day! Go have fun!'],
-  studyStart: ['It’s Study Time! I’ll lead the way. Let’s go!'],
+  studyBlock: ['That’s for after school! Let’s finish today’s lessons first, then the whole realm is yours.'],
+  unlocked: ['School is done for today! The whole realm is yours. Go have fun!'],
+  studyStart: ['School first, then adventure! I’ll lead the way. Let’s go!'],
   howNext: ['Press N anytime, or say "Skye, take me to the next thing," and I’ll lead the way! Press N again to stop me.'],
   notNow: ['Okay! Press N when you’re ready, and I’ll lead the way.'],
   exploring: ['Off exploring? Have fun! Press N when you want me to lead again.'],
@@ -144,7 +144,6 @@ export class Guide {
     this.bubble = document.getElementById('skye-bubble');
     this.chatEl = document.getElementById('skye-chat');
     this.nextEl = document.getElementById('nextcard');
-    this.studyEl = document.getElementById('studybar');
     this.el.querySelector('.portrait').onclick = () => this.toggleChat();
     for (const ev of ['keydown', 'mousemove', 'mousedown', 'touchstart']) addEventListener(ev, () => (this.lastInput = Date.now()), { passive: true });
     document.getElementById('tb-skye')?.addEventListener('click', () => this.toggleChat());
@@ -200,10 +199,12 @@ export class Guide {
   }
   // Adventure players have no school layer: no story, stickers, trail or Study Time
   get spk() { return this.g.adventure ? null : this.g.spark; }
+  // School before play. Students (under 16) do today's Daily Trail first, every day, unless a parent changed it
+  // (Parents → School before play: every day / only school hours / off). 16+ players have no school layer.
   study() {
-    const s = this.settings, mode = this.g.adventure ? 'off' : s.studyMode || 'off';
+    const s = this.settings, mode = this.g.adventure ? 'off' : s.studyMode || 'daily';
     const d = this.L.day();
-    const needTrail = s.unlockTrail !== false, needMin = s.unlockMinutes ?? 60;
+    const needTrail = s.unlockTrail !== false, needMin = s.unlockMinutes ?? 0;
     const minutes = (d.active || 0) / MIN;
     const met = (!needTrail || this.L.trailComplete()) && minutes >= needMin;
     const window = mode === 'daily' || (mode === 'schedule' && this.inSchedule());
@@ -213,10 +214,13 @@ export class Guide {
   blocks(activity) {
     if (!this.study().active) return false;
     // the tutorial and whatever Skye is leading to (e.g. a quest that needs ore) always work
-    if (!this.g.quests.isDone('first_steps') || this.target?.quest || this.final?.quest) return false;
+    if (!this.g.quests.isDone('first_steps') || (activity !== 'ride' && (this.target?.quest || this.final?.quest))) return false;
+    this.g.hud.schoolFlash?.();
     if (!this.blockCool || Date.now() - this.blockCool > 6000) {
       this.blockCool = Date.now();
-      this.say(SKYE_LINES.studyBlock[0], { buttons: [{ label: 'Lead me! ➜', fn: () => this.leadNext() }] });
+      const what = { ride: 'Rides', gather: 'Gathering', fish: 'Fishing', craft: 'Crafting', shop: 'Shopping', bank: 'The bank' }[activity];
+      const line = what ? `${what} ${activity === 'ride' ? 'wait' : 'waits'} until school’s done! ${this.studyProgressText()}` : SKYE_LINES.studyBlock[0];
+      this.say(line, { spoken: SKYE_LINES.studyBlock[0], buttons: [{ label: 'Lead me! ➜', fn: () => this.leadNext() }] });
     }
     return true;
   }
@@ -700,12 +704,12 @@ export class Guide {
     if (has('something else', 'different', 'another one', 'not that')) return { reply: 'Okay, something different!', action: 'other', sure: true };
     if (has('quiz', 'practice', 'test me', 'question for me', 'give me a question')) return { reply: 'Tweet! Here comes a quick quiz!', action: 'quiz', sure: true };
     if (has('play', 'have fun', 'free roam', 'explore', 'adventure')) {
-      if (st.active) return { reply: `Free roam unlocks after Study Time! ${this.studyProgressText()} Let’s keep going!`, action: 'lead', sure: true };
+      if (st.active) return { reply: `Free adventure starts when today’s school is done! ${this.studyProgressText()} Let’s keep going!`, action: 'lead', sure: true };
       return { reply: 'Adventure time! Let me find something fun.', action: 'fun', sure: true };
     }
     if (has('what should', 'what next', 'what do i do', 'bored', 'what now', 'start'))
       return { reply: (this.next()?.say) || 'You’re all caught up! Go explore anywhere you like.', action: 'next', sure: true };
-    if (has('how am i', 'doing', 'progress', 'trail', 'how much', 'how long', 'study time', 'unlock')) {
+    if (has('how am i', 'doing', 'progress', 'trail', 'how much', 'how long', 'study time', 'school', 'unlock')) {
       const rem = this.remaining();
       const base = rem.length ? `Today’s Trail: ${this.trailText()}.` : 'You finished today’s whole Trail!';
       return { reply: `${base} ${st.mode !== 'off' ? this.studyProgressText() : 'You’re doing great!'}`, action: 'none', sure: true };
@@ -734,9 +738,9 @@ export class Guide {
   studyProgressText() {
     const st = this.study();
     if (st.mode === 'off') return '';
-    if (st.met) return 'Study Time is done for today. Free roam unlocked!';
+    if (st.met) return 'School is done for today. Free adventure!';
     const parts = [];
-    if (st.needTrail) parts.push(st.trailDone ? 'Trail done' : `Trail ${this.L.trail().filter((t) => t.done >= t.goal).length} of 4 Paths`);
+    if (st.needTrail) { const tr = this.L.trail(), dn = tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of = tr.reduce((a, t) => a + t.goal, 0); parts.push(st.trailDone ? 'Today’s lessons are done' : `${dn} of ${of} lessons done today`); }
     if (st.needMin) parts.push(`${Math.floor(st.minutes)} of ${st.needMin} learning minutes`);
     return `${parts.join(', ')}.`;
   }
@@ -845,7 +849,7 @@ export class Guide {
   objective() {
     const tp = this.targetPos();
     if (!tp) return null;
-    return { title: this.study().active ? '📚 Study Time · Skye' : '🐦 Skye’s trail', text: this.target.text, pos: { ...tp, y: this.g.terrain.heightAt(tp.x, tp.z), r: 4 }, main: false, guide: true };
+    return { title: this.study().active ? '📚 School · Skye' : '🐦 Skye’s trail', text: this.target.text, pos: { ...tp, y: this.g.terrain.heightAt(tp.x, tp.z), r: 4 }, main: false, guide: true };
   }
 
   renderHUD() {
@@ -858,7 +862,7 @@ export class Guide {
     if (this.t - this.nextT > 3 || !this.nextCache) { this.nextT = this.t; this.nextCache = this.next(); }
     if (this.cd) {
       const left = Math.max(1, Math.ceil(this.cd.end - this.t));
-      const html = `<div class="nl">Next up</div><div class="nt">${esc(this.cd.n.text)}</div><div class="cdrow"><button class="go now"><span class="ring" style="--p:${Math.max(0, Math.min(1, 1 - (this.cd.end - this.t) / 3.2))}"><b>${left}</b></span>Let’s go! ➜</button>${this.study().active ? '' : '<button class="later">Not now <kbd>N</kbd></button>'}</div>`;
+      const html = `<div class="nl">Next up</div><div class="nt">${esc(this.cd.n.text)}</div><div class="cdrow"><button class="go now"><span class="ring" style="--p:${Math.max(0, Math.min(1, 1 - (this.cd.end - this.t) / 3.2))}"><b>${left}</b></span>Let’s go! ➜</button><button class="later">Not now <kbd>N</kbd></button></div>`;
       if (html !== this._nextHTML) {
         this._nextHTML = html;
         this.nextEl.innerHTML = html;
@@ -880,20 +884,6 @@ export class Guide {
       this.nextEl.querySelector('.go')?.addEventListener('click', () => this.leadNext());
       this.nextEl.querySelector('.stop')?.addEventListener('click', () => this.dismiss());
     }
-    // Study Time bar
-    const st = this.study();
-    const show = st.mode !== 'off' && (st.window || this.unlockFlash > 0);
-    if (!show) { this.studyEl.style.display = 'none'; return; }
-    this.studyEl.style.display = 'block';
-    const trailPct = this.L.trail().reduce((a, t) => a + Math.min(1, t.done / t.goal), 0) / 4;
-    const minPct = st.needMin ? Math.min(1, st.minutes / st.needMin) : 1;
-    const key = `${st.active}${Math.floor(st.minutes)}${trailPct}`;
-    if (key === this._studyKey) return;
-    this._studyKey = key;
-    this.studyEl.className = st.active ? 'on' : 'done';
-    this.studyEl.innerHTML = st.active
-      ? `<b>📚 Study Time</b>${st.needTrail ? `<span>Trail <i class="pb"><i style="width:${trailPct * 100}%"></i></i></span>` : ''}${st.needMin ? `<span>${Math.floor(st.minutes)}/${st.needMin} min <i class="pb"><i style="width:${minPct * 100}%"></i></i></span>` : ''}<small>then free roam unlocks 🔓</small>`
-      : '<b>🔓 Free roam unlocked!</b><small>Great learning today</small>';
   }
 
   update(dt) {
@@ -916,7 +906,8 @@ export class Guide {
       this.L.day().unlocked = true;
       this.unlockFlash = 8;
       this.stopLeading();
-      g.hud.showBanner('🔓 Free roam unlocked!', 'Study Time complete');
+      g.hud.showBanner('🏕 Free adventure!', 'School is done for today');
+      g.hud.schoolFlash?.();
       g.hud.sfx('fanfare');
       setTimeout(() => this.say(SKYE_LINES.unlocked[0]), 1200);
     }

@@ -30,7 +30,7 @@ export class SparkUI {
     document.body.appendChild(this.fx);
     this.bar = document.createElement('div');
     this.bar.id = 'sparkbar';
-    document.getElementById('hud').appendChild(this.bar);
+    (document.getElementById('rcol') || document.getElementById('hud')).appendChild(this.bar);
     this.toastEl = document.createElement('div');
     this.toastEl.id = 'sparktoast';
     document.getElementById('hud').appendChild(this.toastEl);

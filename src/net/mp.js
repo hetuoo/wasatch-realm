@@ -14,9 +14,10 @@ function seatIn(ch, body, K, idx) {
   ch.seated = true; ch.ride = 'truck';
 }
 
-// Online play. Two worlds (see server/mp.mjs):
-//   school    everyone; you appear as a nickname; emotes + preset phrases only.
-//   freeroam  password; your own name; free text + proximity voice (WebRTC, browser to browser).
+// Online play: one shared world (see server/mp.mjs). Students and adventurers are all in it together.
+//   under 16  you appear as a nickname (the same one every time); emotes + preset phrases only.
+//   16+       your own name; typed chat and proximity voice, push to talk (hold Z), with other 16+ players only.
+// Everyone's name tag shows where they are with their day: 📚 at school, 🏕 free adventure, 🧭 adventurer (16+).
 // Progress stays in your own save: other players are just people walking around the same Utah.
 
 const DELAY = 0.15;              // render other players this far in the past, so their motion is smooth
@@ -31,11 +32,22 @@ class Remote {
     this.build(p.look);
     const tag = document.createElement('div');
     tag.className = 'mp-tag';
-    tag.innerHTML = `<span class="nm"></span><span class="bub"></span>`;
+    tag.innerHTML = `<span class="st"></span><span class="nm"></span><span class="bub"></span>`;
     tag.querySelector('.nm').textContent = p.name;
     net.tags.appendChild(tag);
     this.tag = tag; this.bubT = 0;
+    this.grown = !!p.grown;
     this.voice = !!p.voice;
+    this.setTag(p.tag);
+  }
+  // their day, on the name tag: at school (with how far along), free adventure, or a 16+ adventurer
+  setTag(t) {
+    this.status = t || null;
+    const el = this.tag.querySelector('.st');
+    if (!t) { el.textContent = ''; el.className = 'st'; return; }
+    el.className = 'st ' + t.s;
+    el.textContent = t.s === 'school' ? `📚 At school${t.of ? ` ${t.dn}/${t.of}` : ''}` : t.s === 'free' ? '🏕 Free adventure' : '🧭 Adventurer';
+    if (t.lv != null && t.s !== 'adv') el.textContent += ` · 🎓 ${t.lv}`;
   }
   build(look) {
     if (this.char) this.net.g.scene.remove(this.char.root);
@@ -137,7 +149,8 @@ export class Net {
     this.tags = document.createElement('div'); this.tags.id = 'mp-tags'; document.body.appendChild(this.tags);
     this.sendT = 0; this.lastSent = null; this.t0 = performance.now();
     this.peers = new Map();             // id -> { pc, audio, src, panner, gain }
-    this.mic = null; this.voiceOn = false; this.ac = null;
+    this.mic = null; this.micTrack = null; this.voiceOn = false; this.talking = false; this.ac = null;
+    this.tagT = 0; this.lastTag = '';
     this.status = 'offline'; this.onStatus = () => {};
     this.v = new THREE.Vector3();
   }
@@ -145,21 +158,22 @@ export class Net {
   get online() { return this.ws?.readyState === 1 && !!this.me; }
   count() { return this.remotes.size + (this.me ? 1 : 0); }
 
-  connect(world, { pass = '', name = '', look = {} } = {}) {
+  connect({ name = '', look = {}, grown = false, nk = '', voice = true } = {}) {
     this.disconnect();
     return new Promise((resolve) => {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       const ws = new WebSocket(`${proto}//${location.host}${location.pathname.replace(/[^/]*$/, '')}mp`);
       this.ws = ws; this.setStatus('connecting');
       const p = this.g.controller.pos;
-      ws.onopen = () => ws.send(JSON.stringify({ t: 'join', world, pass, name, look, x: p.x, y: p.y, z: p.z }));
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'join', name, look, grown, nk, voice, tag: this.myTag(), x: p.x, y: p.y, z: p.z }));
       ws.onmessage = (ev) => { let m; try { m = JSON.parse(ev.data); } catch { return; } this.handle(m, resolve); };
       ws.onclose = () => { if (this.ws === ws) { this.clear(); this.setStatus('offline'); resolve?.({ ok: false, why: 'Could not reach the server.' }); } };
       ws.onerror = () => {};
     });
   }
   disconnect() {
-    this.setVoice(false);
+    this.ptt(false);
+    for (const id of [...this.peers.keys()]) this.dropPeer(id);
     if (this.ws) { const ws = this.ws; this.ws = null; try { ws.close(); } catch {} }
     this.clear(); this.setStatus('offline');
   }
@@ -177,17 +191,21 @@ export class Net {
     switch (m.t) {
       case 'denied': this.ws?.close(); resolve?.({ ok: false, why: m.why }); break;
       case 'welcome':
-        this.me = { id: m.id, name: m.name }; this.world = m.world; this.phrases = m.phrases; this.emotes = m.emotes; this.voiceAllowed = m.voice;
-        for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride, p.seat]); this.remotes.set(p.id, r); }
+        this.me = { id: m.id, name: m.name }; this.world = 'realm'; this.phrases = m.phrases; this.emotes = m.emotes;
+        this.grown = !!m.grown; this.voiceAllowed = !!m.voice; this.textAllowed = !!m.text; this.voiceOn = this.voiceAllowed && this.wantVoice !== false;
+        for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride, p.seat]); r.tag.classList.toggle('mic', r.voice); this.remotes.set(p.id, r); }
         if (m.hour != null) this.g.sky.hour = m.hour;
         for (const f of m.fires || []) this.g.crafting.spawnFire(f.x, f.z, f.left, true);
         this.setStatus('online');
-        resolve?.({ ok: true, name: m.name, world: m.world });
+        this.syncPeers();
+        resolve?.({ ok: true, name: m.name, grown: this.grown });
         break;
-      case 'join': if (!this.remotes.has(m.p.id)) { const r = new Remote(this, m.p); r.push(now, [m.p.x, m.p.y, m.p.z, m.p.yaw, m.p.anim, m.p.ride, m.p.seat]); this.remotes.set(m.p.id, r); this.g.hud?.chat(`${m.p.name} joined the world.`, 'dim'); this.onStatus(this.status); } break;
+      case 'join': if (!this.remotes.has(m.p.id)) { const r = new Remote(this, m.p); r.push(now, [m.p.x, m.p.y, m.p.z, m.p.yaw, m.p.anim, m.p.ride, m.p.seat]); this.remotes.set(m.p.id, r); r.tag.classList.toggle('mic', r.voice); this.g.hud?.chat(`${m.p.name} joined the world.`, 'dim'); this.onStatus(this.status); this.syncPeers(); } break;
       case 'leave': { const r = this.remotes.get(m.id); if (r) { this.g.hud?.chat(`${r.name} left.`, 'dim'); r.remove(); this.remotes.delete(m.id); this.dropPeer(m.id); this.onStatus(this.status); } break; }
       case 'snap': for (const s of m.p) { const r = this.remotes.get(s[0]); if (r) r.push(now, s.slice(1)); } break;
       case 'look': this.remotes.get(m.id)?.build(m.look); break;
+      case 'tag': this.remotes.get(m.id)?.setTag(m.tag); break;
+      case 'talk': this.remotes.get(m.id)?.tag.classList.toggle('talking', !!m.on); break;
       case 'emote': if (m.id === this.me?.id) this.g.character.emote?.(m.e); else this.remotes.get(m.id)?.emote(m.e); break;
       case 'say': {
         const who = m.id === this.me?.id ? 'You' : this.remotes.get(m.id)?.name;
@@ -195,7 +213,7 @@ export class Net {
         this.g.hud?.chat(`${who}: ${m.text}`, 'say');
         break;
       }
-      case 'voice': { const r = this.remotes.get(m.id); if (r) { r.voice = m.on; r.tag.classList.toggle('mic', m.on); } this.syncPeers(); break; }
+      case 'voice': { const r = this.remotes.get(m.id); if (r) { r.voice = m.on; r.tag.classList.toggle('mic', m.on); if (!m.on) r.tag.classList.remove('talking'); } this.syncPeers(); break; }
       case 'rtc': this.onRtc(m.from, m.d); break;
       case 'fire': this.g.crafting.spawnFire(m.x, m.z, m.left, true); break;
       case 'time': {
@@ -222,8 +240,20 @@ export class Net {
       this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, seat: this.seatCode ?? undefined, rd: ride?.spec.kind === 'truck' && g.radio?.ch >= 0 ? g.radio.ch : undefined, tp: tp || undefined });
       this.lastSent = { x: P.x, y: P.y, z: P.z };
     }
+    // my name-tag status (at school / free adventure), when it changes
+    if (this.online && (this.tagT -= dt) <= 0) {
+      this.tagT = 2;
+      const t = this.myTag(), k = JSON.stringify(t);
+      if (k !== this.lastTag) { this.lastTag = k; this.send({ t: 'tag', tag: t }); }
+    }
     this.placeTags();
     this.updateVoice();
+  }
+  myTag() {
+    const g = this.g, L = g.learner;
+    if (g.adventure || !L) return { s: 'adv' };
+    const tr = L.trail(), st = g.guide?.study?.();
+    return { s: st?.active ? 'school' : 'free', lv: L.scholarLevel, dn: tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of: tr.reduce((a, t) => a + t.goal, 0) };
   }
   placeTags() {
     const cam = this.g.camera, W = innerWidth, H = innerHeight;
@@ -295,51 +325,71 @@ export class Net {
     return true;
   }
 
-  // ------------------------------------------------------------------ talking (school: phrases; freeroam: text too)
+  // ------------------------------------------------------------------ talking (everyone: phrases; 16+: typed text too)
   sayPhrase(i) { this.send({ t: 'say', i }); }
-  sayText(text) { if (this.world === 'freeroam') this.send({ t: 'say', text }); }
+  sayText(text) { if (this.textAllowed) this.send({ t: 'say', text }); }
   emote(e) { this.send({ t: 'emote', e }); }
   sendLook(look) { this.send({ t: 'look', look }); }
 
-  // ------------------------------------------------------------------ proximity voice (freeroam only)
+  // ------------------------------------------------------------------ proximity voice (16+ only), push to talk
+  // Every 16+ player with voice on is in a small mesh with the others (they can hear people near them right away).
+  // The microphone is only asked for the first time you hold Z, and it only sends while Z is held.
   async setVoice(on) {
-    if (on && (!this.voiceAllowed || this.world !== 'freeroam')) return false;
-    if (on && !this.mic) {
-      try { this.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
-      catch { this.g.hud?.chat('The microphone was blocked, so voice chat is off.', 'warn'); return false; }
-    }
-    if (!on && this.mic) { this.mic.getTracks().forEach((t) => t.stop()); this.mic = null; }
+    this.wantVoice = on;
+    if (!this.voiceAllowed) return false;
+    if (!on) { this.ptt(false); if (this.mic) { this.mic.getTracks().forEach((t) => t.stop()); this.mic = null; this.micTrack = null; } }
     this.voiceOn = on;
     this.send({ t: 'voice', on });
     this.syncPeers();
     return on;
+  }
+  async getMic() {
+    if (this.micTrack) return this.micTrack;
+    if (this._micP) return this._micP;
+    this._micP = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .then((m) => { this.mic = m; this.micTrack = m.getAudioTracks()[0]; this.micTrack.enabled = false; for (const P of this.peers.values()) P.sender?.replaceTrack(this.micTrack).catch(() => {}); return this.micTrack; })
+      .catch(() => { this.g.hud?.chat('The microphone was blocked, so you can listen but not talk. Allow the mic in your browser to talk.', 'warn'); return null; })
+      .finally(() => { this._micP = null; });
+    return this._micP;
+  }
+  // hold to talk
+  async ptt(on) {
+    if (on && (!this.online || !this.voiceAllowed || !this.voiceOn)) return;
+    if (on === this.talking) return;
+    this.talking = on;
+    if (on) { this.audio(); const t = await this.getMic(); if (!t) { this.talking = false; this.onTalk?.(); return; } t.enabled = this.talking; }
+    else if (this.micTrack) this.micTrack.enabled = false;
+    this.send({ t: 'talk', on: this.talking });
+    this.onTalk?.();
   }
   audio() {
     if (!this.ac) this.ac = new AudioContext();
     if (this.ac.state === 'suspended') this.ac.resume();
     return this.ac;
   }
-  // a call exists between me and every other player who also has voice on; the lower id starts it
+  // a call exists between me and every other 16+ player who also has voice on; the lower id starts it
   syncPeers() {
+    if (!this.me) return;
     for (const r of this.remotes.values()) {
-      const want = this.voiceOn && r.voice;
+      const want = this.voiceAllowed && this.voiceOn && r.grown && r.voice;
       if (want && !this.peers.has(r.id) && this.me.id < r.id) this.call(r.id);
       if (!want && this.peers.has(r.id)) this.dropPeer(r.id);
     }
   }
-  peer(id) {
+  peer(id, init) {
     let P = this.peers.get(id);
     if (P) return P;
     const pc = new RTCPeerConnection({ iceServers: STUN });
     P = { pc };
     this.peers.set(id, P);
-    if (this.mic) for (const t of this.mic.getTracks()) pc.addTrack(t, this.mic);
+    if (init) { const tr = pc.addTransceiver('audio', { direction: 'sendrecv' }); P.sender = tr.sender; if (this.micTrack) tr.sender.replaceTrack(this.micTrack).catch(() => {}); }
     pc.onicecandidate = (e) => e.candidate && this.send({ t: 'rtc', to: id, d: { ice: e.candidate } });
     pc.ontrack = (e) => {
+      const stream = e.streams[0] || new MediaStream([e.track]);
       // Chrome only feeds a remote stream into WebAudio while a (muted) media element plays it
-      const el = new Audio(); el.muted = true; el.srcObject = e.streams[0]; el.play().catch(() => {});
+      const el = new Audio(); el.muted = true; el.srcObject = stream; el.play().catch(() => {});
       const ac = this.audio();
-      const src = ac.createMediaStreamSource(e.streams[0]);
+      const src = ac.createMediaStreamSource(stream);
       const panner = new PannerNode(ac, { panningModel: 'HRTF', distanceModel: 'linear', refDistance: 4, maxDistance: VOICE_RANGE, rolloffFactor: 1 });
       const gain = ac.createGain(); gain.gain.value = 1.4;
       src.connect(gain).connect(panner).connect(ac.destination);
@@ -349,18 +399,23 @@ export class Net {
     return P;
   }
   async call(id) {
-    const { pc } = this.peer(id);
-    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    const { pc } = this.peer(id, true);
+    const offer = await pc.createOffer();
     await pc.setLocalDescription(offer);
     this.send({ t: 'rtc', to: id, d: { sdp: pc.localDescription } });
   }
   async onRtc(from, d) {
-    if (!d || !this.voiceOn) return;
-    const { pc } = this.peer(from);
+    if (!d || !this.voiceOn || !this.remotes.get(from)?.grown) return;
+    const P = this.peer(from, false), pc = P.pc;
     try {
       if (d.sdp) {
         await pc.setRemoteDescription(d.sdp);
-        if (d.sdp.type === 'offer') { const a = await pc.createAnswer(); await pc.setLocalDescription(a); this.send({ t: 'rtc', to: from, d: { sdp: pc.localDescription } }); }
+        if (d.sdp.type === 'offer') {
+          // answer able to send too, so the mic can be switched on later without renegotiating
+          const tr = pc.getTransceivers()[0];
+          if (tr) { tr.direction = 'sendrecv'; P.sender = tr.sender; if (this.micTrack) await tr.sender.replaceTrack(this.micTrack); }
+          const a = await pc.createAnswer(); await pc.setLocalDescription(a); this.send({ t: 'rtc', to: from, d: { sdp: pc.localDescription } });
+        }
       } else if (d.ice) await pc.addIceCandidate(d.ice);
     } catch {}
   }

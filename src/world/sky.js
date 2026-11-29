@@ -141,12 +141,14 @@ export class Sky {
     const fog = this.scene.fog;
     lerpKey(h, 'fog', fog.color);
     fog.color.lerp(ca.setScalar(fog.color.getHSL({}).l), grey);
-    fog.near = 250 * FOGK * (1 - this.rain * 0.6);
-    fog.far = 1700 * FOGK * (1 - this.rain * 0.5);
+    fog.near = 250 * FOGK * (1 - this.rain * 0.6) * (this.fogMul ?? 1);
+    fog.far = 1700 * FOGK * (1 - this.rain * 0.5) * (this.fogMul ?? 1);
+    // a place can make the air close in and go gloomy (Bigfoot country: game/bigfoot-country.js)
+    if (this.gloom) fog.color.lerp(ca.set(0x46524a), this.gloom);
     const sunI = lerpKey(h, 'sunI');
     lerpKey(h, 'hemiS', this.hemi.color);
     lerpKey(h, 'hemiG', this.hemi.groundColor);
-    this.hemi.intensity = lerpKey(h, 'hemiI') * (1 - over * 0.12);
+    this.hemi.intensity = lerpKey(h, 'hemiI') * (1 - over * 0.12) * (1 - (this.gloom || 0) * 0.45);
     // the directional light becomes the moon at night
     const lightDir = this.sunDir.y > -0.05 ? this.sunDir : this.sunDir.clone().negate();
     this.sun.color.copy(u.uSunCol.value);

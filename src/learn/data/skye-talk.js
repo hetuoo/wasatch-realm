@@ -119,6 +119,14 @@ export const T = {
   cuLetsLook: 'Let’s look again.',
   cuCountWithMe: 'Let’s count it together!',
   cuStreak: 'Three happy customers in a row! You’re a natural shopkeeper!',
+  // ---- Bigfoot country (game/bigfoot-country.js, game/boss.js)
+  bfKnockBack: 'Did you hear that?! Something knocked back!',
+  bfThatWay: 'It came from that way!',
+  bfClose: 'He’s right here somewhere. Be ready!',
+  bfGlimpse: 'Shhh! Look! Over there, between the trees!',
+  bfGolden: 'A golden boulder! Hit it with F just before it lands to knock it back at him!',
+  bfVanish: 'Where did he go?! Listen... and watch for the red circle!',
+  bfPhoto: 'Bertie is going to flip when he sees this!',
   // ---- food before fights
   hurtNoFood: 'You’re hurt, and we don’t have any food!',
   backAway: 'Back away from the fight first!',

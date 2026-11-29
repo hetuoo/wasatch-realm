@@ -590,6 +590,7 @@ export class Combat {
     g.character.attack();
     g.hud.sfx('swing');
     setTimeout(() => {
+      g.bosses?.trySwat(ctl.pos);   // a golden boulder about to land near you goes back at Bigfoot
       const hit = g.creatures.resolvePlayerHit(ctl.facing, ctl.pos);
       if (hit) this.inCombatT = 6;
     }, 200);

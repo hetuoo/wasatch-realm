@@ -43,6 +43,8 @@ import { Post, defaultTier } from './world/post.js';
 import { addDetail } from './world/detail.js';
 import { buildRoadMap } from './world/paths.js';
 import { Bosses } from './game/boss.js';
+import { BigfootCountry } from './game/bigfoot-country.js';
+import { Photos } from './ui/photo.js';
 import { Interiors } from './world/interiors.js';
 import { Radio } from './game/radio.js';
 import { Garage } from './game/vehicles.js';
@@ -187,6 +189,8 @@ async function boot() {
   g.creatures = new Creatures(g);
   g.combat = new Combat(g);
   g.bosses = new Bosses(g);
+  g.bigfootCountry = new BigfootCountry(g);   // the hunt's mood, wood knocks, footprints, the glimpse, the entrance, the drums
+  g.photo = new Photos(g);
   g.quests = new Quests(g);
   g.dialogue = new Dialogue(g);
   g.ai = new AIClient(g);
@@ -356,6 +360,7 @@ async function boot() {
     g.quests.candidates(p.x, p.z, out);
     g.crafting.candidates(p.x, p.z, out);
     g.bosses.candidates(p.x, p.z, out);
+    g.bigfootCountry.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
     g.garage.candidates(p.x, p.z, out);
     g.net.candidates(p.x, p.z, out);
@@ -618,6 +623,7 @@ async function boot() {
     if (g.garage.driving) g.garage.update(dt);       // the ride drives the camera and the player position
     else if (g.passenger) { g.net.rideAlong(dt); g.garage.update(dt); }   // riding along in someone's truck (online)
     else { g.controller.update(dt); g.garage.update(dt); }
+    g.bigfootCountry.update(dt);   // after the camera is placed: the boss entrance may take it over
     const view = g.title.update(dt) || g.controller.pos;   // title screen: a slow flight over the valley
     g.title.diveUpdate(dt);                                  // ...and the dive down to the player when play starts
     g.actions.update(dt);
@@ -662,6 +668,7 @@ async function boot() {
     g.overlay.update(dt);
     if (g._newRatio) { renderer.setPixelRatio(g._newRatio); renderer.setSize(innerWidth, innerHeight); g.post.setSize(innerWidth, innerHeight); g._newRatio = 0; }
     g.post.render(g.room ? 0 : night);   // indoors is lamplight, not moonlight: no night bloom / wash-out
+    g.photo.afterRender(renderer.domElement);
 
     saveTimer += dt;
     if (saveTimer > 5 && g.started) { saveTimer = 0; save_(); }

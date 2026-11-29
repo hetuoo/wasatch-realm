@@ -28,8 +28,9 @@ ok(!!sp, 'Bigfoot appears in his clearing when you come near', JSON.stringify(sp
 // walk in
 await ev(() => { const g = game, c = g.creatures.list.find((c) => c.defId === 'bigfoot'); g.controller.teleport(c.pos.x + 10, c.pos.z); });
 await wait(1500);
-const eng = await ev(() => { const c = game.creatures.list.find((c) => c.defId === 'bigfoot'); return { st: c.bf?.st, engaged: c.bf?.engaged, bar: document.getElementById('bossbar').classList.contains('on'), hpMax: c.hpMax, banner: document.getElementById('banner').textContent }; });
-ok(eng.engaged && eng.bar && /Bigfoot/.test(eng.banner), 'walking up starts the fight: banner + boss bar', JSON.stringify(eng));
+const eng = await ev(() => { const c = game.creatures.list.find((c) => c.defId === 'bigfoot'); return { st: c.bf?.st, engaged: c.bf?.engaged, bar: document.getElementById('bossbar').classList.contains('on'), hpMax: c.hpMax, banner: document.querySelector('#cine .cb-title').textContent + document.getElementById('banner').textContent }; });
+ok(eng.engaged && eng.bar && /BIGFOOT|Bigfoot/.test(eng.banner), 'walking up starts the fight: title card + boss bar', JSON.stringify(eng));
+await wait(3500);   // the movie entrance
 ok(eng.hpMax >= 120 && eng.hpMax <= 1400, 'his health is scaled to your damage', eng.hpMax);
 await wait(2500);
 await page.screenshot({ path: '/tmp/bf-1-intro.png' });

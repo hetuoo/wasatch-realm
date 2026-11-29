@@ -51,6 +51,8 @@ export class SparkUI {
   pump() {
     const g = this.g;
     if (this.cur || !this.q.length || !g.started || g.challenge.open) return;
+    // never in the middle of a boss fight (or its entrance): it waits until the fight is over
+    if (g.bosses?.fighting || g.bigfootCountry?.cine) { clearTimeout(this._wait); this._wait = setTimeout(() => this.pump(), 1500); return; }
     // never pop a card up in the middle of a ride: it waits until you slow down
     const R = g.garage?.cur;
     if (R && Math.hypot(R.v.x, R.v.z) > 1.5) { clearTimeout(this._wait); this._wait = setTimeout(() => this.pump(), 800); return; }

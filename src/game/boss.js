@@ -15,6 +15,12 @@ import { GeoBuilder, mat } from '../util/geo.js';
 // for a moment. The fight scales to the player: his health from their damage, his hits from their max health, so a
 // young player with a bronze sword and a grown-up with steel both get a fight that's won by playing well.
 // He never dies: at zero health he sits down, bows his head, and walks off into the trees.
+// Added 2026-11-29 (with game/bigfoot-country.js for the hunt, the entrance and the drums):
+//   golden boulder  from phase 2, the boulder thrown straight at you glows gold: hit it (F) just before it lands and
+//                   it flies back at him: he's dazed (the second way to daze him, besides charging into a tree)
+//   the vanish      when he turns furious (phase 3) he melts into the fog; you hear him circling and see the bushes
+//                   shake... then a red circle appears under you and he drops out of the sky. Move!
+//   the photo       when he sits down at the end, press P (or the button) for a photo with him. It's kept.
 
 export const BIGFOOT = {
   name: 'Bigfoot', lvl: 24, hp: 400, speed: 3.2, run: 7.5, behavior: 'boss', ai: 'bigfoot', aggro: 26, radius: 1.3, dmg: [0, 0], boss: true,
@@ -180,6 +186,8 @@ export class Bosses {
     // leash: walk away (or get knocked out) and he goes home and rests
     if (A.engaged && (!playerAlive || dist > 70 || homeD > 55)) {
       A.engaged = false; A.st = 'home'; this.clearFx(); this.hideBar();
+      c.material.opacity = 1; c.material.transparent = false; c.root.visible = true; c.air = 0; A.land = null; A.vanished = false;   // never left invisible in the fog
+      g.bigfootCountry?.endCine();
     }
     if (!A.engaged && A.st !== 'home' && playerAlive && dist < d.aggro) this.engage(c);
     const P = (A.phase === 3 ? 0.68 : A.phase === 2 ? 0.84 : 1) / c.rage;   // windup multiplier
@@ -204,9 +212,46 @@ export class Bosses {
         if (A.wander && Math.hypot(A.wander.x - c.pos.x, A.wander.z - c.pos.z) > 1.5) move(A.wander.x, A.wander.z, d.speed);
         break;
       }
-      case 'intro': {  // the big entrance roar
+      case 'intro': {  // the big entrance roar (the camera work is in bigfoot-country.js)
         face(p.x, p.z, 4);
-        if (A.t > 2.2) { A.st = 'chase'; A.t = 0; }
+        if (A.t > (A.introDur || 2.2)) { A.st = 'chase'; A.t = 0; }
+        break;
+      }
+      case 'vanish': {   // phase 3: gone into the fog... circling... then he drops on you
+        c.material.transparent = true;
+        c.material.opacity = Math.max(0, 1 - A.t * 1.6);
+        c.root.visible = c.material.opacity > 0.02;
+        // he circles you out there: footfalls and shaking brush, never in the same place twice
+        A.step = (A.step || 0) - dt;
+        if (A.step <= 0 && A.t > 0.8 && A.t < 3.6) {
+          A.step = 0.55;
+          const a = Math.random() * Math.PI * 2, r = 11 + Math.random() * 4, sx = p.x + Math.sin(a) * r, sz = p.z + Math.cos(a) * r;
+          g.particles.burst(new THREE.Vector3(sx, T.heightAt(sx, sz) + 1.2, sz), 0x4e7a3a, 8, 1.2, 0.7);
+          const BC = g.bigfootCountry, dest = BC?.out(sx, sz, r);
+          if (dest) BC.knock(dest, 0, 0.35);
+        }
+        if (A.t > 3.0 && !A.land) { A.land = { x: p.x + g.controller.vel.x * 0.3, z: p.z + g.controller.vel.z * 0.3 }; A.tel = decal(g.scene); }
+        if (A.land) { setFan(A.tel, T, A.land.x, A.land.z, 0, 3.8, 0, Math.PI * 2, 24); this.glow(A.tel, (A.t - 3.0) / 1.3); }
+        if (A.t > 4.3) {
+          c.pos.x = A.land.x; c.pos.z = A.land.z; c.air = 10;
+          c.material.opacity = 1; c.root.visible = true;
+          A.st = 'drop'; A.t = 0;
+        }
+        break;
+      }
+      case 'drop': {   // falling out of the fog onto the red circle
+        c.air = Math.max(0, 10 - A.t * A.t * 70);
+        if (c.air <= 0) {
+          c.material.transparent = false;
+          this.drop(A.tel); A.tel = null;
+          this.boom(c, 'stomp', 1.2);
+          g.particles.burst(new THREE.Vector3(c.pos.x, c.pos.y + 0.3, c.pos.z), 0x9a8060, 30, 2.6, 0.9);
+          const dd = Math.hypot(p.x - c.pos.x, p.z - c.pos.z);
+          if (dd < 4.0) this.hurt(0.26, c, (p.x - c.pos.x) / (dd || 1), (p.z - c.pos.z) / (dd || 1), 13);
+          this.wave(c, 0); this.wave(c, 0.65);
+          A.land = null; A.vanished = true;
+          this.recover(c, 1.8);   // a big opening: he's off balance after the drop
+        }
         break;
       }
       case 'chase': {
@@ -266,7 +311,9 @@ export class Bosses {
             // the first aims where you're heading; the others land around you so there's somewhere to go
             const a = Math.random() * Math.PI * 2, off = i === 0 ? 0 : 3.8 + Math.random() * 2;
             const tx = p.x + v.x * 0.45 + Math.cos(a) * off, tz = p.z + v.z * 0.45 + Math.sin(a) * off;
-            this.throwRock(c, tx, tz, 1.15 + i * 0.28);
+            const gold = i === 0 && A.phase >= 2 && Math.random() < 0.6;
+            this.throwRock(c, tx, tz, gold ? 1.7 : 1.15 + i * 0.28, gold);
+            if (gold) this.tip('gold', g.guideTalk?.T?.bfGolden || 'A golden boulder! Hit it with F just before it lands to knock it back at him!');
           }
           this.boom(c, 'swing');
           this.recover(c, 0.7);
@@ -317,7 +364,13 @@ export class Bosses {
           const dd = Math.hypot(p.x - c.pos.x, p.z - c.pos.z);
           if (dd < 9) { const v = g.controller.vel; v.x += ((p.x - c.pos.x) / (dd || 1)) * 14; v.z += ((p.z - c.pos.z) / (dd || 1)) * 14; v.y = 5; g.controller.grounded = false; }
         }
-        if (A.t > 2) { A.st = 'chase'; A.t = 0; A.cool = 0.5; }
+        if (A.t > 2) {
+          if (A.phase === 3 && !A.vanished) {
+            A.st = 'vanish'; A.t = 0; A.land = null;
+            g.hud.showBanner('He’s gone into the fog…', 'Listen. Watch the bushes. Then MOVE!');
+            this.tipNow(g.guideTalk?.T?.bfVanish || 'Where did he go?! Listen... watch for the red circle!');
+          } else { A.st = 'chase'; A.t = 0; A.cool = 0.5; }
+        }
         break;
       }
       case 'recover': {
@@ -335,8 +388,10 @@ export class Bosses {
     if (this.camWas == null) { this.camWas = g.controller.distTarget; g.controller.distTarget = Math.max(g.controller.distTarget, 14); }   // see him and the ground around you
     A.engaged = true; A.st = 'intro'; A.t = 0; A.cool = 1;
     this.fighting = c; this.tipped.clear();
-    g.hud.showBanner('Bigfoot', this.wins ? `Rematch ${this.wins + 1}: the Giant of the Uintas` : 'The Giant of the Uintas');
-    this.boom(c, 'boss', 0.6);
+    // the movie entrance (black bars, low camera, the roar, the title); shorter on a rematch
+    const BC = g.bigfootCountry;
+    if (BC) A.introDur = BC.entrance(c, this.wins);
+    else { g.hud.showBanner('Bigfoot', this.wins ? `Rematch ${this.wins + 1}: the Giant of the Uintas` : 'The Giant of the Uintas'); this.boom(c, 'boss', 0.6); }
     this.bar.classList.add('on');
     setTimeout(() => { if (A.engaged && !this.wins) this.tip('dodge', 'Press X (or right-click) to dodge roll. You can’t be hurt mid-roll!'); }, 2500);
   }
@@ -382,7 +437,7 @@ export class Bosses {
   adjust(c, dmg) {
     const A = this.ai(c);
     if (!A.engaged) this.engage(c);
-    if (A.st === 'roar' || A.st === 'intro') return 0;
+    if (A.st === 'roar' || A.st === 'intro' || A.st === 'vanish' || (A.st === 'drop' && c.air > 1)) return 0;
     return A.st === 'stunned' ? dmg * 2 : dmg;
   }
   // after a hit lands: phase changes
@@ -390,7 +445,7 @@ export class Bosses {
     const A = this.ai(c), f = c.hp / c.hpMax;
     const ph = f > 0.66 ? 1 : f > 0.33 ? 2 : 3;
     if (ph > A.phase && c.hp > 0) {
-      A.phase = ph; this.clearFx(); A.tel = null; c.parts.rock.visible = false; c.parts.stars.visible = false; c.air = 0;
+      A.phase = ph; this.clearFx(); A.tel = null; c.parts.rock.visible = false; c.parts.stars.visible = false; c.air = 0; this.sub();
       A.st = 'roar'; A.t = 0; A.shoved = false;
       this.g.hud.showBanner(ph === 2 ? 'Bigfoot is getting angry!' : 'Bigfoot is FURIOUS!', ph === 2 ? 'Two shockwaves now. Keep jumping!' : 'Faster. More boulders. Hang in there!');
       if (ph === 3) c.parts.eyeMat.color.set(0xff3020);
@@ -403,14 +458,28 @@ export class Bosses {
     m.material.color.set(0xffb030); m.material.opacity = 0;
     this.fx.push({ kind: 'wave', m, x: c.pos.x, z: c.pos.z, r: 1, t: -delay, hit: false, max: 17, c });
   }
-  throwRock(c, tx, tz, flight) {
+  throwRock(c, tx, tz, flight, gold = false) {
     const g = this.g;
     const tel = decal(g.scene);
     setFan(tel, this.T, tx, tz, 0, 2.6, 0, Math.PI * 2, 20);
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 0), new THREE.MeshLambertMaterial({ color: 0x8a8580, flatShading: true }));
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(gold ? 1.05 : 0.9, 0), new THREE.MeshLambertMaterial({ color: gold ? 0xe8b830 : 0x8a8580, emissive: gold ? 0x6a4a00 : 0x000000, flatShading: true }));
     rock.castShadow = true; g.scene.add(rock);
     const from = new THREE.Vector3(c.pos.x, c.pos.y + 5.5, c.pos.z);
-    this.fx.push({ kind: 'rock', m: rock, tel, from, to: new THREE.Vector3(tx, this.T.heightAt(tx, tz) + 0.7, tz), t: 0, flight, c });
+    this.fx.push({ kind: 'rock', m: rock, tel, from, to: new THREE.Vector3(tx, this.T.heightAt(tx, tz) + 0.7, tz), t: 0, flight, c, gold });
+  }
+  // the player swings (game/creatures.js swing): a golden boulder about to land near them goes right back at him
+  trySwat(pos) {
+    // a forgiving window: any time in the last part of its fall, while it's within a few steps of you
+    const f = this.fx.find((r) => r.kind === 'rock' && r.gold && !r.back && r.t / r.flight > 0.5 && Math.hypot(r.m.position.x - pos.x, r.m.position.z - pos.z) < 6 && r.m.position.y - pos.y < 12);
+    if (!f) return false;
+    const g = this.g, c = f.c;
+    this.drop(f.tel); f.tel = null;
+    f.back = true; f.t = 0; f.flight = 0.55;
+    f.from = f.m.position.clone();
+    f.to = new THREE.Vector3(c.pos.x, c.pos.y + 3.5, c.pos.z);
+    g.hud.sfx('hit'); g.controller.shake = Math.max(g.controller.shake || 0, 0.4);
+    g.particles.burst(f.from.clone(), 0xffd84a, 14, 1.4, 0.6);
+    return true;
   }
   shatter(r) {
     const g = this.g;
@@ -435,6 +504,19 @@ export class Bosses {
         f.m.position.lerpVectors(f.from, f.to, k); f.m.position.y += Math.sin(k * Math.PI) * 7;
         f.m.rotation.x += dt * 6; f.m.rotation.z += dt * 4;
         this.glow(f.tel, k);
+        if (f.back) { if (f.c.alive) f.to.set(f.c.pos.x, f.c.pos.y + 3.5, f.c.pos.z); f.m.position.y -= Math.sin(k * Math.PI) * 4; }   // a flat, fast line straight back at him
+        if (k >= 1 && f.back) {
+          this.fx = this.fx.filter((x) => x !== f); g.scene.remove(f.m);
+          const c = f.c;
+          g.particles.burst(f.to.clone(), 0xffd84a, 26, 2.2, 1);
+          if (c.alive && c.bf?.engaged) {
+            c.hp = Math.max(1, c.hp - Math.round(c.hpMax * 0.07)); c.flash = 1;
+            this.afterHit(c);
+            if (c.bf.st !== 'roar' && c.bf.st !== 'vanish') { this.clearFx(); this.stun(c); }
+            g.hud.showBanner('Right back at you!', 'Bigfoot is dazed: hit him now!');
+          }
+          continue;
+        }
         if (k >= 1) {
           this.drop(f.tel); this.fx = this.fx.filter((x) => x !== f);
           g.particles.burst(f.to.clone(), 0x9a8060, 14, 1.6, 0.8);
@@ -471,6 +553,7 @@ export class Bosses {
     const d = Math.hypot(c.pos.x - g.controller.pos.x, c.pos.z - g.controller.pos.z);
     if (shake && d < 40) g.controller.shake = Math.max(g.controller.shake || 0, shake * (1 - d / 40));
   }
+  tipNow(text) { this.g.guide?.say(text, { hold: 3800, now: true }); }
   tip(k, text) {
     if (this.tipped.has(k) || this.wins > 1) return;
     this.tipped.add(k);
@@ -505,6 +588,8 @@ export class Bosses {
     g.hud.showBanner('You beat Bigfoot!', this.wins > 1 ? `Rematch ${this.wins} won` : 'The Giant of the Uintas bows his head');
     g.hud.sfx('fanfare');
     setTimeout(() => g.guide?.say(this.wins > 1 ? 'You did it again! He’ll be back, and tougher.' : 'You beat Bigfoot! Look, he’s not angry anymore. I think he respects you!', { hold: 6000 }), 1500);
+    // while he sits there: a photo with him (P, or the button)
+    setTimeout(() => g.photo?.offer(c), 2600);
   }
   updateDead(c, dt) {
     c.yieldT = (c.yieldT || 0) + dt;

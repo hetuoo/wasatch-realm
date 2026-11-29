@@ -320,6 +320,7 @@ export class Quests {
     let text = st.text || '';
     if (['gather', 'craft', 'kill', 'study', 'lore', 'errand'].includes(st.type) && st.count > 1) text += ` (${s.progress}/${st.count})`;
     if (st.type === 'deliver') text += ` (${Math.min(this.g.player.count(st.item), st.count)}/${st.count})`;
+    const steps = this.g.guide?.planSteps?.(id) || null;
     let timer = null;
     if (st.timeLimit) timer = Math.max(0, st.timeLimit - (performance.now() / 1000 - s.stepStart));
     let pos = null;
@@ -334,7 +335,7 @@ export class Quests {
     } else if (st.place) pos = this.place(st.place);
     else if (st.spawn) pos = this.place(st.spawn);
     else if (st.npc) pos = this.g.npcs.positionOf(st.npc);
-    return { id, title: q.title, text, pos, timer, main: !!q.main };
+    return { id, title: q.title, text, pos, timer, main: !!q.main, steps };
   }
 
   journal() {

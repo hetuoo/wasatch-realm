@@ -44,6 +44,20 @@ console.log('   plan (with rod):', JSON.stringify(t));
 check('with a rod -> fish or hunt', /^(fish:|hunt:)/.test(t?.key || ''), t?.key);
 check('asks for spares because food can burn', /spare/.test(t?.text || '') && /\b[4-9]\b/.test(t?.text || ''), t?.text);
 
+// 2b. the trail card shows the plan as a checklist, and the count ticks up as you catch fish
+await ev(() => game.guide.go({ ...game.guide.questTarget('hearty'), why: 'quest' }));
+await wait(500);
+let card = await ev(() => [...document.querySelectorAll('.tsteps li')].map((li) => li.className + ':' + li.textContent));
+console.log('   card:', JSON.stringify(card));
+check('checklist: rod done, catch is now, then cook, then return', card.length >= 4 && /done:✔Fishing rod/.test(card[0]) && /^now:▸Catch carp 0\/5/.test(card[1]) && /Cook 3 meals/.test(card[2]) && /Delphine/.test(card[3]), card.join(' | '));
+await ev(() => game.player.add('raw_carp', 2));
+await wait(1000);
+card = await ev(() => [...document.querySelectorAll('.tsteps li')].map((li) => li.textContent));
+check('count ticks up while fishing', card.some((x) => /Catch carp 2\/5/.test(x)), card.join(' | '));
+await page.screenshot({ path: `${out}/planner-card.png` });
+await ev(() => game.player.remove('raw_carp', 2));
+await wait(600);
+
 // 3. lead there, then catch enough fish: she re-plans to the cooking range by herself
 await ev(() => game.guide.go({ ...game.guide.questTarget('hearty'), why: 'quest' }));
 await wait(300);

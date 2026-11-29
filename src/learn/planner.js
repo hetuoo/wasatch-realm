@@ -50,7 +50,15 @@ export class Planner {
     // with a few spares for the ones that burn
     const need = cook ? Math.ceil(count / (1 - Math.max(...ok.map((r) => burnChance(r, this.lvl(r.skill)))))) : count;
     const can = ok.reduce((a, r) => a + this.g.crafting.maxMake(r), 0);
-    const station = () => this.stationFor(ok.find((r) => this.g.crafting.maxMake(r) > 0) || ok[0], can, count);
+    const verb = STATION_INFO[ok[0].station === 'cook' ? 'range' : ok[0].station]?.verb || 'Make';
+    const what = items.length > 1 ? (cook ? 'meals' : 'things') : lower(item(items[0]).name).replace(/^cooked /, '');
+    const final = { t: `${verb} ${count} ${what}` };
+    const station = () => {
+      const r = ok.find((x) => this.g.crafting.maxMake(x) > 0) || ok[0];
+      const st = this.stationFor(r, can, count);
+      const have = Object.keys(r.in).map((id) => item(id).name).join(' + ');
+      return { ...st, steps: [{ t: `${have} (${can} ready)`, done: true }, { t: final.t }] };
+    };
     if (can >= need) return station();
 
     // the cheapest recipe to finish, and the first thing it's missing
@@ -74,6 +82,9 @@ export class Planner {
       const r = ok[0];
       return { kind: 'tip', key: 'stuck:' + r.id, text: `Find ${Object.keys(r.in).map((id) => lower(item(id).name)).join(' and ')}`, say: cook ? T.nothingToCook : T.nothingToMake, cost: Infinity };
     }
+    // the checklist: what you already have, the way to get the rest, then making it
+    const doneIn = Object.entries(best.recipe.in).filter(([id, per]) => this.P.count(id) >= per * (need - can + this.g.crafting.maxMake(best.recipe))).map(([id]) => ({ t: item(id).name, done: true }));
+    best = { ...best, steps: [...doneIn, ...(best.steps || []), final] };
     if (depth === 0) {
       const lead = can === 0 ? (cook ? T.nothingToCook : T.nothingToMake) : T.needMore;
       best = { ...best, say: `${lead} ${best.say}`, text: best.text + (cook && !best.tool ? ' (a few spare, some may burn)' : best.tool ? ` first, to ${cook ? 'catch food to cook' : 'get materials'}` : '') };
@@ -107,7 +118,7 @@ export class Planner {
     // in the bank?
     if ((P.bank[id] || 0) > 0) {
       const b = this.nearest(g.crafting.stations.filter((s) => s.type === 'bank'));
-      if (b) opts.push({ kind: 'station', key: 'bank:' + id, x: b.x, z: b.z, text: `Take ${name} out of the bank`, say: T.inBank, arrive: T.arriveBank, cost: this.dist(b.x, b.z) * 0.8 });
+      if (b) opts.push({ steps: [{ t: `Take ${name} from the bank` }], kind: 'station', key: 'bank:' + id, x: b.x, z: b.z, text: `Take ${name} out of the bank`, say: T.inBank, arrive: T.arriveBank, cost: this.dist(b.x, b.z) * 0.8 });
     }
     // fishing
     for (const [lake, pool] of Object.entries(FISH)) {
@@ -115,22 +126,22 @@ export class Planner {
       if (!f || this.lvl('fishing') < f.lvl) continue;
       if (lake === 'utah' && !P.bestTool('rod')) {
         const t = this.obtain(TOOL_ITEM.rod, 1, depth + 1);
-        if (t) opts.push({ ...t, tool: true, say: `${T.needTool('fishing rod')} ${t.say}`, cost: t.cost + 60 });
+        if (t) opts.push({ ...t, tool: true, say: `${T.needTool('fishing rod')} ${t.say}`, cost: t.cost + 60, steps: [...this.stepsOf(t), this.goal(`Catch ${name.replace('raw ', '')}`, id, n)] });
         continue;
       }
       const s = this.nearest(g.fishing.spots.filter((x) => x.lake === lake));
       // the lake gives other fish too, so it takes a bit longer than the count
-      if (s) opts.push({ kind: 'place', key: 'fish:' + lake, x: s.x, z: s.z, text: `Catch ${n} ${name.replace('raw ', '')}`, say: T.fishing, arrive: T.pointFish, cost: this.dist(s.x, s.z) + n * 12 * (pool.filter((x) => this.lvl('fishing') >= x.lvl).length) });
+      if (s) opts.push({ steps: [...(lake === 'utah' ? [{ t: 'Fishing rod', done: true }] : []), this.goal(`Catch ${name.replace('raw ', '')}`, id, n)], kind: 'place', key: 'fish:' + lake, x: s.x, z: s.z, text: `Catch ${n} ${name.replace('raw ', '')}`, say: T.fishing, arrive: T.pointFish, cost: this.dist(s.x, s.z) + n * 12 * (pool.filter((x) => this.lvl('fishing') >= x.lvl).length) });
     }
     // trees, bushes and rocks
     const nd = NODE_OF[id];
     if (nd && this.lvl(nd.skill) >= nd.lvl) {
       if (nd.tool && !P.bestTool(nd.tool)) {
         const t = this.obtain(TOOL_ITEM[nd.tool], 1, depth + 1);
-        if (t) opts.push({ ...t, tool: true, say: `${T.needTool(nd.tool === 'axe' ? 'axe' : 'pickaxe')} ${t.say}`, cost: t.cost + 40 });
+        if (t) opts.push({ ...t, tool: true, say: `${T.needTool(nd.tool === 'axe' ? 'axe' : 'pickaxe')} ${t.say}`, cost: t.cost + 40, steps: [...this.stepsOf(t), this.goal(`${nd.kind === 'rock' ? 'Mine' : 'Chop'} ${name}`, id, n)] });
       } else {
         const node = this.nearestNode(nd.kind, nd.type);
-        if (node) opts.push({ kind: 'node', key: `node:${nd.kind}:${nd.type}`, x: node.x, z: node.z, text: `${nd.kind === 'rock' ? 'Mine' : nd.tool ? 'Chop' : 'Pick'} ${n} ${name}`, say: `${T.foundNode(nodeLabel([nd.kind, nd.type]))} ${T.follow}`, arrive: T.arriveNode, cost: this.dist(node.x, node.z) + n * 6 });
+        if (node) opts.push({ steps: [...(nd.tool ? [{ t: nd.tool === 'axe' ? 'Axe' : 'Pickaxe', done: true }] : []), this.goal(`${nd.kind === 'rock' ? 'Mine' : nd.tool ? 'Chop' : 'Pick'} ${name}`, id, n)], kind: 'node', key: `node:${nd.kind}:${nd.type}`, x: node.x, z: node.z, text: `${nd.kind === 'rock' ? 'Mine' : nd.tool ? 'Chop' : 'Pick'} ${n} ${name}`, say: `${T.foundNode(nodeLabel([nd.kind, nd.type]))} ${T.follow}`, arrive: T.arriveNode, cost: this.dist(node.x, node.z) + n * 6 });
       }
     }
     // animals that drop it
@@ -141,10 +152,10 @@ export class Planner {
       const live = g.creatures.list.filter((c) => c.alive && !c.camp && ids.includes(c.defId)).sort((a, b) => this.dist(a.pos.x, a.pos.z) * (a.def.behavior === 'flee' ? 1 : 2) - this.dist(b.pos.x, b.pos.z) * (b.def.behavior === 'flee' ? 1 : 2))[0];
       const P2 = this.lvl('combat') || 1;
       if (live && this.dist(live.pos.x, live.pos.z) < 220 && (live.def.behavior === 'flee' || live.def.lvl <= P2 + 4)) {
-        opts.push({ kind: 'creature', key: 'hunt:' + id, creature: live, x: live.pos.x, z: live.pos.z, text: `Hunt ${lower(live.def.name)}s for ${n} ${name}`, say: `${T.huntFor(live.def.name)} ${T.dropsIt(name)}`, arrive: T.arriveCreature, cost: this.dist(live.pos.x, live.pos.z) * 1.3 + n * 25 });
+        opts.push({ steps: [this.goal(`Hunt ${lower(live.def.name)}s for ${name}`, id, n)], kind: 'creature', key: 'hunt:' + id, creature: live, x: live.pos.x, z: live.pos.z, text: `Hunt ${lower(live.def.name)}s for ${n} ${name}`, say: `${T.huntFor(live.def.name)} ${T.dropsIt(name)}`, arrive: T.arriveCreature, cost: this.dist(live.pos.x, live.pos.z) * 1.3 + n * 25 });
       } else {
         const easy = hunters.sort((a, b) => a[1].lvl - b[1].lvl)[0];
-        opts.push({ kind: 'tip', key: 'hunt:' + id, text: `Hunt ${lower(easy[1].name)}s for ${name}`, say: `${T.huntWhere(easy[1].name)} ${T.dropsIt(name)}`, cost: 400 + n * 25, hint: easy[0] });
+        opts.push({ steps: [this.goal(`Hunt ${lower(easy[1].name)}s for ${name}`, id, n)], kind: 'tip', key: 'hunt:' + id, text: `Hunt ${lower(easy[1].name)}s for ${name}`, say: `${T.huntWhere(easy[1].name)} ${T.dropsIt(name)}`, cost: 400 + n * 25, hint: easy[0] });
       }
     }
     // a shop you can afford
@@ -152,7 +163,7 @@ export class Planner {
     if (P.coins >= price && g.interiors?.houses) {
       const shops = g.interiors.houses.filter((h) => h.shop && h.town && stockFor(h.shop, h.town).includes(id));
       const h = this.nearest(shops.map((s) => ({ s, ...g.interiors.toWorld(s, 0, g.interiors.doorZ(s) + 0.9) })));
-      if (h) opts.push({ kind: 'place', key: 'shop:' + id, x: h.x, z: h.z, text: `Buy ${n === 1 ? an(name) : n} ${name} at the ${SHOP_KINDS[h.s.shop].name} in ${h.s.town.name}`, say: `${T.shopSells(SHOP_KINDS[h.s.shop].name)} ${T.inTown(h.s.town.name)}`, arrive: T.arriveShop, cost: this.dist(h.x, h.z) + 30 });
+      if (h) opts.push({ steps: [{ t: `Buy ${n === 1 ? an(name) : n} ${name} (${SHOP_KINDS[h.s.shop].name}, ${h.s.town.name})` }], kind: 'place', key: 'shop:' + id, x: h.x, z: h.z, text: `Buy ${n === 1 ? an(name) : n} ${name} at the ${SHOP_KINDS[h.s.shop].name} in ${h.s.town.name}`, say: `${T.shopSells(SHOP_KINDS[h.s.shop].name)} ${T.inTown(h.s.town.name)}`, arrive: T.arriveShop, cost: this.dist(h.x, h.z) + 30 });
     }
     // or make it
     if (RECIPES.some((r) => r.id === id) && depth < 4) {
@@ -161,6 +172,10 @@ export class Planner {
     }
     return opts.sort((a, b) => a.cost - b.cost)[0] || null;
   }
+
+  // a "get N of this" checklist line with live progress, e.g. "Catch carp 2/5"
+  goal(base, id, n) { const have = this.P.count(id); return { t: `${base} ${have}/${have + n}` }; }
+  stepsOf(o) { return o.steps || [{ t: o.text }]; }
 
   nearest(list) {
     let best = null, bd = Infinity;

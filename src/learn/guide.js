@@ -172,7 +172,7 @@ export class Guide {
     // ...and whenever the pack changes while she's working a plan (caught enough fish? off to the range), re-plan
     this.plan = new Planner(g);
     on('gather', () => this.replanSoon());
-    on('inventory', () => this.replanSoon());
+    on('inventory', () => { this._inv = (this._inv || 0) + 1; this.replanSoon(); });
     on('craft', () => this.replanSoon());
     // ---- getting around: a real path around walls (Skye flies along it; you just follow her)
     this.nav = new Nav(g);
@@ -298,8 +298,16 @@ export class Guide {
     return ideas.length ? pick(ideas) : { kind: 'quiz', subject: this.weakestSubject(), why: 'learn', text: 'Bonus quiz with Skye', say: T.bonusQuiz };
   }
 
-  // Where does a quest's current step happen?
+  // Where does a quest's current step happen? (plans carry a checklist; the quest's next step goes on the end)
   questTarget(id) {
+    const t = this._questTarget(id);
+    if (t?.steps) {
+      const Q = this.g.quests, nx = Q.def(id)?.steps[(Q.state[id]?.step ?? -1) + 1];
+      t.steps = [...t.steps, ...(nx?.text ? [{ t: nx.text }] : [])];
+    }
+    return t;
+  }
+  _questTarget(id) {
     const g = this.g, Q = g.quests, st = Q.curStep(id), q = Q.def(id);
     if (!st) return null;
     const P = g.player, p = g.controller.pos;
@@ -364,12 +372,21 @@ export class Guide {
       const n = this.questTarget(t.quest);
       if (!n) return;
       if (n.key && n.key === t.key) {                      // same plan: just move to the closest one (next tree, next rabbit)
+        if (cur) { cur.steps = n.steps; cur.text = n.text; }
         if (!cur) { this.target = { ...n, why: 'quest' }; this.lastPlan = { t: this.target, at: this.t }; this.arrived = false; this.minD = Infinity; }
         else if (n.x !== cur.x || n.z !== cur.z || n.creature !== cur.creature) { this.target = { ...n, why: cur.why }; this.lastPlan = { t: this.target, at: this.t }; this.arrived = false; this.minD = Infinity; }
         return;
       }
       this.go({ ...n, why: 'quest' });                     // the plan moved on: say what's next and lead there
     }, 450);
+  }
+  // the plan checklist for a quest, for the quest tracker when Skye isn't leading (recomputed at most every 2 s)
+  planSteps(id) {
+    const c = this._steps;
+    if (c && c.id === id && this.t - c.at < 2 && c.inv === this._inv) return c.steps;
+    const t = this.questTarget(id);
+    this._steps = { id, at: this.t, inv: this._inv, steps: t?.plan ? t.steps : null };
+    return this._steps.steps;
   }
   // what to do at a station where nothing can be made right now (shown in the crafting panel)
   stationHint(type) {
@@ -951,7 +968,7 @@ export class Guide {
   objective() {
     const tp = this.targetPos();
     if (!tp) return null;
-    return { title: this.study().active ? '📚 School · Skye' : '🐦 Skye’s trail', text: this.target.text, pos: { ...tp, y: this.g.terrain.heightAt(tp.x, tp.z), r: 4 }, main: false, guide: true };
+    return { title: this.study().active ? '📚 School · Skye' : '🐦 Skye’s trail', text: this.target.text, steps: this.target.steps, pos: { ...tp, y: this.g.terrain.heightAt(tp.x, tp.z), r: 4 }, main: false, guide: true };
   }
 
   renderHUD() {

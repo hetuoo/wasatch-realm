@@ -207,6 +207,14 @@ body.touch #chat { bottom: 200px; }
 .mfoot { padding: 8px 16px; font-size: 12px; opacity: .7; border-top: 2px solid #6a4a22; }
 .recipe { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 10px; background: rgba(0,0,0,.28); margin-bottom: 6px; }
 .recipe.off { opacity: .5; }
+.tsteps { list-style: none; margin: 5px 0 0; padding: 0; font-size: 13px; line-height: 1.35; }
+.tsteps li { display: flex; gap: 6px; opacity: .62; }
+.tsteps li i { font-style: normal; width: 14px; flex: none; text-align: center; }
+.tsteps li.done { opacity: .6; }
+.tsteps li.done span { text-decoration: line-through; text-decoration-color: rgba(255,255,255,.35); }
+.tsteps li.done i { color: #7fe08a; }
+.tsteps li.now { opacity: 1; font-weight: 700; }
+.tsteps li.now i { color: #ffd34d; }
 .skyehint { margin: 8px 12px 0; padding: 9px 11px; border-radius: 10px; background: rgba(90,170,240,.18); border: 1px solid rgba(120,190,255,.45); line-height: 1.4; }
 .skyehint .showme { margin-left: 6px; }
 .recipe .ic { font-size: 26px; width: 34px; text-align: center; }

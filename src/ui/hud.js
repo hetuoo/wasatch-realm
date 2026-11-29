@@ -106,13 +106,20 @@ export class HUD {
 
   updateTracker() {
     const o = this.g.quests.objective();
-    const key = o ? o.title + o.text + (o.timer != null ? Math.ceil(o.timer) : '') : '';
+    const key = o ? o.title + o.text + (o.timer != null ? Math.ceil(o.timer) : '') + JSON.stringify(o.steps || '') : '';
     if (key === this._trk) return;
     this._trk = key;
     if (!o) { this.tracker.style.display = 'none'; return; }
     this.tracker.style.display = 'block';
     const t = o.timer != null ? `<div class="timer ${o.timer < 60 ? 'urgent' : ''}">⏱ ${Math.floor(o.timer / 60)}:${String(Math.floor(o.timer % 60)).padStart(2, '0')}</div>` : '';
-    this.tracker.innerHTML = `<div class="tq ${o.main ? 'main' : ''}">${o.main ? '⭐ ' : ''}${o.title}</div><div class="ts">${o.text}</div>${t}`;
+    // Skye's plan as a checklist: done ✔, the thing to do now ▸, then what comes after
+    let list = '';
+    if (o.steps?.length > 1) {
+      const now = o.steps.findIndex((x) => !x.done);
+      const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+      list = `<ul class="tsteps">${o.steps.slice(0, 6).map((x, i) => `<li class="${x.done ? 'done' : i === now ? 'now' : ''}"><i>${x.done ? '✔' : i === now ? '▸' : '◻'}</i><span>${esc(x.t)}</span></li>`).join('')}</ul>`;
+    }
+    this.tracker.innerHTML = `<div class="tq ${o.main ? 'main' : ''}">${o.main ? '⭐ ' : ''}${o.title}</div>${list ? '' : `<div class="ts">${o.text}</div>`}${list}${t}`;
   }
 
   renderQuickPack() {

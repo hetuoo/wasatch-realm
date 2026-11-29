@@ -1,17 +1,18 @@
-// The Tacoma's radio: one real internet station per era, like car radio presets. 1-9 picks a station, 0 turns it off
-// (G is the Gear panel). Picked from the Radio Browser directory (radio-browser.info): all HTTPS, all audio/mpeg,
-// all checked to stream (2026-11-28). The sound comes from the truck: full in the cab, quieter and muffled when you
-// walk away, paused when you're far. Riding along online, you hear whatever the driver has on.
+// The Tacoma's radio: one real internet station per era, like car radio presets. 1-8 picks a station, 0 turns it off
+// (G is the Gear panel). All American (181.FM in Waynesboro, Virginia; GotRadio; WALM), all HTTPS audio/mpeg that
+// allow the in-game muffle (CORS). Each was checked by sampling what it was playing (2026-11-29): there's no good
+// American 2010s-only stream, so the last preset is 2010s hits and today's top 40 together.
+// The sound comes from the truck: full in the cab, quieter and muffled when you walk away, paused when you're far.
+// Riding along online, you hear whatever the driver has on.
 export const STATIONS = [
-  { era: '40s', name: 'Classic Vinyl HD', sub: 'big band, swing and crooners', url: 'https://icecast.walmradio.com:8443/classic' },
-  { era: '50s', name: '50s on Radio', sub: 'doo-wop, crooners, early rock and roll', url: 'https://0n-50s.radionetz.de/0n-50s.mp3' },
-  { era: '60s', name: '60s on Radio', sub: 'Motown, the Beatles, surf and soul', url: 'https://0n-60s.radionetz.de/0n-60s.mp3' },
-  { era: '70s', name: '70s on Radio', sub: 'disco, soft rock and soul', url: 'https://0n-70s.radionetz.de/0n-70s.mp3' },
-  { era: '80s', name: '80s on Radio', sub: 'synth pop, rock and new wave', url: 'https://0n-80s.radionetz.de/0n-80s.mp3' },
-  { era: '90s', name: '90s on Radio', sub: 'pop, grunge and R&B', url: 'https://0n-90s.radionetz.de/0n-90s.mp3' },
-  { era: '2000s', name: '2000s on Radio', sub: 'the hits of the 2000s', url: 'https://0n-2000s.radionetz.de/0n-2000s.mp3' },
-  { era: '2010s', name: '2010s on Radio', sub: 'the hits of the 2010s', url: 'https://0n-2010s.radionetz.de/0n-2010s.mp3' },
-  { era: 'Now', name: 'Power 181', sub: 'today’s top 40', url: 'https://listen.181fm.com/181-power_128k.mp3' },
+  { era: '40s', name: 'Classic Vinyl HD', sub: 'big band, swing and crooners (WALM, USA)', url: 'https://icecast.walmradio.com:8443/classic' },
+  { era: '50s', name: 'GotRadio The 50s', sub: 'Elvis, doo-wop and early rock and roll', url: 'https://pureplay.cdnstream1.com/6005_128.mp3' },
+  { era: '60s', name: 'Good Time Oldies', sub: 'girl groups, surf, Motown and the British Invasion (181.FM)', url: 'https://listen.181fm.com/181-goodtime_128k.mp3' },
+  { era: '70s', name: 'Super 70s', sub: 'soft rock, disco and soul (181.FM)', url: 'https://listen.181fm.com/181-70s_128k.mp3' },
+  { era: '80s', name: 'Awesome 80s', sub: 'synth pop, rock and new wave (181.FM)', url: 'https://listen.181fm.com/181-awesome80s_128k.mp3' },
+  { era: '90s', name: 'Star 90s', sub: 'pop, R&B and alternative (181.FM)', url: 'https://listen.181fm.com/181-star90s_128k.mp3' },
+  { era: '2000s', name: 'Party 181', sub: 'the hits of the 2000s (181.FM)', url: 'https://listen.181fm.com/181-party_128k.mp3' },
+  { era: '2010s–Now', name: 'Power 181', sub: '2010s hits and today’s top 40 (181.FM)', url: 'https://listen.181fm.com/181-power_128k.mp3' },
 ];
 const HEAR = 38;          // units: beyond this a parked truck's radio is silent
 const PAUSE = 70;         // ...and beyond this the stream stops (no data used for nothing)
@@ -23,13 +24,14 @@ export class Radio {
     this.playing = -1;                  // what's actually streaming right now
     this.el = null; this.web = null;    // <audio> and, when the station allows it, its WebAudio chain
     try { this.vol = parseFloat(localStorage.getItem('wasatch-radio-vol') ?? '0.7'); } catch { this.vol = 0.7; }
-    try { const c = parseInt(localStorage.getItem('wasatch-radio-ch') ?? '-1', 10); this.last = Number.isFinite(c) ? c : -1; } catch { this.last = -1; }
+    try { const c = parseInt(localStorage.getItem('wasatch-radio-ch') ?? '-1', 10); this.last = Number.isFinite(c) ? Math.min(c, STATIONS.length - 1) : -1; } catch { this.last = -1; }
     addEventListener('keydown', (e) => {
       if (!g.started || e.repeat || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
       const m = /^(?:Digit|Numpad)([0-9])$/.exec(e.code);
       if (!m || g.challenge?.open || g.dialogue?.npc || g.ui?.modal) return;   // numbers answer questions / pick replies there
       if (!g.garage.cur || g.garage.cur.spec.kind !== 'truck') return;
       const n = +m[1];
+      if (n > STATIONS.length) return;
       this.set(n === 0 ? -1 : n - 1);
       e.preventDefault();
     });

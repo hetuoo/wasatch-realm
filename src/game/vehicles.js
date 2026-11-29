@@ -441,7 +441,7 @@ export const SPECS = {
     tune: { accel: 32, brake: 52, reverse: 16, top: 61, topDirt: 53, topBoost: 84, boostAccel: 36, grip: 9, gripDirt: 6.5, gripDrift: 1.3, turn: 2.2, climb: 0.75, mph: 2.0 },
     seat: TRUCK.seat, cam: { dist: 13.5, focus: 2.3 }, collide: { offs: [1.75, -1.8, 0], r: [1.1, 1.1, 1.05] }, door: 2.1, getOut: 6, fells: true,
     prompt: 'Get in your Tacoma', sub: '2025 · Underground grey', arrive: 'Your Tacoma pulls up.',
-    keys: [['W', 'S', 'gas · brake'], ['A', 'D', 'steer'], ['Space', 'drift'], ['Shift', 'boost'], ['F', 'horn'], ['1-9', 'radio'], ['E', 'get out']], touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
+    keys: [['W', 'S', 'gas · brake'], ['A', 'D', 'steer'], ['Space', 'drift'], ['Shift', 'boost'], ['F', 'horn'], ['1-8', 'radio'], ['E', 'get out']], touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
   },
   bike: {
     kind: 'bike', name: 'bike', K: (size) => clamp(size / 0.93, 0.85, 1.35) * 1.3, build: (o) => buildBike(o.color), wheelbase: 0.54, track: 0, R: 0.36,

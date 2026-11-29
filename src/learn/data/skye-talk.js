@@ -120,6 +120,12 @@ export const T = {
   cuLetsLook: 'Let’s look again.',
   cuCountWithMe: 'Let’s count it together!',
   cuStreak: 'Three happy customers in a row! You’re a natural shopkeeper!',
+  // ---- notes you act on, clue hunts (learn/do/notes.js)
+  ntRead: 'What does the note say? Press L to read it again.',
+  ntClue: 'Where does the clue point? Press L to read it again.',
+  ntReread: 'Read it again slowly. Every word matters!',
+  ntLead: 'Let’s go together. Follow me!',
+  ntTryHint: 'Want a hint? Press L and tap the light bulb.',
   // ---- the rune doors (learn/do/runes.js): every prompt is said out loud
   rnFindLetter: (L) => `Find the letter ${L}.`,
   rnStartsWith: (L) => `Which picture starts with ${L}?`,

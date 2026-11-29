@@ -96,6 +96,7 @@ export class Dialogue {
     if (!n) return;
     const opts = [];
     for (const q of g.quests.available(def.id)) opts.push({ label: `${q.main ? '⭐' : '❗'} ${q.title}`, cls: q.main ? 'main' : 'quest', fn: () => this.offer(q) });
+    for (const o of g.notes?.dialogueOptions(n) || []) opts.push({ ...o, cls: 'quest' });   // a note to deliver (learn/do/notes.js)
     for (const s of g.quests.stepsFor(def.id)) {
       if (!s.ready) opts.push({ label: `❓ ${s.quest.title}`, cls: 'quest', fn: () => {
         const have = g.player.count(s.step.item);

@@ -371,6 +371,8 @@ export class Guide {
       case 'study': { const s = this.suggest('science', { only: 'study' }); return s ? { ...s, quest: id } : { kind: 'tip', text: st.text, say: T.studyAny, quest: id }; }
       case 'lore': { const s = this.suggest('reading', { only: 'stone' }); return s ? { ...s, quest: id } : null; }
       case 'errand': return this.stationT('board', st.text, id);
+      // a note or a clue: Skye won't give the answer away (that IS the reading); she leads only after the 3rd hint
+      case 'note': case 'clue': return { kind: 'tip', text: st.text, say: st.type === 'clue' ? T.ntClue : T.ntRead, quest: id };
       default: return null;
     }
   }

@@ -28,6 +28,7 @@ import { FORGE } from './learn/do/forge.js';
 import { ORCHARD, OrchardField } from './learn/do/orchard.js';
 import { BRIDGE } from './learn/do/bridge.js';
 import { RUNES } from './learn/do/runes.js';
+import { Notes } from './learn/do/notes.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -209,6 +210,7 @@ async function boot() {
   g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
   g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES });   // ...and the forge, the orchard, the footbridge
   g.orchardField = new OrchardField(g);   // the trees you planted for Hal, growing
+  g.notes = new Notes(g);   // notes you act on, clue hunts
   g.world = new LearnWorld(g);
   g.onPathLevel = (s, l) => g.world.onPathLevel(s, l);
   g.learner = new Learner({ id: 'none', grade: 2, settings: {} });
@@ -265,7 +267,7 @@ async function boot() {
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
   g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
-    || g.freeMouse || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
+    || g.freeMouse || g.notes?.open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
   g.title = new Title(g);
@@ -376,6 +378,7 @@ async function boot() {
     g.crafting.candidates(p.x, p.z, out);
     g.bosses.candidates(p.x, p.z, out);
     g.bigfootCountry.candidates(p.x, p.z, out);
+    g.notes.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
     g.garage.candidates(p.x, p.z, out);
     g.net.candidates(p.x, p.z, out);
@@ -672,6 +675,7 @@ async function boot() {
     g.counter.update(dt);
     g.mouseWatch();
     g.orchardField.update();
+    g.notes.update();
     const p = view;
     veg.update(p.x, p.z);
     terrain.updateLOD(p.x, p.z);

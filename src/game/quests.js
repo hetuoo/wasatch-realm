@@ -81,6 +81,7 @@ export class Quests {
     s.stepStart = performance.now() / 1000;
     if (!st) return;
     if (st.timeLimit) this.g.hud.chat(`You have ${Math.round(st.timeLimit / 60)} minutes!`, 'warn');
+    this.g.notes?.onStepStart(id, st, s);   // a note to act on / a clue to solve (learn/do/notes.js)
   }
 
   advance(id) {

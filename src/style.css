@@ -1431,3 +1431,16 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .rn-tile b { font: 900 26px Figtree; color: #3a2e58; } .rn-tile span { font-size: 34px; } .rn-tile.pic { min-width: 72px; height: 72px; }
 .rn-tile.on { border-color: #7a4ad8; background: #e4d8ff; transform: translateY(-2px); } .rn-tile.used { opacity: .3; pointer-events: none; }
 .rn-tile.dim { opacity: .35; } .rn-tile.glow { box-shadow: 0 0 0 4px #ffd84a, 0 4px 0 #a898d0; }
+
+/* ---- notes and clues (learn/do/notes.js) ---- */
+#note { position: fixed; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center; background: rgba(10,8,5,.35); }
+#note.on { display: flex; }
+.nt-paper { width: min(560px, 92vw); padding: 22px 26px 16px; border-radius: 6px; color: #3a2a14; transform: rotate(-1deg);
+  background: linear-gradient(#fbf3dc, #efe0bc); box-shadow: 0 20px 60px rgba(0,0,0,.55), inset 0 0 40px rgba(150,110,50,.25); font-family: 'Zilla Slab', serif; }
+#note.clue .nt-paper { background: linear-gradient(#f3e8c8, #e2cfa0); border: 2px dashed #a8864a; }
+.nt-head { font: 800 15px Figtree, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #8a6a3a; }
+.nt-text { font-size: 25px; line-height: 1.4; margin: 12px 0 16px; } .nt-text.lit { background: linear-gradient(transparent 60%, rgba(255,216,74,.55) 0); }
+.nt-btns { display: flex; gap: 8px; flex-wrap: wrap; } .nt-btns button { border: 0; border-radius: 12px; padding: 10px 14px; font: 800 16px Figtree; cursor: pointer; }
+.nt-hear { background: #e2eef8; color: #2a4a6a; } .nt-hint { background: #fff4c8; color: #6b4a1f; } .nt-ok { background: #4caf50; color: #fff; margin-left: auto; }
+.nt-ok kbd { font: 800 12px Figtree; background: rgba(0,0,0,.2); border-radius: 5px; padding: 1px 5px; margin-left: 4px; }
+.nt-paper small { display: block; margin-top: 10px; font: 600 12px Figtree; color: #8a6a3a; }

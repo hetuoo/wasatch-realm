@@ -101,6 +101,30 @@ export const QUESTS = [
     rewards: { coins: 50, items: { scone: 2 } },
   },
   {
+    id: 'notes1', title: 'Market Deliveries', giver: 'hollis', tier: 'Path of Lore', path: 'reading', requires: ['first_steps'],
+    offer: ['Market day, and my legs are done! I’ve written out three deliveries. Read each note carefully: I don’t write who things are for by name, I write what they do.', 'Every note is a little puzzle. Read it, then do exactly what it says.'],
+    accept: 'Here’s the first note. Press L if you want to read it again.',
+    steps: [
+      { type: 'note', text: 'Do what Hollis’s first note says (L to read it)' },
+      { type: 'note', text: 'Do what the second note says (L to read it)' },
+      { type: 'note', text: 'Do what the third note says (L to read it)' },
+      { type: 'talk', npc: 'hollis', text: 'Tell Hollis the deliveries are done', say: ['Every one of them, right where it belonged! You read like a scholar.', 'Come back tomorrow. There’s always more to deliver.'] },
+    ],
+    rewards: { coins: 60, items: { scone: 2 } },
+  },
+  {
+    id: 'hunt1', title: 'The Wayfinder’s Treasure', giver: 'wren', tier: 'Path of Wayfinding', path: 'social', requires: ['first_steps'],
+    offer: ['My grandmother hid a box of old Bonneville silver somewhere in this land, and left three riddles to find it.', 'Each riddle is about a real place. Read it, think about what you know, and go there!'],
+    accept: 'Here’s the first riddle. Press L to read it again any time.',
+    steps: [
+      { type: 'clue', text: 'Solve the first riddle and go there (L to read it)' },
+      { type: 'clue', text: 'Solve the second riddle (L to read it)' },
+      { type: 'clue', last: true, text: 'Solve the last riddle and find the treasure (L)' },
+      { type: 'talk', npc: 'wren', text: 'Tell Wren you found the treasure', say: ['You found Grandmother’s silver! I knew you could read a riddle AND a map.', 'Keep a coin for luck. And there are more riddles where those came from.'] },
+    ],
+    rewards: { coins: 80, xp: { foraging: 200 } },
+  },
+  {
     id: 'lo_runes', title: 'The Sealed Archive', giver: 'ingrid', tier: 'Path of Lore', path: 'reading', requires: ['first_steps'],
     offer: ['Oh, you’ve come at a good time. The old archive doors are sealed with RUNES. Letters and words, carved in stone.', 'The right letter, the right word, and the door opens. Skye can read every rune out loud for you.'],
     accept: 'Stand right here by me. The first door is the easy one.',

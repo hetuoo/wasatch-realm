@@ -660,6 +660,7 @@ async function boot() {
 
     g.hud.update(dt, g.controller, g.sky);
     g.overlay.update(dt);
+    if (g._newRatio) { renderer.setPixelRatio(g._newRatio); renderer.setSize(innerWidth, innerHeight); g.post.setSize(innerWidth, innerHeight); g._newRatio = 0; }
     g.post.render(g.room ? 0 : night);   // indoors is lamplight, not moonlight: no night bloom / wash-out
 
     saveTimer += dt;
@@ -674,7 +675,9 @@ async function boot() {
         if (f < 50 && r > minR + 0.01) { r = Math.max(minR, r - 0.15); g._good = 0; }
         else if (f > 58) { if (++g._good >= 6 && r < maxR - 0.01) { r = Math.min(maxR, r + 0.1); g._good = 0; } }
         else g._good = 0;
-        if (Math.abs(r - renderer.getPixelRatio()) > 0.001) { renderer.setPixelRatio(r); renderer.setSize(innerWidth, innerHeight); g.post.setSize(innerWidth, innerHeight); }
+        // applied just before the next draw, never after one: resizing wipes the canvas, and a wiped canvas left on
+        // screen until the next frame showed the page background for a moment (a brief white flash)
+        if (Math.abs(r - renderer.getPixelRatio()) > 0.001) g._newRatio = r;
       }
     }
     requestAnimationFrame(frame);

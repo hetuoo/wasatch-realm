@@ -70,10 +70,12 @@ export class Dialogue {
   runDoStep(ready) {
     const g = this.g, st = ready.step, n = this.npc;
     this.close();
-    if (st.activity === 'counter') g.counter.start({ npc: n, count: st.count || 4, ctx: 'quest:' + ready.quest.id, onDone: () => {
+    const onDone = () => {
       g.quests.runTalkStep(ready.quest.id);
       if (st.after) g.hud.chat(`${n.def.name.split(' ').pop()}: "${st.after}"`, 'quest');
-    } });
+    };
+    if (st.activity === 'counter') g.counter.start({ npc: n, count: st.count || 4, ctx: 'quest:' + ready.quest.id, onDone });
+    else g.workshop.start({ kind: st.activity, npc: n, count: st.count || 3, ctx: 'quest:' + ready.quest.id, onDone });
   }
 
   runLearnStep(ready) {
@@ -109,6 +111,8 @@ export class Dialogue {
     }
     if (def.role === 'merchant' || def.role === 'fisher') opts.push({ label: '🛒 Trade', fn: () => { this.close(); g.ui.openShop(n.town, def.name); } });
     // once you've minded Hollis's stall for the quest, you can take another shift any time (it counts as school)
+    if (def.id === 'brann' && g.quests.isDone('rk2') && !g.adventure) opts.push({ label: '⚒️ Help at the forge', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'forge', npc, count: 4, ctx: 'forge' }); } });
+    if (def.id === 'hal' && g.quests.isDone('orchard') && !g.adventure) opts.push({ label: '🌳 Plant trees with Hal', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'orchard', npc, count: 3, ctx: 'orchard' }); } });
     if (def.id === 'hollis' && g.quests.isDone('rk1') && !g.adventure) opts.push({ label: '🪙 Mind the stall', fn: () => { const npc = this.npc; this.close(); g.counter.start({ npc, count: 5, ctx: 'stall' }); } });
     if (def.role === 'banker') opts.push({ label: '🏦 Open my bank', fn: () => { this.close(); g.ui.openBank(); } });
     if (ROLE_TIPS[def.role]) opts.push({ label: '💡 Any advice?', fn: () => {

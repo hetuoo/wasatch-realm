@@ -84,8 +84,8 @@ export const QUESTS = [
     offer: ['The miners of Alta ordered ten pickaxes, and the Citadel wants swords, and I’ve lost count of all of it!', 'You’ve got a head for numbers. Help me plan the order?'],
     accept: 'Grab a stool by the anvil.',
     steps: [
-      { type: 'learn', npc: 'brann', skills: ['m.multdiv', 'm.patterns'], count: 3, intro: 'Groups of bars, rows of swords... help me count them.', text: 'Plan the forge order with Brann' },
-      { type: 'learn', npc: 'brann', skills: ['m.measure', 'm.shapes'], count: 3, intro: 'Now the measuring. Handles, blades, the shed floor...', text: 'Measure everything with Brann' },
+      { type: 'do', activity: 'forge', npc: 'brann', skills: ['m.multdiv'], count: 4, say: ['Orders on the board, bars in the rack. You stack, I hammer.', 'Get the count right. Too few and something goes out half-made. Too many and that’s my money in the scrap pile.'], text: 'Fill 4 forge orders with Brann', after: 'Good hands, good head. Now come see the footbridge out back.' },
+      { type: 'do', activity: 'bridge', npc: 'brann', skills: ['m.place', 'm.measure'], count: 3, say: ['The footbridge over the creek out back has holes in it. Planks are in the shed: long ones and little ones.', 'Measure twice, nail once.'], text: 'Fix the footbridge behind the smithy' },
     ],
     rewards: { coins: 40, items: { bar_bronze: 4 }, xp: { smithing: 150 } },
   },
@@ -386,6 +386,7 @@ export const QUESTS = [
     steps: [
       { type: 'gather', item: 'apple', count: 12, text: 'Pick 12 apples (Foraging 5)' },
       { type: 'deliver', npc: 'hal', item: 'apple', count: 12, text: 'Bring 12 apples to Hal in Santaquin', say: ['A dozen! You’re the core of this operation. Sorry. I’m not sorry.'] },
+      { type: 'do', activity: 'orchard', npc: 'hal', skills: ['m.patterns', 'm.shapes'], count: 3, say: ['Now let’s plant some new trees so there are apples for years. Saplings are in the cart.', 'Neat rows, mind. An orchard is a grid.'], text: 'Plant new trees with Hal', after: 'They’ll grow, you watch. Come back and see them.' },
     ],
     rewards: { coins: 120, xp: { foraging: 500 } },
   },

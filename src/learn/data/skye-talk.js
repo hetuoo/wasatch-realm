@@ -119,6 +119,10 @@ export const T = {
   cuLetsLook: 'Let’s look again.',
   cuCountWithMe: 'Let’s count it together!',
   cuStreak: 'Three happy customers in a row! You’re a natural shopkeeper!',
+  // ---- workshops (learn/do/workshop.js)
+  wsEmpty: 'Give it a try first. Then press the green button!',
+  wsStreak: 'Three in a row! You’re a natural!',
+  orGrow: 'Your trees are in the ground! Come back in a few days to see them grow.',
   // ---- Bigfoot country (game/bigfoot-country.js, game/boss.js)
   bfKnockBack: 'Did you hear that?! Something knocked back!',
   bfThatWay: 'It came from that way!',

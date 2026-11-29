@@ -23,6 +23,10 @@ import { UI } from './ui/panels.js';
 import { Overlay } from './ui/overlay.js';
 import { ChallengeUI } from './ui/challenge.js';
 import { ShopCounter } from './learn/do/counter.js';
+import { Workshop } from './learn/do/workshop.js';
+import { FORGE } from './learn/do/forge.js';
+import { ORCHARD, OrchardField } from './learn/do/orchard.js';
+import { BRIDGE } from './learn/do/bridge.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -201,6 +205,8 @@ async function boot() {
   g.SUBJECTS = SUBJECTS;
   g.challenge = new ChallengeUI(g);
   g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
+  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE });   // ...and the forge, the orchard, the footbridge
+  g.orchardField = new OrchardField(g);   // the trees you planted for Hal, growing
   g.world = new LearnWorld(g);
   g.onPathLevel = (s, l) => g.world.onPathLevel(s, l);
   g.learner = new Learner({ id: 'none', grade: 2, settings: {} });
@@ -644,6 +650,7 @@ async function boot() {
     interact();
     g.particles.update(dt);
     g.counter.update(dt);
+    g.orchardField.update();
     const p = view;
     veg.update(p.x, p.z);
     terrain.updateLOD(p.x, p.z);

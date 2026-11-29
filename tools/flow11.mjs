@@ -62,7 +62,9 @@ const setup = await ev(() => {
   }
   game.controller.teleport(start.x, start.z);
   game.guide.go({ kind: 'place', why: 'test', x: tw.x, z: tw.z, text: 'Middle of Provo', say: 'Follow me!' });
-  return { start, tw: { x: tw.x, z: tw.z }, straightBlocked: !nav.clear(start, { x: tw.x, z: tw.z }) };
+  // (the middle of Provo is inside the keep: Skye leads to the nearest open spot, so walk to where SHE is going)
+  const t = game.guide.target;
+  return { start, tw: { x: t.x, z: t.z }, straightBlocked: !nav.clear(start, { x: tw.x, z: tw.z }) };
 });
 check('a wall is in the way of the straight line', setup.straightBlocked);
 await wait(600);

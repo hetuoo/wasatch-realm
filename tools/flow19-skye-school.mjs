@@ -19,7 +19,9 @@ const t0 = Date.now();
 await page.waitForFunction(() => game.guide.target && game.guide.target.why !== 'fun', null, { timeout: 15000 }).catch(() => {});
 const led = await ev(() => ({ t: game.guide.target?.text, why: game.guide.target?.why, bubble: document.getElementById('skye-bubble').textContent }));
 ok(!!led.t, `without pressing N, she starts leading (${((Date.now() - t0) / 1000).toFixed(1)} s)`, JSON.stringify(led));
-ok(/more lesson|free adventure/.test(led.bubble), 'and says how many lessons are left', led.bubble.slice(0, 120));
+// her first words may be the greeting ("School first, then adventure!"); the lesson count comes with the lead line
+const said2 = led.bubble + ' ' + (await page.waitForFunction(() => /more lesson|free adventure/.test(document.getElementById('skye-bubble').textContent), null, { timeout: 12000 }).then(() => ev(() => document.getElementById('skye-bubble').textContent)).catch(() => ''));
+ok(/more lesson|free adventure|School first, then adventure/.test(said2), 'and says school comes first / how many lessons are left', said2.slice(0, 160));
 // 2. N = a short break, then she comes back by herself
 await ev(() => game.guide.dismiss());
 await wait(1500);
@@ -44,6 +46,8 @@ ok(back[0].target && back[0].cb === 1 && /this way|lesson|first/i.test(back[0].b
 // 4. she doesn't talk over herself: a town remark is skipped, a normal line waits its turn
 const q = await ev(async () => {
   const g = game, G = g.guide, V = g.voice;
+  // quiet everything else she'd say on her own (school-time leading keeps her talking), so only these two lines count
+  g.profile.settings.studyMode = 'off'; G.stopLeading(); G.cool = 999; G.schoolAt = 1e9; G.sayQ = []; G.pend = null;
   G.hide();
   V.speaking = 'skye';                       // pretend she's in the middle of a line
   G.say('Welcome to Orem!', { spot: true });

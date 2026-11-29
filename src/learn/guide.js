@@ -562,6 +562,14 @@ export class Guide {
       }
     }
     this.final = null;
+    // a destination inside something solid (a town's middle is the keep in Provo): lead to the nearest spot you can
+    // actually stand on, or you'd walk into the wall and never arrive
+    if (n.x != null && !n.npc && !n.creature && !this.nav.free(n.x, n.z)) {
+      search: for (let r = 2; r < 30; r += 1.5) for (let a = 0; a < Math.PI * 2; a += 0.3) {
+        const x = n.x + Math.cos(a) * r, z = n.z + Math.sin(a) * r;
+        if (this.nav.free(x, z)) { n = { ...n, x, z }; break search; }
+      }
+    }
     this.target = n;
     if (n.plan) this.lastPlan = { t: n, at: this.t };
     this.arrived = false; this.minD = Infinity; this.callbacks = 0;

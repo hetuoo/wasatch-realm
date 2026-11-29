@@ -29,6 +29,7 @@ import { ORCHARD, OrchardField } from './learn/do/orchard.js';
 import { BRIDGE } from './learn/do/bridge.js';
 import { RUNES } from './learn/do/runes.js';
 import { Notes } from './learn/do/notes.js';
+import { Team } from './game/team.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -239,6 +240,7 @@ async function boot() {
   g.guide = new Guide(g);
   g.spark = new Spark(g);
   g.net = new Net(g);
+  g.team = new Team(g);   // co-op teams (game/team.js)
   g.sparkUI = new SparkUI(g);
   g.pad = new Gamepad(g);
   g.garage = new Garage(g);
@@ -267,7 +269,7 @@ async function boot() {
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
   g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
-    || g.freeMouse || g.notes?.open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
+    || g.freeMouse || g.notes?.open || g.team?.asking_open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
   g.title = new Title(g);
@@ -543,6 +545,12 @@ async function boot() {
       <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>` : ''}
       <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>${on && n.remotes.size ? `<h4>Go to</h4><div class="row">${[...n.remotes.values()].map((r) => `<button data-go="${r.id}"></button>`).join('')}</div>` : ''}`;
     sayBox.querySelectorAll('[data-go]').forEach((b) => { b.textContent = '📍 ' + (n.remotes.get(+b.dataset.go)?.name || ''); b.onclick = () => { n.goTo(+b.dataset.go); closeSay(); }; });
+    // team up (co-op, game/team.js): ask someone to join your team
+    const others = [...n.remotes.values()].filter((r) => !n.team.has(r.id));
+    if (on && others.length) {
+      sayBox.insertAdjacentHTML('beforeend', `<h4>Team up</h4><div class="row">${others.map((r) => `<button data-team="${r.id}"></button>`).join('')}</div>`);
+      sayBox.querySelectorAll('[data-team]').forEach((b) => { b.textContent = '🤝 ' + (n.remotes.get(+b.dataset.team)?.name || ''); b.onclick = () => { n.invite(+b.dataset.team); g.hud.chat(`🤝 You asked ${n.remotes.get(+b.dataset.team)?.name} to team up.`, 'dim'); closeSay(); }; });
+    }
     sayBox.classList.add('on');
     g.sayOpen = true;               // releasing the mouse for the menu must not pause the game
     document.exitPointerLock?.();

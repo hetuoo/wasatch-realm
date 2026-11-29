@@ -56,7 +56,10 @@ function cleanTag(o) {
   const st = ['school', 'free', 'adv'].includes(o.s) ? o.s : null;
   const lv = Number.isInteger(o.lv) && o.lv >= 0 && o.lv < 100 ? o.lv : null;
   const dn = Number.isInteger(o.dn) && o.dn >= 0 && o.dn <= 100 ? o.dn : null, of = Number.isInteger(o.of) && o.of > 0 && o.of <= 100 ? o.of : null;
-  return st ? { s: st, lv, dn, of } : null;
+  // the quest they're on, as an id and a step number only (each game shows its own text for it: nothing typed)
+  const qid = typeof o.qid === 'string' && /^[a-z0-9_]{1,24}$/.test(o.qid) ? o.qid : null;
+  const qs = qid && Number.isInteger(o.qs) && o.qs >= 0 && o.qs < 40 ? o.qs : null;
+  return st ? { s: st, lv, dn, of, qid, qs } : null;
 }
 const cleanName = (s) => String(s || '').replace(/[^\p{L}\p{N} '\-]/gu, '').trim().slice(0, 18) || 'Adventurer';
 
@@ -142,6 +145,31 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
         // voice: 16+ only. `voice` = joined the voice mesh (can hear and be heard); `talk` = holding push-to-talk
         case 'voice': if (me.grown) { me.voice = !!m.on; broadcast({ t: 'voice', id: me.id, on: me.voice }, me, grownOnly); } break;
         case 'talk': if (me.grown && me.voice) broadcast({ t: 'talk', id: me.id, on: !!m.on }, me, grownOnly); break;
+        // teams (up to 4): invite, accept, leave; and "I finished this step" passed on to the team. No text, ever:
+        // just ids and quest step numbers, so kids can team up safely.
+        case 'party': {
+          const roster = (pid) => { const ids = [...players.values()].filter((p) => p.party === pid).map((p) => p.id); for (const id of ids) send(players.get(id).ws, { t: 'party', e: 'roster', members: ids }); return ids; };
+          const leave = () => { const pid = me.party; if (!pid) return; me.party = null; send(ws, { t: 'party', e: 'roster', members: [] }); const left = roster(pid); if (left.length === 1) { players.get(left[0]).party = null; roster(pid); send(players.get(left[0]).ws, { t: 'party', e: 'roster', members: [] }); } };
+          if (m.e === 'invite') {
+            const to = players.get(+m.to);
+            if (!to || to === me || (me.party && me.party === to.party)) return;
+            (to.invites ||= new Map()).set(me.id, Date.now());
+            send(to.ws, { t: 'party', e: 'invite', from: me.id });
+          } else if (m.e === 'accept') {
+            const from = players.get(+m.from), at = me.invites?.get(+m.from);
+            if (!from || !at || Date.now() - at > 120000) return;
+            me.invites.delete(+m.from);
+            const pid = from.party || from.id;
+            if ([...players.values()].filter((p) => p.party === pid).length >= 4) return send(ws, { t: 'party', e: 'full' });
+            if (me.party && me.party !== pid) leave();
+            from.party = pid; me.party = pid;
+            roster(pid);
+          } else if (m.e === 'leave') leave();
+          else if (m.e === 'step' && me.party && typeof m.quest === 'string' && /^[a-z0-9_]{1,24}$/.test(m.quest) && Number.isInteger(m.step) && m.step >= 0 && m.step < 40) {
+            for (const p of players.values()) if (p !== me && p.party === me.party) send(p.ws, { t: 'party', e: 'step', from: me.id, quest: m.quest, step: m.step });
+          }
+          break;
+        }
         case 'rtc': {                                  // WebRTC signalling, between two grown players only
           if (!me.grown) return;
           const to = players.get(+m.to);
@@ -153,8 +181,14 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
     ws.on('close', () => {
       clearInterval(rate);
       if (!me) return;
+      const pid = me.party;
       players.delete(me.id);
       broadcast({ t: 'leave', id: me.id });
+      if (pid) {   // the team carries on without them (a team of one is no team)
+        const ids = [...players.values()].filter((p) => p.party === pid).map((p) => p.id);
+        if (ids.length === 1) players.get(ids[0]).party = null;
+        for (const id of ids) send(players.get(id).ws, { t: 'party', e: 'roster', members: ids.length === 1 ? [] : ids });
+      }
       log(`[mp] -${me.name} (${players.size})`);
     });
     ws.on('error', () => {});

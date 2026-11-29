@@ -312,8 +312,9 @@ export class HUD {
         let dx = (r.pos.x - ctrl.pos.x) * scale2, dz = (r.pos.z - ctrl.pos.z) * scale2;
         const l = Math.hypot(dx, dz), lim = S / 2 - 7;
         if (l > lim) { dx *= lim / l; dz *= lim / l; }
-        ctx.fillStyle = '#5ab4ff'; ctx.strokeStyle = '#0d2a44'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(dx, dz, 4.5, 0, 7); ctx.fill(); ctx.stroke();
+        const mate = this.g.net.team?.has(r.id);   // teammates in gold
+        ctx.fillStyle = mate ? '#ffd34d' : '#5ab4ff'; ctx.strokeStyle = mate ? '#5a3a00' : '#0d2a44'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(dx, dz, mate ? 6 : 4.5, 0, 7); ctx.fill(); ctx.stroke();
       }
       const o = this.g.quests.objective();
       if (o && o.pos) {

@@ -84,9 +84,11 @@ export class Quests {
     this.g.notes?.onStepStart(id, st, s);   // a note to act on / a clue to solve (learn/do/notes.js)
   }
 
-  advance(id) {
+  advance(id, fromTeam = false) {
     const s = this.state[id], q = this.def(id);
     if (!s || !q) return;
+    const done = q.steps[s.step];
+    if (!fromTeam && done) this.g.team?.stepDone(id, s.step, done.type);   // your team on the same step does it too
     s.step++;
     if (s.step >= q.steps.length) { this.complete(id); return; }
     this.onStepStart(id);

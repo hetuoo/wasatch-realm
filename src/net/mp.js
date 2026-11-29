@@ -146,6 +146,7 @@ export class Net {
   constructor(g) {
     this.g = g;
     this.ws = null; this.world = null; this.me = null; this.remotes = new Map();
+    this.team = new Set();   // teammates' ids (learn: game/team.js)
     this.tags = document.createElement('div'); this.tags.id = 'mp-tags'; document.body.appendChild(this.tags);
     this.sendT = 0; this.lastSent = null; this.t0 = performance.now();
     this.peers = new Map();             // id -> { pc, audio, src, panner, gain }
@@ -216,6 +217,7 @@ export class Net {
       case 'voice': { const r = this.remotes.get(m.id); if (r) { r.voice = m.on; r.tag.classList.toggle('mic', m.on); if (!m.on) r.tag.classList.remove('talking'); } this.syncPeers(); break; }
       case 'rtc': this.onRtc(m.from, m.d); break;
       case 'fire': this.g.crafting.spawnFire(m.x, m.z, m.left, true); break;
+      case 'party': this.g.team?.onMessage(m); break;
       case 'time': {
         const s = this.g.sky; let d = m.hour - s.hour; d = ((d % 24) + 36) % 24 - 12;
         if (m.skip || Math.abs(d) > 0.05) s.hour = m.hour;
@@ -251,9 +253,11 @@ export class Net {
   }
   myTag() {
     const g = this.g, L = g.learner;
-    if (g.adventure || !L) return { s: 'adv' };
+    const Q0 = g.quests, q0 = Q0?.tracked && Q0.state[Q0.tracked]?.status === 'active' ? Q0.tracked : null;
+    if (g.adventure || !L) return { s: 'adv', qid: q0, qs: q0 ? Q0.state[q0].step : null };
     const tr = L.trail(), st = g.guide?.study?.();
-    return { s: st?.active ? 'school' : 'free', lv: L.scholarLevel, dn: tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of: tr.reduce((a, t) => a + t.goal, 0) };
+    const Q = g.quests, qid = Q?.tracked && Q.state[Q.tracked]?.status === 'active' ? Q.tracked : null;
+    return { s: st?.active ? 'school' : 'free', lv: L.scholarLevel, dn: tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of: tr.reduce((a, t) => a + t.goal, 0), qid, qs: qid ? Q.state[qid].step : null };
   }
   placeTags() {
     const cam = this.g.camera, W = innerWidth, H = innerHeight;
@@ -315,6 +319,12 @@ export class Net {
   }
 
   // jump next to another player (the say menu's "Go to" buttons); the next state update is flagged as a teleport
+  // teams (game/team.js does the rest)
+  invite(id) { this.send({ t: 'party', e: 'invite', to: id }); }
+  acceptInvite(id) { this.send({ t: 'party', e: 'accept', from: id }); }
+  leaveTeam() { this.send({ t: 'party', e: 'leave' }); }
+  teamStep(quest, step) { if (this.team.size) this.send({ t: 'party', e: 'step', quest, step }); }
+
   goTo(id) {
     const r = this.remotes.get(id), g = this.g;
     if (!r) return false;

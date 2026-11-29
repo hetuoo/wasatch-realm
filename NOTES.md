@@ -151,6 +151,12 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
 - Online: position jumps >12 units are flagged as teleports; the server catches up at top speed instead of freezing a
   player who moved too far in one tick (before: anyone who jumped 14-60 units looked frozen to everyone else).
 
+## Skye leading (2026-11-28)
+- N is on/off: while she leads or counts down, N stops her (guide.dismiss()); otherwise N leads (Shift+N: something else).
+- Walking/driving clearly elsewhere (30 units further from the target than the closest you got) stops her too.
+- Either way she won't start leading by herself for 3 minutes (cool = 180), Study Time included. The ✕ Stop and
+  "Not now" buttons do the same. Turning auto-leading off for good: parent dashboard "Skye moves on…" or Skye = Light.
+
 ## Voices
 - Skye, the read-along narrator and the story narrator use **Chatterbox** (Resemble AI, MIT, free + local):
   `tools/chatterbox_server.py` on :8790, venv `~/.local/share/wasatch/chatterbox` (Python 3.12, torch 2.6 cu124,

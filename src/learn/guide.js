@@ -41,8 +41,9 @@ export const SKYE_LINES = {
   studyBlock: ['That’s for after Study Time! Let’s finish our learning first, then the whole realm is yours.'],
   unlocked: ['Study Time is done! You unlocked free roam for the rest of the day! Go have fun!'],
   studyStart: ['It’s Study Time! I’ll lead the way. Let’s go!'],
-  howNext: ['Press N anytime, or say "Skye, take me to the next thing," and I’ll lead the way!'],
+  howNext: ['Press N anytime, or say "Skye, take me to the next thing," and I’ll lead the way! Press N again to stop me.'],
   notNow: ['Okay! Press N when you’re ready, and I’ll lead the way.'],
+  exploring: ['Off exploring? Have fun! Press N when you want me to lead again.'],
   arriveClue: ['There it is! Walk into the glowing feather!'],
   keepStreak: ['One lesson keeps your flame burning. Let’s go!'],
 };
@@ -155,7 +156,8 @@ export class Guide {
       if (this.chatOpen) return;
       if ((e.code === 'Enter' || e.code === 'NumpadEnter') && this.bubbleButtons?.length) { this.pressBubble(0); e.preventDefault(); return; }
       if (e.code === 'KeyN') {
-        if (this.cd && !e.shiftKey) { const n = this.cd.n; this.cd = null; this.go(n); return; }
+        // N is on/off: while Skye is leading (or about to), it stops her; otherwise she leads
+        if (!e.shiftKey && (this.target || this.cd)) { this.dismiss(); return; }
         e.shiftKey ? this.leadNext({ other: true }) : this.leadNext();
       }
     });
@@ -164,7 +166,7 @@ export class Guide {
     on('quest', (d) => this.onQuest(d));
     on('clue', () => { if (this.target?.why === 'clue') this.stopLeading(); this.momentum(1); });
     // gathering for a quest: when the tree/rock runs out, fly to the next one without being asked
-    on('gather', () => { const t = this.target; if (t?.kind === 'node' && t.quest) setTimeout(() => { const n = this.next(); if (n?.kind === 'node' && n.quest === t.quest && this.target === t) { this.target = n; this.arrived = false; } }, 400); });
+    on('gather', () => { const t = this.target; if (t?.kind === 'node' && t.quest) setTimeout(() => { const n = this.next(); if (n?.kind === 'node' && n.quest === t.quest && this.target === t) { this.target = n; this.arrived = false; this.minD = Infinity; } }, 400); });
     // ---- getting around: a real path around walls (Skye flies along it; you just follow her)
     this.nav = new Nav(g);
     g.guideTalk = { T };
@@ -415,7 +417,7 @@ export class Guide {
     this.go(n);
   }
   go(n) {
-    this.lastSubject = n.subject;
+    this.lastSubject = n.subject; this.minD = Infinity;
     this.hide();
     this.path = null; this.pointing = null;
     if (n.kind === 'quiz') { this.say(n.say, { hold: 3000 }); setTimeout(() => this.quiz(n.subject), 1600); return; }
@@ -437,10 +439,16 @@ export class Guide {
     }
     this.final = null;
     this.target = n;
-    this.arrived = false;
+    this.arrived = false; this.minD = Infinity;
     this.say(n.say || pick(SKYE_LINES.lost), { hold: 6000 });
   }
   stopLeading() { this.target = null; this.final = null; this.cd = null; this.path = null; }
+  // the player said "stop" (N, the ✕ / Not now buttons, or just walking off somewhere else): stop, and don't
+  // start leading again by herself for a few minutes (Study Time included)
+  dismiss(why = 'asked') {
+    this.stopLeading(); this.pend = null; this.cool = 180; this._nextHTML = null;
+    this.say(why === 'walk' ? SKYE_LINES.exploring[0] : SKYE_LINES.notNow[0], { hold: 4000 });
+  }
   leadClue() { const c = this.spk?.currentClue(); if (c) this.go({ kind: 'place', why: 'clue', x: c.x, z: c.z, text: `🪶 Find ${c.name} near ${c.place}`, say: STORY_LINES.followFeather }); }
 
   // ======================================================================= momentum
@@ -850,7 +858,7 @@ export class Guide {
     if (this.t - this.nextT > 3 || !this.nextCache) { this.nextT = this.t; this.nextCache = this.next(); }
     if (this.cd) {
       const left = Math.max(1, Math.ceil(this.cd.end - this.t));
-      const html = `<div class="nl">Next up</div><div class="nt">${esc(this.cd.n.text)}</div><div class="cdrow"><button class="go now"><span class="ring" style="--p:${Math.max(0, Math.min(1, 1 - (this.cd.end - this.t) / 3.2))}"><b>${left}</b></span>Let’s go! ➜</button>${this.study().active ? '' : '<button class="later">Not now</button>'}</div>`;
+      const html = `<div class="nl">Next up</div><div class="nt">${esc(this.cd.n.text)}</div><div class="cdrow"><button class="go now"><span class="ring" style="--p:${Math.max(0, Math.min(1, 1 - (this.cd.end - this.t) / 3.2))}"><b>${left}</b></span>Let’s go! ➜</button>${this.study().active ? '' : '<button class="later">Not now <kbd>N</kbd></button>'}</div>`;
       if (html !== this._nextHTML) {
         this._nextHTML = html;
         this.nextEl.innerHTML = html;
@@ -858,19 +866,19 @@ export class Guide {
         this.nextEl.classList.add('counting');
         this.nextEl.querySelector('.now').onclick = () => { const n = this.cd.n; this.cd = null; this.go(n); };
         const later = this.nextEl.querySelector('.later');
-        if (later) later.onclick = () => { this.cd = null; this.pend = null; this.cool = 180; this.say(SKYE_LINES.notNow[0], { hold: 4000 }); };
+        if (later) later.onclick = () => this.dismiss();
       }
       return;
     }
     this.nextEl.classList.remove('counting');
     const n = this.target ? this.target : this.nextCache;
-    const html = n ? `<div class="nl">${this.target ? '🐦 Following Skye' : 'Next up'}</div><div class="nt">${esc(n.text)}</div>${this.target ? '<button class="stop">✕ Stop</button>' : '<button class="go">Lead me ➜ <kbd>N</kbd></button>'}` : '';
+    const html = n ? `<div class="nl">${this.target ? '🐦 Following Skye' : 'Next up'}</div><div class="nt">${esc(n.text)}</div>${this.target ? '<button class="stop">✕ Stop <kbd>N</kbd></button>' : '<button class="go">Lead me ➜ <kbd>N</kbd></button>'}` : '';
     if (html !== this._nextHTML) {
       this._nextHTML = html;
       this.nextEl.innerHTML = html;
       this.nextEl.style.display = html ? 'block' : 'none';
       this.nextEl.querySelector('.go')?.addEventListener('click', () => this.leadNext());
-      this.nextEl.querySelector('.stop')?.addEventListener('click', () => this.stopLeading());
+      this.nextEl.querySelector('.stop')?.addEventListener('click', () => this.dismiss());
     }
     // Study Time bar
     const st = this.study();
@@ -916,7 +924,7 @@ export class Guide {
 
     // ---- waystone hop finished? continue to the real destination
     if (this.final && this.target?.kind === 'waystone' && Math.hypot(this.final.x - p.x, this.final.z - p.z) < 500) {
-      this.target = this.final; this.final = null; this.arrived = false;
+      this.target = this.final; this.final = null; this.arrived = false; this.minD = Infinity;
       this.say(T.restOfWay, { hold: 4000 });
     }
 
@@ -933,6 +941,9 @@ export class Guide {
         if (k === 'place') setTimeout(() => { if (this.target?.kind === 'place') this.target = null; }, 8000);
       }
       if (this.arrived && d > 40 && this.target.kind !== 'waystone') this.arrived = false;
+      // heading clearly somewhere else (30 units further than the closest you've come)? she stops leading
+      this.minD = Math.min(this.minD ?? d, d);
+      if (d > this.minD + 30 && Math.hypot(c.vel.x, c.vel.z) > 2 && !g.passenger) { this.dismiss('walk'); return; }
       const lp = this.leadPoint(p, tp, d);
       want = new THREE.Vector3(lp.x, 0, lp.z);
       want.y = Math.max(g.terrain.heightAt(want.x, want.z), p.y) + 2.6 + Math.sin(this.t * 3) * 0.2;

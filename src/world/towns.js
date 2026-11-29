@@ -726,7 +726,8 @@ export class TownBuilder {
     for (let i = 0; i <= 9; i++) for (const s of [-1, 1]) st.add(BOX, at(mat(-W / 2 + i * (W / 9), H + 0.85, s * (D / 2 + 0.05), 0, 0.85, 1.1, 0.55)), STONE);
     for (let i = 1; i < 8; i++) for (const s of [-1, 1]) st.add(BOX, at(mat(s * (W / 2 + 0.05), H + 0.85, -D / 2 + i * (D / 8), 0, 0.55, 1.1, 0.85)), STONE);
     // the great hall roof rising above the walls, with a flag on a pole
-    b.add(prismGeo(W - 3, 4.2, D - 3), at(mat(0, H + 0.3, 0)), STONE);
+    // the gable sits just inside the roof (same plane = flickering stripes, z-fighting)
+    b.add(prismGeo(W - 3, 4.2 * 0.93, D - 3.4), at(mat(0, H + 0.3, 0)), STONE);
     this.roof(b, at, W - 3, D - 3, H + 0.3, 4.2, SLATE, 0.3, 0.2, 0.25);
     b.add(BOX, at(mat(0, H + 7.5, 0, 0, 0.12, 6, 0.12)), C(0x2e2a28));
     b.add(BOX, at(mat(1.0, H + 9.6, 0, 0, 2.0, 1.2, 0.05)), C(0xc8463a));

@@ -57,20 +57,24 @@ const ROADS = () => `
     dirt = mix(dirt, ${lin(0x8a9a4a)}, crown * 0.45);
     vec2 pc = floor(wp.xz * 5.0);
     float peb = step(0.94, dHash(pc)) * step(length(fract(wp.xz * 5.0) - 0.5), 0.28);
-    dirt = mix(dirt, ${lin(0xcfc2a8)}, peb * 0.7 * near);
+    dirt = mix(dirt, ${lin(0xcfc2a8)}, peb * 0.7 * near * DETAIL(5.0));
     // ---- cobbles: small domed setts in grey-brown stone, a kerb of long stones along the edge
     vec2 cv = dVor(wp.xz * vec2(2.9, 2.5));
     float dome = smoothstep(0.0, 0.22, cv.x);
     vec3 sett = mix(${lin(0x9a948c)}, ${lin(0x857c72)}, cv.y) * (0.82 + 0.26 * dome);
     sett = mix(sett, ${lin(0xa39a86)}, step(0.85, cv.y) * 0.5);
-    vec3 cobC = mix(${lin(0x4a4540)}, sett, smoothstep(0.02, 0.1, cv.x));
+    float cobAA = wpx * 2.9;
+    vec3 cobC = mix(${lin(0x4a4540)}, sett, smoothstep(0.02, 0.1 + cobAA * 0.5, cv.x));
+    cobC = mix(${lin(0x857e75)} * (0.9 + 0.2 * n1), cobC, DETAIL(2.9));
     float kerb = (1.0 - sq) * smoothstep(-0.45, -0.3, s);
     vec2 kv = dVor(vec2(lat * 3.0, (wp.x + wp.z) * 0.9));
-    vec3 kerbC = mix(${lin(0x55504a)}, ${lin(0x8e877c)} * (0.9 + kv.y * 0.15), smoothstep(0.02, 0.09, kv.x));
+    vec3 kerbC = mix(${lin(0x55504a)}, ${lin(0x8e877c)} * (0.9 + kv.y * 0.15), smoothstep(0.02, 0.09 + wpx * 3.0, kv.x));
+    kerbC = mix(${lin(0x7a746b)}, kerbC, DETAIL(3.0));
     cobC = mix(cobC, kerbC, kerb * cob);
     // ---- town squares: big flagstones
     vec2 fv = dVor(wp.xz * 0.95);
-    vec3 flag = mix(${lin(0x5d5750)}, mix(${lin(0xbab2a4)}, ${lin(0xa59c8e)}, fv.y) * (0.94 + 0.1 * n2), smoothstep(0.02, 0.07, fv.x));
+    vec3 flag = mix(${lin(0x5d5750)}, mix(${lin(0xbab2a4)}, ${lin(0xa59c8e)}, fv.y) * (0.94 + 0.1 * n2), smoothstep(0.02, 0.07 + wpx * 1.2, fv.x));
+    flag = mix(${lin(0xa79f91)}, flag, DETAIL(0.95));
     vec3 far = mix(dirt, mix(${lin(0x948e86)}, ${lin(0xb0a898)}, sq), cob);      // what it averages out to far away
     vec3 surf = mix(mix(dirt, cobC, cob), flag, sq);
     surf = mix(far, surf, near);
@@ -99,20 +103,21 @@ export function addDetail(material, opts = {}) {
     vec2 v = dVor(q);
     float mortar = smoothstep(0.02, 0.11, v.x);
     float face = 0.9 + v.y * 0.2 + (dNoise(wp * 3.0) - 0.5) * 0.08;
-    diffuseColor.rgb *= mix(1.0, mix(0.8, face, mortar), near);
-    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 1.0, 0.95), v.y * near * 0.6);   // warm and cool stones mixed
+    float sd = near * DETAIL(1.6);
+    diffuseColor.rgb *= mix(1.0, mix(0.8, face, mortar), sd);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 1.0, 0.95), v.y * sd * 0.6);   // warm and cool stones mixed
   }`,
     flags: `
   if (sat < 0.16 && nrm.y > 0.7 && col.b > col.r + 0.004) {         // cobbled streets: small rounded setts
     vec2 v = dVor(wp.xz * 2.3);
     float gap = smoothstep(0.03, 0.16, v.x);
     float face = 0.88 + v.y * 0.2 + (dNoise(wp * 4.0) - 0.5) * 0.08;
-    diffuseColor.rgb *= mix(1.0, mix(0.62, face * (0.92 + 0.12 * gap), gap), near);
+    diffuseColor.rgb *= mix(1.0, mix(0.62, face * (0.92 + 0.12 * gap), gap), near * DETAIL(2.3));
   } else if (sat < 0.16 && nrm.y > 0.9) {
     vec2 v = dVor(wp.xz * 0.95);
     float mortar = smoothstep(0.02, 0.09, v.x);
     float face = 0.92 + v.y * 0.14 + (dNoise(wp * 2.0) - 0.5) * 0.06;
-    diffuseColor.rgb *= mix(1.0, mix(0.84, face, mortar), near);
+    diffuseColor.rgb *= mix(1.0, mix(0.84, face, mortar), near * DETAIL(0.95));
   }`,
     none: '',
   }[o.mode];
@@ -130,6 +135,10 @@ varying vec3 vDetailPos;${VORONOI}${o.roads ? '\nuniform sampler2D uRoad; unifor
   vec3 nrm = normalize(cross(dFdx(wp), dFdy(wp)));
   float dist = length(cameraPosition - wp);
   float near = 1.0 - smoothstep(25.0, 90.0, dist);
+  // how much ground one pixel covers (grows fast at low camera angles). Patterns smaller than ~3 pixels shimmer
+  // and break into jagged specks, so each one fades to its average colour before it gets that small.
+  float wpx = max(length(fwidth(wp)), 1e-4);
+  #define DETAIL(freq) (1.0 - smoothstep(0.3, 0.75, wpx * (freq)))
   vec3 col = diffuseColor.rgb;
   float sat = max(col.r, max(col.g, col.b)) - min(col.r, min(col.g, col.b));
   float lum = dot(col, vec3(0.299, 0.587, 0.114));

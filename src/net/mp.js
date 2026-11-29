@@ -1,7 +1,18 @@
 import * as THREE from 'three';
 import { Character } from '../player/character.js';
 import { toCharacter } from '../player/looks.js';
-import { SPECS } from '../game/vehicles.js';
+import { SPECS, TRUCK } from '../game/vehicles.js';
+
+// seats you can ride along in, in a Tacoma (body units): front passenger, then the back bench
+const SEATS = [[-0.43, 0.18], [-0.45, -0.42], [0.45, -0.42], [0, -0.42]];
+// put a character in seat `idx` of a truck body (same seating maths as game/vehicles.js enter())
+function seatIn(ch, body, K, idx) {
+  const [x, z] = SEATS[idx] || SEATS[0];
+  body.add(ch.root);
+  ch.root.position.set(x, TRUCK.seat.y - (0.98 * (ch.size || 1)) / K + 0.04, z);
+  ch.root.rotation.set(0, 0, 0); ch.root.scale.setScalar(1 / K);
+  ch.seated = true; ch.ride = 'truck';
+}
 
 // Online play. Two worlds (see server/mp.mjs):
 //   school    everyone; you appear as a nickname; emotes + preset phrases only.
@@ -15,7 +26,7 @@ const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }, { urls: 'stun:stun.l.go
 class Remote {
   constructor(net, p) {
     this.net = net; this.id = p.id; this.name = p.name;
-    this.buf = [];                      // [time, x, y, z, yaw, anim, ride]
+    this.buf = [];                      // [time, x, y, z, yaw, anim, ride, seat]
     this.pos = new THREE.Vector3(p.x, p.y, p.z); this.yaw = p.yaw || 0; this.anim = p.anim; this.speed = 0;
     this.build(p.look);
     const tag = document.createElement('div');
@@ -70,6 +81,14 @@ class Remote {
       this.yaw += dy * Math.min(1, dt * 12);
       this.anim = c[5];
       this.setRide(c[6]);
+      this.seatCode = c[7] ?? null;
+    }
+    if (this.ridingAlong(this.seatCode)) {   // a passenger: the truck carries them
+      this.char.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, seated: true, ride: 'truck', steer: 0 });
+      if (this.bubT > 0 && (this.bubT -= dt) <= 0) this.tag.classList.remove('talk');
+      this.hidden = false;
+      this.char.root.getWorldPosition(this.pos);
+      return;
     }
     // someone inside a house (rooms float far above the town) or outside while I'm indoors: not visible from here
     const vis = Math.abs(this.pos.y - (this.net.g.controller.pos.y)) < 300;
@@ -87,7 +106,27 @@ class Remote {
     }
     if (this.bubT > 0 && (this.bubT -= dt) <= 0) this.tag.classList.remove('talk');
   }
-  remove() { if (this.ride) this.net.g.scene.remove(this.ride.root); this.net.g.scene.remove(this.char.root); this.tag.remove(); }
+  remove() { if (this.ride) this.net.g.scene.remove(this.ride.root); this.char.root.removeFromParent(); this.tag.remove(); }
+  // riding along in someone's truck: seat code = driverId * 8 + seat. Returns true while seated in a truck we can see.
+  ridingAlong(code) {
+    const net = this.net, g = net.g, ch = this.char;
+    let body = null, K = TRUCK.K;
+    if (code != null && !this.rideId) {
+      const hostId = Math.floor(code / 8);
+      const host = hostId === net.me?.id ? (g.garage.cur?.spec.kind === 'truck' ? g.garage.cur : null) : null;
+      if (host) { body = host.m.body; K = host.K; }
+      else { const r = net.remotes.get(hostId); if (r?.ride?.S.kind === 'truck') { body = r.ride.m.body; K = r.ride.K; } }
+      if (body && ch.root.parent !== body) {
+        seatIn(ch, body, K, code % 8);
+        if (hostId === net.me?.id) g.hud?.chat(`${this.name} hopped in! 🛻`, 'good');
+      }
+    }
+    if (!body && ch.root.parent !== g.scene && !this.rideId) {   // got out (or the truck went away): back on their feet
+      g.scene.add(ch.root); ch.root.scale.setScalar(1); ch.seated = false; ch.ride = null;
+    }
+    this.seat = body ? code : null;
+    return !!body;
+  }
 }
 
 export class Net {
@@ -138,13 +177,13 @@ export class Net {
       case 'denied': this.ws?.close(); resolve?.({ ok: false, why: m.why }); break;
       case 'welcome':
         this.me = { id: m.id, name: m.name }; this.world = m.world; this.phrases = m.phrases; this.emotes = m.emotes; this.voiceAllowed = m.voice;
-        for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride]); this.remotes.set(p.id, r); }
+        for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride, p.seat]); this.remotes.set(p.id, r); }
         if (m.hour != null) this.g.sky.hour = m.hour;
         for (const f of m.fires || []) this.g.crafting.spawnFire(f.x, f.z, f.left, true);
         this.setStatus('online');
         resolve?.({ ok: true, name: m.name, world: m.world });
         break;
-      case 'join': if (!this.remotes.has(m.p.id)) { const r = new Remote(this, m.p); r.push(now, [m.p.x, m.p.y, m.p.z, m.p.yaw, m.p.anim, m.p.ride]); this.remotes.set(m.p.id, r); this.g.hud?.chat(`${m.p.name} joined the world.`, 'dim'); this.onStatus(this.status); } break;
+      case 'join': if (!this.remotes.has(m.p.id)) { const r = new Remote(this, m.p); r.push(now, [m.p.x, m.p.y, m.p.z, m.p.yaw, m.p.anim, m.p.ride, m.p.seat]); this.remotes.set(m.p.id, r); this.g.hud?.chat(`${m.p.name} joined the world.`, 'dim'); this.onStatus(this.status); } break;
       case 'leave': { const r = this.remotes.get(m.id); if (r) { this.g.hud?.chat(`${r.name} left.`, 'dim'); r.remove(); this.remotes.delete(m.id); this.dropPeer(m.id); this.onStatus(this.status); } break; }
       case 'snap': for (const s of m.p) { const r = this.remotes.get(s[0]); if (r) r.push(now, s.slice(1)); } break;
       case 'look': this.remotes.get(m.id)?.build(m.look); break;
@@ -179,7 +218,7 @@ export class Net {
       const g = this.g, c = g.controller, ride = g.garage?.cur;
       const P = ride?.pos || c.pos;
       const tp = this.lastSent && (Math.hypot(P.x - this.lastSent.x, P.z - this.lastSent.z) > 12 || Math.abs(P.y - this.lastSent.y) > 50);   // a jump (door, Go to, waystone), not running
-      this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, tp: tp || undefined });
+      this.send({ t: 's', x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk', ride: ride?.id || null, seat: this.seatCode ?? undefined, tp: tp || undefined });
       this.lastSent = { x: P.x, y: P.y, z: P.z };
     }
     this.placeTags();
@@ -195,6 +234,53 @@ export class Net {
       r.tag.style.display = vis ? '' : 'none';
       if (vis) r.tag.style.transform = `translate(${((this.v.x + 1) / 2) * W}px, ${((1 - this.v.y) / 2) * H}px) translate(-50%, -100%) scale(${Math.max(0.6, Math.min(1, 40 / d))})`;
     }
+  }
+
+  // ------------------------------------------------------------------ riding along in someone's truck
+  candidates(px, pz, out) {
+    if (!this.online || this.g.passenger) return;
+    for (const r of this.remotes.values()) {
+      if (r.ride?.S.kind !== 'truck' || r.hidden) continue;
+      const d = Math.hypot(r.pos.x - px, r.pos.z - pz);
+      if (d > 5 || r.speed > 4) continue;
+      const taken = new Set([...this.remotes.values()].filter((o) => o.seat != null && Math.floor(o.seat / 8) === r.id).map((o) => o.seat % 8));
+      const idx = SEATS.findIndex((_, i) => !taken.has(i));
+      if (idx < 0) { out.push({ d: d - 2, label: `${r.name}’s truck is full`, run: () => {} }); continue; }
+      out.push({ d: d - 2.5, label: `Ride with ${r.name}`, sub: idx ? 'hop in the back' : 'front seat', run: () => this.board(r, idx) });
+    }
+  }
+  board(r, idx) {
+    const g = this.g, c = g.controller;
+    this.seatCode = r.id * 8 + idx;
+    g.passenger = { id: r.id, idx };
+    seatIn(g.character, r.ride.m.body, r.ride.K, idx);
+    if (g.character.blob) g.character.blob.visible = false;
+    this.savedDist = c.distTarget; c.distTarget = 13.5; c.focusH = 2.3;
+    g.hud?.chat(`You hopped in ${r.name}’s Tacoma. E to get out.`, 'good');
+    g.hud?.sfx?.('blip');
+  }
+  unboard(why) {
+    const g = this.g, c = g.controller, P = g.passenger;
+    if (!P) return;
+    const r = this.remotes.get(P.id);
+    g.passenger = null; this.seatCode = null;
+    const ch = g.character;
+    g.scene.add(ch.root); ch.root.scale.setScalar(1); ch.seated = false; ch.ride = null;
+    if (ch.blob) ch.blob.visible = true;
+    const yaw = r?.yaw ?? c.facing, side = P.idx === 2 ? 1 : -1, base = r?.pos || c.pos;
+    c.teleport(base.x + Math.cos(yaw) * 2.6 * -side, base.z - Math.sin(yaw) * 2.6 * -side);
+    c.distTarget = this.savedDist || 7.5; c.focusH = undefined;
+    if (why) g.hud?.chat(why, 'dim');
+  }
+  // every frame while riding along: the truck carries you, the camera follows it
+  rideAlong(dt) {
+    const g = this.g, c = g.controller, P = g.passenger;
+    const r = this.remotes.get(P.id);
+    if (!this.online || !r || r.ride?.S.kind !== 'truck') return this.unboard(r ? `${r.name} got out of the truck.` : 'The driver left.');
+    if (g.character.root.parent !== r.ride.m.body) seatIn(g.character, r.ride.m.body, r.ride.K, P.idx);   // the truck model was rebuilt
+    c.pos.copy(r.pos); c.facing = r.yaw; c.vel.set(0, 0, 0);
+    g.character.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, seated: true, ride: 'truck', steer: 0 });
+    c.updateCamera(dt, 0);
   }
 
   // jump next to another player (the say menu's "Go to" buttons); the next state update is flagged as a teleport

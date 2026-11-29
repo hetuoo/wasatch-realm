@@ -8,6 +8,8 @@ import { hash2 } from '../util/noise.js';
 // round flagstone disc (the flagstone pattern itself comes from the detail shader, see detail.js 'flags').
 const DIRT = new THREE.Color(0xb48a58), DIRT_D = new THREE.Color(0x9a7348), RUT = new THREE.Color(0x87653f);
 const FLAG = new THREE.Color(0xb9b0a2), FLAG_D = new THREE.Color(0xa49b8e);
+// town streets are cobbled (cool grey, blue a hair above red: detail.js reads that as 'cobbles, not flagstones')
+const COB = new THREE.Color(0x9b9aa0), COB_D = new THREE.Color(0x87868c), CURB = new THREE.Color(0x77757a);
 const ROAD_W = 3.6, FEATHER = 0.6, STEP = 1.2;
 
 function chaikin(pts, iters = 3) {
@@ -47,6 +49,17 @@ export function buildPaths(terrain, roads, scene, material) {
   };
   const plazaR = (tw) => (tw.type === 'city' ? tw.r * 0.45 : tw.type === 'ghost' ? 0 : tw.r * 0.32);
   const inPlaza = (x, z) => TOWNS.some((tw) => Math.hypot(x - tw.x, z - tw.z) < plazaR(tw) - 1);
+  // 1 on a town's streets (and a little way out of town), 0 out in the country: dirt there
+  const cobbled = (x, z) => {
+    let k = 0;
+    for (const tw of TOWNS) {
+      if (tw.type === 'ghost') continue;
+      const d = Math.hypot(x - tw.x, z - tw.z), r0 = tw.r + 12, r1 = tw.r + 22;
+      if (d < r1) k = Math.max(k, d < r0 ? 1 : 1 - (d - r0) / (r1 - r0));
+    }
+    return k;
+  };
+  const dirt = new THREE.Color();
   const push = (x, z, lift, color) => { pos.push(x, T.heightAt(x, z) + lift, z); col.push(color.r, color.g, color.b); return pos.length / 3 - 1; };
 
   // ---- road ribbons
@@ -64,14 +77,18 @@ export function buildPaths(terrain, roads, scene, material) {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
       let tx = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
       const nx = -tz, nz = tx;
-      const n = hash2(Math.floor(x * 0.7), Math.floor(z * 0.7));
+      const n = hash2(Math.floor(x * 0.7), Math.floor(z * 0.7)), cob = cobbled(x, z);
       const row = ACROSS.map((o, k) => {
         const wob = k === 0 || k === ACROSS.length - 1 ? (hash2(Math.floor(x * 1.3) + k, Math.floor(z * 1.3)) - 0.5) * 0.5 : 0;   // ragged grassy edge
         const px = x + nx * (o + Math.sign(o) * wob), pz = z + nz * (o + Math.sign(o) * wob);
         if (k === 0 || k === ACROSS.length - 1) return push(px, pz, lift, groundCol(px, pz));
-        c.copy(k === 2 || k === 5 ? RUT : n > 0.55 ? DIRT_D : DIRT).multiplyScalar(0.94 + n * 0.1);
-        if (k === 1 || k === ACROSS.length - 2) c.multiplyScalar(1.04);
-        return push(px, pz, lift, c);
+        dirt.copy(k === 2 || k === 5 ? RUT : n > 0.55 ? DIRT_D : DIRT).multiplyScalar(0.94 + n * 0.1);
+        if (k === 1 || k === ACROSS.length - 2) dirt.multiplyScalar(1.04);
+        if (cob > 0) {   // cobbles, with a darker kerb of stones along each side
+          c.copy(k === 1 || k === ACROSS.length - 2 ? CURB : n > 0.5 ? COB_D : COB);
+          dirt.lerp(c, cob);
+        }
+        return push(px, pz, lift, dirt);
       });
       if (prevRow) for (let k = 0; k < row.length - 1; k++) idx.push(prevRow[k], row[k], prevRow[k + 1], prevRow[k + 1], row[k], row[k + 1]);
       prevRow = row;

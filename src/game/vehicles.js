@@ -744,6 +744,7 @@ export class Garage {
     addEventListener('keydown', (e) => {
       if (!g.started || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
       if (e.code === 'KeyR' && !e.repeat && !g.ui.modalOpen && g.room) { this.pop('Step outside first!'); return; }
+      if (e.code === 'KeyR' && g.passenger) return;   // riding along in someone else's truck
       if (e.code === 'KeyR' && !e.repeat && !g.ui.modalOpen) { if (e.shiftKey || !this.usable().length) this.openGarage(); else if (!this.cur) this.summon(this.last && this.has(this.last) ? this.last : undefined, true); }
       if (e.code === 'Space' && this.cur) this._hopQ = true;
     });

@@ -130,6 +130,12 @@ physics + pose); `Garage` = which you own, which you're on, HUD, sound, input, c
   indoors store the spot outside the door. Creatures can't hit you indoors; R (summon ride) is blocked.
 - Colliders have heights now (base/top; houses also a gable roof profile): rides in the air pass over anything and land
   on roofs/rocks (colliders.surfaceAt); rides roll over things lower than `climb` (Tacoma 0.85, bikes 0.3).
+- Town streets are cobbled (paths.js `cobbled()`: within town.r+12, fading to dirt by r+22; ghost towns stay dirt).
+  detail.js 'flags' tells cobbles from flagstones by colour: blue a hair above red = cobbles.
+- Indoors the post pass renders with night = 0 (no moonlight bloom/wash-out); the room lamp dims a little at night.
+- Riding along (online): walk up to another player's parked Tacoma, E "Ride with …". Seat code = driverId*8 + seat
+  (front passenger, back bench x3), sent as `seat` in state/snapshots. net.rideAlong() carries the passenger
+  (main loop skips controller.update); E or the driver getting out puts you back on your feet.
 - Online: position jumps >12 units are flagged as teleports; the server catches up at top speed instead of freezing a
   player who moved too far in one tick (before: anyone who jumped 14-60 units looked frozen to everyone else).
 

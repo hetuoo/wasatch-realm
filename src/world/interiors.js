@@ -150,7 +150,7 @@ export class Interiors {
       gl.add(BOX, mat(x, H - 1.05, z, 0, 0.24, 0.34, 0.24), C(0xffd27a));
     };
     lamp(0, 0);
-    const lights = [new THREE.PointLight(0xffe2c0, 16, 14, 1.2)];
+    const lights = [new THREE.PointLight(0xffd6a8, 13, 12, 1.6)];
     lights[0].position.set(0, H - 1.2, 0);
     let fire = null;
     const fireplace = (x, z, ry) => {   // against a wall; ry turns it to face into the room
@@ -370,6 +370,8 @@ export class Interiors {
     R.walls[2].visible = cl.lx > -R.W / 2; R.walls[3].visible = cl.lx < R.W / 2;
     // daylight through the windows: bright by day, deep blue at night
     const night = g.shared.uNight.value;
+    R.lights[0].intensity = 13 - night * 4;               // a cosy lamp at night, not a floodlight
+    this.glowMat.color.setScalar(1 - night * 0.3);
     this.winMat.color.setRGB(0.81 - night * 0.7, 0.9 - night * 0.75, 0.96 - night * 0.6);
   }
 }

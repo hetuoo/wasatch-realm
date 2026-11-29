@@ -321,6 +321,7 @@ async function boot() {
   const interact = () => {
     const pressed = ePressed; ePressed = false;
     if (g.garage.driving) { g.hud.setPrompt(null); if (pressed && !g.ui.modalOpen) g.garage.exit(); return; }
+    if (g.passenger) { g.hud.setPrompt('<b>E</b> Get out'); if (pressed && !g.ui.modalOpen) g.net.unboard(); return; }
     if (g.dead || g.actions.busy || g.ui.modalOpen || g.hud.mapOpen) { if (!g.actions.busy) g.hud.setPrompt(null); return; }
     const p = g.controller.pos, out = [];
     if (g.room) { g.interiors.candidates(p.x, p.z, out); return showPrompt(out, pressed); }   // indoors: only the room's things
@@ -331,6 +332,7 @@ async function boot() {
     g.crafting.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
     g.garage.candidates(p.x, p.z, out);
+    g.net.candidates(p.x, p.z, out);
     showPrompt(out, pressed);
   };
   const showPrompt = (out, pressed) => {
@@ -560,6 +562,7 @@ async function boot() {
     const t = shared.uTime.value;
     if (g.dead) g.character.ko = Math.min(1, g.character.ko + dt * 3);
     if (g.garage.driving) g.garage.update(dt);       // the ride drives the camera and the player position
+    else if (g.passenger) { g.net.rideAlong(dt); g.garage.update(dt); }   // riding along in someone's truck (online)
     else { g.controller.update(dt); g.garage.update(dt); }
     const view = g.title.update(dt) || g.controller.pos;   // title screen: a slow flight over the valley
     g.title.diveUpdate(dt);                                  // ...and the dive down to the player when play starts
@@ -600,7 +603,7 @@ async function boot() {
 
     g.hud.update(dt, g.controller, g.sky);
     g.overlay.update(dt);
-    g.post.render(night);
+    g.post.render(g.room ? 0 : night);   // indoors is lamplight, not moonlight: no night bloom / wash-out
 
     saveTimer += dt;
     if (saveTimer > 5 && g.started) { saveTimer = 0; save_(); }

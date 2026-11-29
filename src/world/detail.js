@@ -51,7 +51,12 @@ export function addDetail(material, opts = {}) {
     diffuseColor.rgb *= mix(vec3(1.0), vec3(1.03, 1.0, 0.95), v.y * near * 0.6);   // warm and cool stones mixed
   }`,
     flags: `
-  if (sat < 0.16 && nrm.y > 0.9) {
+  if (sat < 0.16 && nrm.y > 0.7 && col.b > col.r + 0.004) {         // cobbled streets: small rounded setts
+    vec2 v = dVor(wp.xz * 2.3);
+    float gap = smoothstep(0.03, 0.16, v.x);
+    float face = 0.88 + v.y * 0.2 + (dNoise(wp * 4.0) - 0.5) * 0.08;
+    diffuseColor.rgb *= mix(1.0, mix(0.62, face * (0.92 + 0.12 * gap), gap), near);
+  } else if (sat < 0.16 && nrm.y > 0.9) {
     vec2 v = dVor(wp.xz * 0.95);
     float mortar = smoothstep(0.02, 0.09, v.x);
     float face = 0.92 + v.y * 0.14 + (dNoise(wp * 2.0) - 0.5) * 0.06;

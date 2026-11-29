@@ -72,7 +72,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
 
   const send = (ws, m) => { if (ws.readyState === 1) ws.send(JSON.stringify(m)); };
   const broadcast = (world, m, except) => { for (const p of worlds[world].values()) if (p !== except) send(p.ws, m); };
-  const pub = (p) => ({ id: p.id, name: p.name, look: p.look, x: p.x, y: p.y, z: p.z, yaw: p.yaw, anim: p.anim, ride: p.ride, voice: p.voice });
+  const pub = (p) => ({ id: p.id, name: p.name, look: p.look, x: p.x, y: p.y, z: p.z, yaw: p.yaw, anim: p.anim, ride: p.ride, seat: p.seat, voice: p.voice });
 
   wss.on('connection', (ws, req) => {
     const ip = String(req.headers['cf-connecting-ip'] || req.socket.remoteAddress || '');
@@ -95,7 +95,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
         }
         if (worlds[world].size >= MAX_PER_WORLD) return send(ws, { t: 'denied', why: 'This world is full right now. Try again soon.' });
         me = { id: nextId++, ws, world, name: world === 'school' ? nickname() : cleanName(m.name), look: cleanLook(m.look),
-          x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, yaw: 0, anim: 'idle', ride: null, voice: false, last: Date.now() };
+          x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, yaw: 0, anim: 'idle', ride: null, seat: null, voice: false, last: Date.now() };
         worlds[world].set(me.id, me);
         send(ws, { t: 'welcome', id: me.id, world, name: me.name, players: [...worlds[world].values()].filter((p) => p !== me).map(pub),
           phrases: world === 'school' ? PHRASES : null, emotes: EMOTES, voice: world === 'freeroam', hour: hourOf(world), fires: liveFires(world) });
@@ -116,6 +116,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           me.x = Math.max(-2000, Math.min(2000, me.x)); me.z = Math.max(-2000, Math.min(2000, me.z));
           me.yaw = +m.yaw || 0; me.anim = /^[a-z]{1,10}$/.test(m.anim) ? m.anim : 'idle';
           me.ride = /^[a-z]{1,12}$/.test(m.ride || '') ? m.ride : null;
+          me.seat = Number.isInteger(m.seat) && m.seat >= 8 && m.seat < 8e6 ? m.seat : null;   // riding along: driverId * 8 + seat
           me.last = now;
           break;
         }
@@ -165,7 +166,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
     for (const W of Object.keys(worlds)) {
       const list = worlds[W];
       if (list.size < 2) continue;
-      const snap = JSON.stringify({ t: 'snap', p: [...list.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim, p.ride]) });
+      const snap = JSON.stringify({ t: 'snap', p: [...list.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim, p.ride, p.seat ?? null]) });
       for (const p of list.values()) if (p.ws.readyState === 1) p.ws.send(snap);
     }
     // drop silent connections (no state for 30 s)

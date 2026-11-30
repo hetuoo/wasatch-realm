@@ -345,7 +345,8 @@ export class Creatures {
     const playerAlive = !g.dead;
     for (const c of [...this.list]) {
       const dist = Math.hypot(c.pos.x - p.x, c.pos.z - p.z);
-      const vis = dist < 260;
+      if (c.follow && c.alive && dist > 60) { const a = Math.random() * 6.28; c.pos.set(p.x + Math.cos(a) * 3, 0, p.z + Math.sin(a) * 3); }   // a rescued baby keeps up, however far you went
+      const vis = Math.hypot(c.pos.x - p.x, c.pos.z - p.z) < 260;
       c.root.visible = vis;
       if (!vis) continue;
       if (!c.alive) { this.updateDead(c, dt); continue; }
@@ -354,6 +355,8 @@ export class Creatures {
       if (c.follow) {
         if (dist > 60) { const a = Math.random() * 6.28; c.pos.set(p.x + Math.cos(a) * 3, 0, p.z + Math.sin(a) * 3); }   // you fast-travelled: it comes along
         else if (dist > 3) {
+          // stuck behind a rock or fence for a moment? it scampers around and pops up beside you
+          if (dist > 12) { c._stuckT = (c._stuckT || 0) + dt; if (c._stuckT > 1.5) { c._stuckT = 0; const a = Math.random() * 6.28; c.pos.set(p.x + Math.cos(a) * 3, 0, p.z + Math.sin(a) * 3); } } else c._stuckT = 0;
           const sp = Math.min(c.def.run, dist > 10 ? c.def.run : c.def.speed * 1.8), dx = p.x - c.pos.x, dz = p.z - c.pos.z;
           c.pos.x += (dx / dist) * sp * dt; c.pos.z += (dz / dist) * sp * dt;
           g.colliders.resolve(c.pos, c.def.radius * 0.8);

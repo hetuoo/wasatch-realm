@@ -123,6 +123,42 @@ export const QUESTS = [
     rewards: { coins: 60, items: { scone: 2 } },
   },
   {
+    id: 'wf3', title: 'Off the Map', giver: 'wren', tier: 'Path of Wayfinding', path: 'social', requires: ['wf1'],
+    offer: ['A real wayfinder doesn’t need a glowing marker. They read the directions and the map, and they GO.', 'I’ll give you directions. No marker, no Skye leading. Just you, the compass and the map.'],
+    accept: 'First directions are on this card. Press L to read them again.',
+    steps: [
+      { type: 'clue', mode: 'dir', text: 'Follow Wren’s first directions (L to read them)' },
+      { type: 'clue', mode: 'dir', text: 'Follow the second directions (L)' },
+      { type: 'clue', mode: 'dir', text: 'Follow the last directions (L)' },
+      { type: 'talk', npc: 'wren', text: 'Tell Wren you made it', say: ['No marker, no bird, just your own two feet and a map. That’s a wayfinder.', 'The land makes sense once you can read it. Never forget that.'] },
+    ],
+    rewards: { coins: 70, xp: { foraging: 200 } },
+  },
+  {
+    id: 'mu1', title: 'The Archive Museum', giver: 'ingrid', tier: 'Path of Wayfinding', path: 'social', requires: ['first_steps'],
+    offer: ['The archive is opening a museum! But the boxes from the cellar are all jumbled: old things, older things, the oldest things.', 'Help me hang each exhibit in the right order, from long ago to today.'],
+    accept: 'Here’s the first crate.',
+    steps: [ { type: 'do', activity: 'museum', npc: 'ingrid', count: 3, say: ['Each exhibit goes on the wall in order. The earliest on the left.'], text: 'Hang 3 museum exhibits in order' } ],
+    rewards: { coins: 50, items: { scone: 2 } },
+  },
+  {
+    id: 'civ1', title: 'The Town Council', giver: 'ostrander', tier: 'Path of Wayfinding', path: 'social', requires: ['first_steps'],
+    offer: ['The council meets today and we’re one member short. You look like you can think things through.', 'A town can’t buy everything. We have to decide what matters most.'],
+    accept: 'Take a seat. First item on the list.',
+    steps: [ { type: 'do', activity: 'council', npc: 'ostrander', count: 3, say: ['Order! Order. The council is in session.'], text: 'Help the town council decide' } ],
+    rewards: { coins: 50, items: { bread: 3 } },
+  },
+  {
+    id: 'weather1', title: 'The Weather Station', giver: 'hal', tier: 'Path of Reckoning', path: 'math', requires: ['first_steps'],
+    offer: ['Every day at noon I read my weather station and write it down. Frost is the enemy of an orchard, so I watch the numbers like a hawk.', 'My eyes aren’t what they were. Read today’s weather for me and add it to my graph?'],
+    accept: 'The station’s right there: the white box, the rain gauge, the wind vane.',
+    steps: [
+      { type: 'do', activity: 'weather', npc: 'hal', count: 4, say: ['Here’s my notebook. Every bar is one day.'], text: 'Read the weather station with Hal' },
+      { type: 'talk', npc: 'hal', text: 'Talk to Hal', say: ['Now THAT is a tidy graph. A graph shows you the whole week at one look.', 'Come check it any day. The weather’s always changing!'] },
+    ],
+    rewards: { coins: 50, items: { apple: 4 } },
+  },
+  {
     id: 'notes1', title: 'Market Deliveries', giver: 'hollis', tier: 'Path of Lore', path: 'reading', requires: ['first_steps'],
     offer: ['Market day, and my legs are done! I’ve written out three deliveries. Read each note carefully: I don’t write who things are for by name, I write what they do.', 'Every note is a little puzzle. Read it, then do exactly what it says.'],
     accept: 'Here’s the first note. Press L if you want to read it again.',

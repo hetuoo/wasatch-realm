@@ -90,7 +90,33 @@ export class Notes {
     }
     return { ...n, skill, level, from };
   }
+  // Map challenges (Wren's Off the Map): "head NORTH-EAST to the next town" / "the town in square C5". No marker,
+  // no Skye leading: reading the directions and the map IS the answer (ss.maps).
+  direction(st) {
+    const g = this.g, L = g.learner, p = g.controller.pos, lv = L.sk('ss.maps').lvl, T = g.terrain;
+    const towns = TOWNS.filter((t) => t.type !== 'ghost' && !(this.solvedPlaces || new Set()).has('dir:' + t.name));
+    const bearing = (t) => ((Math.atan2(t.x - p.x, -(t.z - p.z)) * 180) / Math.PI + 360) % 360;   // 0 = north (-z), 90 = east (+x)
+    const square = (x, z) => 'ABCDEFGH'[Math.max(0, Math.min(7, Math.floor(((x + T.W / 2) / T.W) * 8)))] + (Math.max(0, Math.min(7, Math.floor(((z + T.D / 2) / T.D) * 8))) + 1);
+    const near = towns.map((t) => ({ t, d: Math.hypot(t.x - p.x, t.z - p.z), b: bearing(t) })).filter((x) => x.d > x.t.r + 80 && x.d < 1800).sort((a, b) => a.d - b.d);
+    if (lv >= 3 && near.length) {
+      const here = square(p.x, p.z), c = near.find((x) => square(x.t.x, x.t.z) !== here) || near[0], sq = square(c.t.x, c.t.z);
+      g.player.flags.mapGrid = true;
+      return { place: 'dir:' + c.t.name, target: { town: c.t.name }, name: c.t.name, skill: 'ss.maps', level: 3, text: `Open your map (M). Find the town in square ${sq}, then go there!`, hint2: `Square ${sq}: go across to column ${sq[0]}, then down to row ${sq.slice(1)}.` };
+    }
+    const eight = lv >= 1, dirs = eight ? ['NORTH', 'NORTH-EAST', 'EAST', 'SOUTH-EAST', 'SOUTH', 'SOUTH-WEST', 'WEST', 'NORTH-WEST'] : ['NORTH', 'EAST', 'SOUTH', 'WEST'];
+    const step = 360 / dirs.length;
+    for (const c of near) {
+      const k = Math.round(c.b / step) % dirs.length, off = Math.abs(((c.b - k * step + 540) % 360) - 180);
+      if (off > step / 3) continue;   // only towns clearly in one direction
+      // and it must be the nearest town that way, so "the next town" has one answer
+      if (near.some((o) => o !== c && o.d < c.d && Math.abs(((o.b - c.b + 540) % 360) - 180) < step / 2)) continue;
+      return { place: 'dir:' + c.t.name, target: { town: c.t.name }, name: c.t.name, skill: 'ss.maps', level: eight ? 1 : 0,
+        text: `From where you’re standing, head ${dirs[k]} to the next town. Use the compass on your map (M) or the sun.`, hint2: `On the map, ${dirs[k].toLowerCase()} is ${{ NORTH: 'up', SOUTH: 'down', EAST: 'right', WEST: 'left' }[dirs[k]] || dirs[k].toLowerCase().replace('north', 'up').replace('south', 'down').replace('east', 'right').replace('west', 'left').replace('-', ' and ')}.` };
+    }
+    return null;
+  }
   riddle(st, questId) {
+    if (st.mode === 'dir') { const d = this.direction(st); if (d) return { ...d, last: !!st.last }; }
     const used = new Set(Object.values(this.Q.state).map((s) => s?.clue?.place).filter(Boolean));
     const p = this.g.controller.pos;
     // never a place you're already standing in (no puzzle), and not one done earlier in this hunt
@@ -142,7 +168,7 @@ export class Notes {
   // where the answer is (Skye only goes there after the third hint)
   targetOf(id) {
     const g = this.g, s = this.Q.state[id];
-    if (s.clue) { const w = this.where(RIDDLES.find((r) => r.place === s.clue.place)); return w && { kind: 'place', x: w.x, z: w.z, text: s.clue.name, say: T.follow }; }
+    if (s.clue) { const w = this.where(s.clue.target || RIDDLES.find((r) => r.place === s.clue.place)); return w && { kind: 'place', x: w.x, z: w.z, text: s.clue.name, say: T.follow }; }
     const n = s.note;
     if (n.kind === 'place') { const st = g.crafting.stations.find((x) => x.type === n.target && x.town.name === n.town); return st && { kind: 'station', x: st.x, z: st.z, text: `Leave the parcel by ${PLACES[n.target].lit}`, say: T.follow }; }
     const npc = g.npcs.byId[n.target];
@@ -196,7 +222,7 @@ export class Notes {
     const g = this.g, n = a.n, s = a.s;
     const first = !s.misses && !s.hints;
     g.learner.record({ skill: n.skill, subject: n.skill.startsWith('k.helpers') ? 'social' : 'reading', level: n.level, review: false, prompt: `note:${n.kind}:${n.target}` },
-      { firstTry: first, attempts: (s.misses || 0) + 1, hints: s.hints || 0, ms: 60000, ctx: 'quest:' + a.id });
+      { firstTry: first, attempts: (s.misses || 0) + 1, hints: s.hints || 0, ms: 60000, ctx: 'quest:' + a.id, act: 'note' });
     g.player.add('coins', first ? 15 : 6);
     g.hud.sfx('get');
     if (npc) g.dialogue.say(line, [{ label: 'You’re welcome!', fn: () => g.dialogue.close() }]);
@@ -210,12 +236,12 @@ export class Notes {
   update() {
     const a = this.activeClue();
     if (!a) return;
-    const r = RIDDLES.find((x) => x.place === a.n.place), w = r && this.where(r), p = this.g.controller.pos;
+    const r = a.n.target || RIDDLES.find((x) => x.place === a.n.place), w = r && this.where(r), p = this.g.controller.pos;
     if (!w || Math.hypot(w.x - p.x, w.z - p.z) > w.r) return;
     const g = this.g, s = a.s, first = !s.hints;
-    g.learner.record({ skill: a.n.skill, subject: a.n.skill === 'ss.utah' ? 'social' : 'reading', level: a.n.level, review: false, prompt: `clue:${a.n.place}` },
-      { firstTry: first, attempts: 1, hints: s.hints || 0, ms: 60000, ctx: 'quest:' + a.id });
-    g.hud.showBanner(a.n.last ? '🎁 Treasure found!' : '🗺️ Clue solved!', a.n.name);
+    g.learner.record({ skill: a.n.skill, subject: a.n.skill.startsWith('ss.') ? 'social' : 'reading', level: a.n.level, review: false, prompt: `clue:${a.n.place}` },
+      { firstTry: first, attempts: 1, hints: s.hints || 0, ms: 60000, ctx: 'quest:' + a.id, act: a.n.place.startsWith('dir:') ? 'map' : 'clue' });
+    g.hud.showBanner(a.n.last ? '🎁 Treasure found!' : a.n.place.startsWith('dir:') ? '🧭 You found it!' : '🗺️ Clue solved!', a.n.name);
     g.hud.sfx(a.n.last ? 'fanfare' : 'get');
     g.player.add('coins', a.n.last ? 120 : first ? 20 : 8);
     if (a.n.last) g.hud.chat('You dig where the clues led... a chest full of old Bonneville silver! +120 coins', 'good');

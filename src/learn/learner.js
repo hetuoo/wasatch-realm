@@ -175,7 +175,7 @@ export class Learner {
     d.n++;
     d.ms += res.ms || 0;
 
-    this.s.log.push({ t: now, sk: item.skill, lv: item.level, ok: res.firstTry ? 1 : 0, h: res.hints || 0, a: res.attempts || 1, ms: Math.round(res.ms || 0), c: res.ctx || '', rv: item.review ? 1 : 0, ...(res.rushed ? { r: 1 } : {}), ...(res.proof != null ? { pf: res.proof } : {}) });
+    this.s.log.push({ t: now, sk: item.skill, lv: item.level, ok: res.firstTry ? 1 : 0, h: res.hints || 0, a: res.attempts || 1, ms: Math.round(res.ms || 0), c: res.ctx || '', rv: item.review ? 1 : 0, ...(res.rushed ? { r: 1 } : {}), ...(res.act ? { d: res.act } : {}), ...(res.proof != null ? { pf: res.proof } : {}) });
     if (this.s.log.length > 4000) this.s.log.splice(0, this.s.log.length - 4000);
     emit('learn', { item, res, out, subject: subj });
     return out;

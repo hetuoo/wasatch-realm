@@ -1478,3 +1478,39 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .gd-pot { position: absolute; bottom: 0; font: 800 13px Figtree; color: #5e4426; }
 .gd-results { display: flex; gap: 18px; justify-content: center; font: 700 18px Figtree; } .gd-results b { color: #2f7d3a; }
 .ws-choices.one { grid-template-columns: 1fr; }
+
+/* ---- Hal's weather station (learn/do/weather.js) ---- */
+.ws-panel.ws-weather { background: linear-gradient(#6a8aa8, #4e6e8a); border-color: #3a5470; }
+.wx-thermo { display: flex; align-items: center; justify-content: center; gap: 10px; height: 260px; }
+.wx-tube { position: relative; width: 26px; height: 236px; border-radius: 13px; background: #fff; border: 3px solid #b8c4d0; overflow: hidden; }
+.wx-tube i { position: absolute; left: 6px; right: 6px; bottom: 6px; height: calc(var(--k) * 210px + 4px); border-radius: 6px; background: #e0463a; }
+.wx-tube.mark { box-shadow: 0 0 0 3px #ffd84a; }
+.wx-scale { display: flex; flex-direction: column; justify-content: space-between; height: 216px; margin-top: -8px; font: 800 13px Figtree; color: #3a4a5a; }
+.wx-sky { display: flex; flex-direction: column; align-items: center; font-size: 46px; margin-left: 24px; } .wx-sky small { font: 700 13px Figtree; color: #4a5a6a; }
+.wx-graph { display: flex; gap: 8px; height: 250px; padding: 6px; }
+.wx-y { display: flex; flex-direction: column; justify-content: space-between; height: 214px; margin-top: 19px; font: 800 12px Figtree; color: #4a5a6a; line-height: 14px; }
+.wx-bars { flex: 1; display: flex; gap: 8px; align-items: flex-end; height: 240px; border-left: 2px solid #8a9aaa; border-bottom: 2px solid #8a9aaa; padding: 0 6px; }
+.wx-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 240px; cursor: pointer; border-radius: 8px; }
+.wx-col i { width: 70%; height: calc(var(--h) * 200px); margin-bottom: 0; background: #5a9ad8; border-radius: 6px 6px 0 0; transition: height .2s; } .wx-col i.today { background: #f0a040; min-height: 3px; }
+.wx-col span { font-size: 16px; height: 20px; } .wx-col b { font: 800 12px Figtree; color: #3a4a5a; height: 16px; }
+.wx-col.on { background: rgba(90,154,216,.18); } .wx-col.right { background: rgba(76,175,80,.25); } .wx-col.pick i { background: #8a5ad8; }
+.wx-fine { display: flex; gap: 6px; justify-content: flex-end; } .wx-fine button { border: 2px solid #c8d4e0; background: #fff; border-radius: 8px; padding: 4px 10px; font: 800 13px Figtree; cursor: pointer; }
+.wx-pick { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; } .wx-pick button { width: 110px; padding: 10px; border: 3px solid #c8d4e0; border-radius: 14px; background: #fff; cursor: pointer; font: 800 15px Figtree; display: flex; flex-direction: column; align-items: center; }
+.wx-pick span { font-size: 38px; } .wx-pick button.on { border-color: #4a90d9; background: #eef6ff; } .wx-pick button.right { border-color: #4caf50; background: #e8ffe8; }
+.wx-picto { display: flex; gap: 10px; justify-content: center; margin-bottom: 10px; } .wx-picto div { display: flex; flex-direction: column; align-items: center; } .wx-picto b { font: 800 12px Figtree; } .wx-picto span { font-size: 34px; }
+
+/* ---- museum + council (learn/do/civics.js) ---- */
+.ws-panel.ws-museum { background: linear-gradient(#8a7a5a, #6a5a3e); border-color: #4a3e28; } .ws-panel.ws-council { background: linear-gradient(#5a6a8a, #3e4e6a); border-color: #2a3650; }
+.mu-line { display: flex; align-items: center; gap: 8px; } .mu-line small { font: 800 12px Figtree; color: #7a6248; white-space: nowrap; }
+.mu-slots { flex: 1; display: flex; gap: 6px; padding: 8px 0; border-bottom: 4px solid #8a6a44; }
+.mu-slots i { flex: 1; min-height: 78px; border: 2px dashed #c9a66e; border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-style: normal; cursor: pointer; padding: 4px; text-align: center; }
+.mu-slots i.full { border-style: solid; background: #fff8e8; } .mu-slots i span { font-size: 26px; } .mu-slots i b { font: 700 11px Figtree; } .mu-slots i em { font: 800 13px Figtree; color: #b8742e; font-style: normal; }
+.mu-tiles { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.mu-tiles button { width: 128px; padding: 8px; border: 3px solid #e0c99a; border-radius: 12px; background: #fff; cursor: pointer; font: 700 12px Figtree; display: flex; flex-direction: column; align-items: center; gap: 2px; } .mu-tiles button span { font-size: 28px; } .mu-tiles button.used { opacity: .3; pointer-events: none; }
+.co-sort, .co-budget, .co-votes { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.co-sort button, .co-budget button, .co-votes button { width: 132px; padding: 10px 6px; border: 3px solid #c8d0e0; border-radius: 12px; background: #fff; cursor: pointer; font: 800 13px Figtree; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.co-sort button span, .co-budget button span, .co-votes button span { font-size: 30px; } .co-sort em { font: 900 12px Figtree; font-style: normal; }
+.co-sort button.need { border-color: #4caf50; background: #e8f8e4; } .co-sort button.want { border-color: #e0a040; background: #fff4e0; }
+.co-key, .co-total { display: block; text-align: center; margin-top: 8px; font: 700 14px Figtree; color: #4a5a6a; } .co-total b.over { color: #e0463a; }
+.co-budget button.on, .co-votes button.on { border-color: #4a90d9; background: #eef6ff; } .co-votes button.right { border-color: #4caf50; background: #e8ffe8; }
+.co-votes b { font-size: 9px; line-height: 1; letter-spacing: -2px; max-width: 120px; word-break: break-all; } .co-votes em { font: 900 18px Figtree; font-style: normal; }

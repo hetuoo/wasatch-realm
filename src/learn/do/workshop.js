@@ -54,7 +54,7 @@ export class Workshop {
   next() {
     if (this.done >= this.total) return this.finish(true);
     const g = this.g, L = g.learner, P = this.P;
-    const item = P.item ? P.item(L) : this.pickItem(L, P);   // an activity can set its own problem (the garden experiment)
+    const item = P.item ? P.item(L, this.done) : this.pickItem(L, P);   // an activity can set its own problem (the garden experiment)
     let task = P.task(item, this.g, this.opts, this.done) || slate(item);
     item.prompt = task.key || item.prompt;
     this.cur = { item, task, misses: 0, hints: 0, attempts: 0, t0: performance.now(), entry: '' };
@@ -161,7 +161,7 @@ export class Workshop {
     const first = !worked && c.attempts === 1;
     const ms = performance.now() - c.t0;
     // a practice step (a guess in an experiment) isn't graded or logged
-    const out = c.task.practice ? { xp: 0 } : g.learner.record(c.item, { firstTry: first, attempts: Math.max(1, c.attempts), hints: c.hints, ms, ctx: this.opts.ctx });
+    const out = c.task.practice ? { xp: 0 } : g.learner.record(c.item, { firstTry: first, attempts: Math.max(1, c.attempts), hints: c.hints, ms, ctx: this.opts.ctx, act: this.P.id });
     this.results.correct++; this.results.xp += out.xp || 0;
     if (first) { this.results.firstTry++; this.combo++; } else this.combo = 0;
     this.done++;

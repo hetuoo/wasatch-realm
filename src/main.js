@@ -32,6 +32,8 @@ import { Notes } from './learn/do/notes.js';
 import { Team } from './game/team.js';
 import { Rescue } from './learn/do/rescue.js';
 import { GARDEN, GardenBeds } from './learn/do/garden.js';
+import { WEATHER, buildStation } from './learn/do/weather.js';
+import { MUSEUM, COUNCIL } from './learn/do/civics.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -211,7 +213,7 @@ async function boot() {
   g.SUBJECTS = SUBJECTS;
   g.challenge = new ChallengeUI(g);
   g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
-  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES, garden: GARDEN });   // ...and the forge, the orchard, the footbridge
+  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES, garden: GARDEN, weather: WEATHER, museum: MUSEUM, council: COUNCIL });   // ...and the forge, the orchard, the footbridge
   g.orchardField = new OrchardField(g);   // the trees you planted for Hal, growing
   g.notes = new Notes(g);   // notes you act on, clue hunts
   g.rescue = new Rescue(g);   // Lost and Found: take a baby animal home (science)
@@ -690,6 +692,7 @@ async function boot() {
     g.orchardField.update();
     g.notes.update();
     g.gardenBeds.update();
+    if (g.started && !g._wxStation) buildStation(g);   // Hal's weather station
     const p = view;
     veg.update(p.x, p.z);
     terrain.updateLOD(p.x, p.z);

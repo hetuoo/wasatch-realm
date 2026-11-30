@@ -123,6 +123,28 @@ export function plainSummary(p, L) {
   return parts.join(' ');
 }
 
+// Learning by doing: how each hands-on activity is going (answers tagged with the activity they came from)
+const ACTS = {
+  counter: ['🪙', 'Hollis’s stall', 'counting money, making change'], forge: ['⚒️', 'Brann’s forge', 'multiplying and dividing'],
+  bridge: ['🌉', 'The footbridge', 'place value, measuring'], orchard: ['🌳', 'Hal’s orchard', 'arrays, area, perimeter'],
+  runes: ['🔮', 'The rune doors', 'letters, sounds, spelling, word parts'], note: ['📜', 'Notes to act on', 'reading for meaning'],
+  clue: ['🗺️', 'Treasure riddles', 'Utah places, inference'], rescue: ['🐾', 'Lost and Found', 'where animals live'],
+  garden: ['🌱', 'Sun and shade garden', 'experiments, measuring'], weather: ['📈', 'Weather station', 'graphs, reading a thermometer'],
+  map: ['🧭', 'Map challenges', 'directions, grids'], museum: ['🏛️', 'Museum timeline', 'Utah history in order'], council: ['🗳️', 'Town council', 'needs, wants, trade-offs'],
+};
+export function doingHTML(L) {
+  const by = {};
+  for (const l of L.s.log) if (l.d) (by[l.d] ||= []).push(l);
+  const rows = Object.entries(by).sort((a, b) => b[1].at(-1).t - a[1].at(-1).t).map(([k, ls]) => {
+    const A = ACTS[k] || ['✨', k, ''], ok = ls.filter((l) => l.ok).length, wk = ls.filter((l) => l.t > Date.now() - 7 * 864e5).length;
+    const helped = ls.filter((l) => l.h >= 3).length;
+    return `<tr><td>${A[0]}</td><td><b>${esc(A[1])}</b><br><small>${esc(A[2])}</small></td><td>${ls.length}</td><td>${pct(ok / ls.length)}</td><td>${wk}</td><td>${helped ? `${helped} with Skye’s help` : '—'}</td><td><small>${new Date(ls.at(-1).t).toLocaleDateString([], { month: 'short', day: 'numeric' })}</small></td></tr>`;
+  }).join('');
+  if (!rows) return `<h3>🛠️ Learning by doing</h3><p class="dfoot" style="margin-top:0">Nothing hands-on yet. Try Hollis’s stall, Brann’s forge, Ingrid’s rune doors or Juniper’s Lost and Found.</p>`;
+  return `<h3>🛠️ Learning by doing</h3><p class="dfoot" style="margin-top:0">School work done with their hands in the world, not on question cards. Same skills, same standards.</p>
+    <table class="dtable"><tr><th></th><th>Activity</th><th>Answers</th><th>Right first try</th><th>This week</th><th>Worked through</th><th>Last</th></tr>${rows}</table>`;
+}
+
 export function renderDashboard(el, profiles, { onClose, onChanged }) {
   let sel = profiles.list[0]?.id;
   const draw = () => {
@@ -155,6 +177,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         <div class="dnote"><b>Summary.</b> ${esc(plainSummary(p, L))}</div>
         <div class="dsubs">${subjCards}</div>
         <div class="dmeta">Codex pages read: ${L.s.codex.length}/${PASSAGES.length} · Field journal entries: ${Object.keys(L.s.journal).length} · Daily goal: ${S.dailyPerSubject} correct per subject${(() => { const sp = L.s.spark; return sp ? ` · 🔥 Streak: ${sp.streak.n} days (best ${sp.streak.best || 0}) · Stickers: ${Object.keys(sp.stickers).length} · Skye’s Secret: chapter ${sp.story.ch} of 10, ${sp.story.found.length} feather pieces` : ''; })()}</div>
+        ${doingHTML(L)}
         <h3>Skills</h3>
         <table class="dtable"><tr><th></th><th>Skill (current level)</th><th>Level</th><th>Utah standards</th><th>Recent accuracy</th><th>Answered</th><th>Status</th></tr>${rows}</table>
         <h3>Recent answers</h3>

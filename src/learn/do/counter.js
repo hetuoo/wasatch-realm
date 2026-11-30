@@ -339,7 +339,7 @@ export class ShopCounter {
     c.state = 'done';
     const first = !worked && c.attempts === 1;
     const ms = performance.now() - c.t0;
-    const out = g.learner.record(c.item, { firstTry: first, attempts: Math.max(1, c.attempts), hints: c.hints, ms, ctx: this.opts.ctx, rushed: first && ms < 1200 && c.task.kind === 'count' });
+    const out = g.learner.record(c.item, { firstTry: first, attempts: Math.max(1, c.attempts), hints: c.hints, ms, ctx: this.opts.ctx, act: 'counter', rushed: first && ms < 1200 && c.task.kind === 'count' });
     this.results.correct++; this.results.xp += out.xp || 0;
     if (first) { this.results.firstTry++; this.combo++; } else this.combo = 0;
     this.served++; this.left--;

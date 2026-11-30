@@ -81,7 +81,7 @@ export class Rescue {
     }
     const first = !a.r.misses && !a.r.hints;
     g.learner.record({ skill: a.r.skill, subject: 'science', level: a.r.level, review: false, prompt: `rescue:${a.r.kind}` },
-      { firstTry: first, attempts: a.r.misses + 1, hints: a.r.hints, ms: 60000, ctx: 'quest:' + a.id });
+      { firstTry: first, attempts: a.r.misses + 1, hints: a.r.hints, ms: 60000, ctx: 'quest:' + a.id, act: 'rescue' });
     // home: it runs off to join its family
     const c = this.baby; this.baby = null;
     if (c) { c.follow = false; c.tag = null; c.def = { ...c.def, behavior: 'flee' }; c.state = 'flee'; setTimeout(() => g.creatures.remove(c), 6000); }

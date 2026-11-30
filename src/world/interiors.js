@@ -36,7 +36,7 @@ export class Interiors {
   dl(h, x, z) { const l = this.toLocal(h, x, z), k = h.K || 1; return { lx: l.lx / k, lz: l.lz / k }; }
   dw(h, lx, lz) { const k = h.K || 1; return this.toWorld(h, lx * k, lz * k); }
   doorZ(h) { return h.doorZ ?? h.d / 2; }
-  label(h) { return h.church ? 'Go into the church' : h.shop ? `Go into the ${SHOP_KINDS[h.shop].name}` : h.style === 'cabin' ? 'Go into the cabin' : 'Go inside'; }
+  label(h) { return h.label ? h.label : h.church ? 'Go into the church' : h.shop ? `Go into the ${SHOP_KINDS[h.shop].name}` : h.style === 'cabin' ? 'Go into the cabin' : 'Go inside'; }
 
   candidates(px, pz, out) {
     const g = this.g;
@@ -50,29 +50,71 @@ export class Interiors {
       return;
     }
     let best = null, bd = 2.2;
+    const py = g.controller.pos.y;
     for (const h of this.houses) {
       if (Math.abs(h.x - px) > 30 || Math.abs(h.z - pz) > 30) continue;
+      // extra spots around a house (house-local world units): a back door onto a deck, a chair to sit in
+      for (const s of h.spots || []) {
+        if (s.minY !== undefined && py < s.minY) continue;
+        if (s.maxY !== undefined && py > s.maxY) continue;
+        const sp = this.toWorld(h, s.lx, s.lz), d = Math.hypot(sp.x - px, sp.z - pz);
+        if (d < s.r) out.push({ d: d - s.r + 0.6, label: s.label, sub: s.sub, run: () => s.run(this, g) });
+      }
+      if (h.noDoor) continue;
+      if (h.doorMaxY !== undefined && py > h.doorMaxY) continue;
       const dp = this.toWorld(h, 0, this.doorZ(h) + 0.9), d = Math.hypot(dp.x - px, dp.z - pz);
       if (d < bd) { bd = d; best = h; }
     }
     if (best) out.push({ d: bd - 1.2, label: this.label(best), sub: best.town?.name, run: () => this.enter(best) });
   }
 
-  async enter(h) {
+  // spawn (optional): { lx, lz, face } in the room's design units (face: local yaw, 0 = looking toward the door wall)
+  async enter(h, spawn) {
     const g = this.g;
     if (this.cur || this.busy) return;
     this.busy = true;
     this.fade.style.opacity = 1;
     await new Promise((r) => setTimeout(r, 230));
     this.build(h);
-    const p = this.dw(h, 0, this.cur.D / 2 - 1.1);
-    g.controller.teleport(p.x, p.z);
-    g.controller.facing = h.ry + Math.PI;
-    g.controller.yaw = h.ry + Math.PI;     // camera behind you, looking into the room (forward = local -z)
-    g.controller.pitch = 0.5;
+    this.place(h, spawn);
     this.savedDist = g.controller.distTarget; g.controller.distTarget = 5.2 * Math.min(1.25, h.K || 1);
     g.hud.sfx?.('blip');
     if (h.shop) g.hud.chat(`${this.cur.keeperName}: “${SHOP_KINDS[h.shop].greet}”`, 'say');
+    this.fade.style.opacity = 0;
+    this.busy = false;
+  }
+
+  place(h, spawn) {
+    const g = this.g, p = spawn ? this.dw(h, spawn.lx, spawn.lz) : this.dw(h, 0, this.cur.D / 2 - 1.1);
+    const face = h.ry + (spawn ? spawn.face ?? Math.PI : Math.PI);
+    g.controller.teleport(p.x, p.z);
+    g.controller.facing = face;
+    g.controller.yaw = face;               // camera behind you, looking into the room (forward = local -z)
+    g.controller.pitch = 0.5;
+  }
+  // straight from one room to another (stairs between floors)
+  async switchTo(h, spawn) {
+    if (!this.cur || this.busy) return;
+    this.busy = true;
+    this.fade.style.opacity = 1;
+    await new Promise((r) => setTimeout(r, 230));
+    this.teardown();
+    this.build(h);
+    this.place(h, spawn);
+    this.g.hud.sfx?.('blip');
+    this.fade.style.opacity = 0;
+    this.busy = false;
+  }
+  // out a different door than the one you came in (a slider onto the deck): world x/z and the way to face
+  async exitTo(x, z, yaw) {
+    const g = this.g;
+    if (!this.cur || this.busy) return;
+    this.busy = true;
+    this.fade.style.opacity = 1; await new Promise((r) => setTimeout(r, 230));
+    this.teardown();
+    g.controller.teleport(x, z);
+    g.controller.facing = yaw; g.controller.yaw = yaw;
+    g.controller.distTarget = this.savedDist || 7.5;
     this.fade.style.opacity = 0;
     this.busy = false;
   }
@@ -129,7 +171,7 @@ export class Interiors {
       if (wood) for (let y = 0.3; y < H; y += 0.42) wbox(i, ix, y, iz, along ? W : 0.06, 0.05, along ? 0.06 : D, WOOD_D);
     });
     box(0, H + 0.08, 0, W + 0.4, 0.16, D + 0.4, wood ? C(0x6b4a2e) : C(0xe8e0d0));
-    for (let x = -W / 2 + 0.8; x < W / 2; x += 1.6) box(x, H - 0.12, 0, 0.22, 0.24, D, BEAM);
+    if (!h.custom) for (let x = -W / 2 + 0.8; x < W / 2; x += 1.6) box(x, H - 0.12, 0, 0.22, 0.24, D, BEAM);   // (a modern house has a flat ceiling)
     // the door you came in through (closed behind you), with its frame
     wbox(1, 0, 1.1, D / 2 - 0.02, 1.15, 2.2, 0.08, C(0x6b4226));
     for (const s of [-1, 1]) wbox(1, s * 0.68, 1.15, D / 2 - 0.03, 0.16, 2.3, 0.1, WOOD_D);
@@ -147,7 +189,7 @@ export class Interiors {
     if (!h.church) {   // (a church has its own stained glass)
       win(2, -W / 2 + 0.01, D / 2 - 1.05, Math.PI / 2, 0.8);
       win(3, W / 2 - 0.01, D / 2 - 1.05, -Math.PI / 2, 0.8);
-      for (const k of W > 5 ? [-1, 1] : [0]) win(0, k * W * 0.28, -D / 2 + 0.01, 0);
+      if (!h.custom) for (const k of W > 5 ? [-1, 1] : [0]) win(0, k * W * 0.28, -D / 2 + 0.01, 0);
     }
     // a lantern hanging from the middle beam
     const lamp = (x, z) => {
@@ -155,7 +197,7 @@ export class Interiors {
       box(x, H - 0.85, z, 0.32, 0.06, 0.32, IRON); box(x, H - 1.25, z, 0.32, 0.06, 0.32, IRON);
       gl.add(BOX, mat(x, H - 1.05, z, 0, 0.24, 0.34, 0.24), C(0xffd27a));
     };
-    lamp(0, 0);
+    if (!h.custom) lamp(0, 0);
     const lights = [new THREE.PointLight(0xffd6a8, 13, 12, 1.6)];
     lights[0].position.set(0, H - 1.2, 0);
     let fire = null;
@@ -246,6 +288,9 @@ export class Interiors {
       WS[0].add(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 8), mat(0, H - 1.5, -D / 2 + 0.05, 0, 1, 1, 1, Math.PI / 2), GL[2]);
       lamp(0, -D / 4); lamp(0, D / 4);
       pl(0xffd6a8, 10, 12, 0, H - 1.2, -D / 4); pl(0xffd6a8, 10, 12, 0, H - 1.2, D / 4);
+    } else if (h.custom) {
+      // ---- a one-off room laid out by its own builder (the family home: world/home.js)
+      h.custom({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fireplace, table, shelf, rug, counter, lights, W, D, H, rng, room: this, g, h });
     } else if (!K) {
       // ---- a home: bed, fireplace, table and stools, shelf, chest, rug; sometimes a cat by the fire
       const bx = -W / 2 + 1.0, bz = -D / 2 + 1.15, blanket = CLOTHS[Math.floor(rng() * CLOTHS.length)];
@@ -344,7 +389,8 @@ export class Interiors {
         f.position.copy(fire.pos).add(new THREE.Vector3(0, 0.3, 0)); group.add(f); fire.flames.push(f);
       }
     }
-    group.position.set(h.x, ROOM_Y, h.z);
+    const RY = h.roomY ?? ROOM_Y;
+    group.position.set(h.x, RY, h.z);
     group.scale.setScalar(k);
     for (const l of lights) l.distance *= k;
     group.rotation.y = h.ry;
@@ -358,7 +404,7 @@ export class Interiors {
       keeper = new Character({ skin, hair: [0x2a1a10, 0x5a3a22, 0x8a5a2a, 0xd8d8d8, 0x1a1a1a][Math.floor(kr() * 5)], hairStyle: kr() < 0.5 ? 'short' : kr() < 0.5 ? 'bun' : 'long', beard: kr() < 0.3,
         tunic: [0x3f8f5a, 0x8a3a3a, 0x3f6fa8, 0xc8a040, 0x6a4a8a][Math.floor(kr() * 5)], tunicDark: 0x3a3a3a, pants: 0x4a3a2e, apron: K === 'smith' ? 0x4a3a2e : 0xf0ece0, hat: K === 'bakery' ? 'none' : 'none', pack: false }, { showCape: false, noShadow: true });
       const kw = this.dw(h, keeperAt.x, keeperAt.z);
-      keeper.root.position.set(kw.x, ROOM_Y, kw.z);
+      keeper.root.position.set(kw.x, RY, kw.z);
       keeper.root.rotation.y = h.ry;
       g.scene.add(keeper.root);
       const stock = stockFor(K, h.town);
@@ -368,7 +414,7 @@ export class Interiors {
     // what the player controller needs while indoors
     const self = this;
     g.controller.room = g.room = {
-      floorY: ROOM_Y,
+      floorY: RY,
       contains(x, z) { const l = self.dl(h, x, z); return Math.abs(l.lx) < W / 2 + 0.5 && Math.abs(l.lz) < D / 2 + 0.5; },
       leave() { self.teardown(); },
       resolve(pos, r) {
@@ -381,8 +427,8 @@ export class Interiors {
         const w = self.dw(h, l.lx, l.lz); pos.x = w.x; pos.z = w.z;
       },
       // keeps the camera inside the room (walls and ceiling)
-      blocks(x, y, z) { return y < ROOM_Y + 0.2; },   // walls fade out instead of pushing the camera in (update())
-      ceiling: ROOM_Y + (H - 0.3) * k,
+      blocks(x, y, z) { return y < RY + 0.2; },   // walls fade out instead of pushing the camera in (update())
+      ceiling: RY + (H - 0.3) * k,
     };
   }
 

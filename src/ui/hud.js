@@ -196,7 +196,8 @@ export class HUD {
     this.regionTimer -= dt;
     if (this.regionTimer <= 0) {
       this.regionTimer = 0.4;
-      const r = this.regionAt(ctrl.pos.x, ctrl.pos.z, ctrl.pos.y);
+      const py = this.g?.room ? this.t.heightAt(ctrl.pos.x, ctrl.pos.z) : ctrl.pos.y;   // indoors: rooms sit high above the map
+      const r = this.regionAt(ctrl.pos.x, ctrl.pos.z, py);
       if (r.name !== this.lastRegion) {
         this.lastRegion = r.name;
         this.region.textContent = r.name;
@@ -204,7 +205,7 @@ export class HUD {
         if (this.g && TOWNS.some((t) => t.name === r.name) && this.g.player.waystones.has(r.name)) this.g.player.lastTown = r.name;
       }
       const ll = this.t.worldToLatLon(ctrl.pos.x, ctrl.pos.z);
-      const ft = Math.round(this.t.yToM(ctrl.pos.y) * 3.28084);
+      const ft = Math.round(this.t.yToM(py) * 3.28084);
       this.coords.textContent = `${ll.lat.toFixed(4)}°N ${Math.abs(ll.lon).toFixed(4)}°W · ${ft.toLocaleString()} ft`;
     }
     this.drawMinimap(ctrl);

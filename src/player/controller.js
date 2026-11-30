@@ -130,9 +130,9 @@ export class Controller {
     this.focusY = this.pos.y + 1.75;
   }
 
-  groundAt(x, z) {
+  groundAt(x, z, y) {
     if (this.room) return this.room.floorY;   // indoors (world/interiors.js)
-    return Math.max(this.t.heightAt(x, z), this.col.platformHeight(x, z));
+    return Math.max(this.t.heightAt(x, z), this.col.platformHeight(x, z, y));
   }
 
   update(dt) {
@@ -220,9 +220,9 @@ export class Controller {
     this.pos.x = clamp(this.pos.x, -this.t.W / 2 + 4, this.t.W / 2 - 4);
     this.pos.z = clamp(this.pos.z, -this.t.D / 2 + 4, this.t.D / 2 - 4);
     // obstacles (indoors: the room's walls and furniture)
-    if (R) R.resolve(this.pos, 0.38); else this.col.resolve(this.pos, 0.42);
+    if (R) R.resolve(this.pos, 0.38); else this.col.resolve(this.pos, 0.42, -Infinity, 0, this.pos.y);
 
-    const g = this.groundAt(this.pos.x, this.pos.z);
+    const g = this.groundAt(this.pos.x, this.pos.z, this.pos.y), plat = R ? null : this.col.hit;
     const step = Math.hypot(this.pos.x - prevX, this.pos.z - prevZ);
     if (this.pos.y <= g) {
       // steep cliffs: slide back down
@@ -233,6 +233,9 @@ export class Controller {
       this.pos.y = g;
       if (this.vel.y < 0) this.vel.y = 0;
       this.grounded = true; this.jumped = false;
+      if (plat?.bounce && g > this.t.heightAt(this.pos.x, this.pos.z)) {   // a trampoline: boing (higher if you jump)
+        this.vel.y = plat.bounce * (k.has('Space') ? 1.4 : 1); this.grounded = false; this.jumped = true; this.coyote = 0;
+      }
     } else if (!this.jumped && this.grounded && this.vel.y <= 0 && this.pos.y - g < 0.35 + step * 1.6) {
       // stick to the ground when running downhill instead of hopping off every facet
       this.pos.y = g; this.vel.y = 0;

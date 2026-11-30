@@ -651,7 +651,7 @@ class Ride {
   // ground under a wheel: terrain, docks, and the tops of things you're above (roofs, rocks) or small enough to
   // roll over (a Tacoma climbs knee-high rocks; bikes only hop little ones)
   get climb() { return this.spec.climbH ?? (this.spec.kind === 'truck' ? 1.6 : this.spec.motor ? 0.6 : 0.35); }
-  groundAt(x, z, land = false) { const col = this.g.colliders, h = Math.max(this.g.terrain.heightAt(x, z), col.platformHeight(x, z)); return land ? h : Math.max(h, col.surfaceAt(x, z, this.pos.y, this.climb)); }
+  groundAt(x, z, land = false) { const col = this.g.colliders, h = Math.max(this.g.terrain.heightAt(x, z), col.platformHeight(x, z, this.pos.y)); return land ? h : Math.max(h, col.surfaceAt(x, z, this.pos.y, this.climb)); }
   wheelPts() {
     const S = this.spec, K = this.K;
     return S.kind === 'truck' ? [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => [sx * S.track * K, sz * S.wheelbase * K]) : [[0, S.wheelbase * K], [0, -S.wheelbase * K]];

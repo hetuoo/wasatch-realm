@@ -31,7 +31,7 @@ export class Winter {
     this.built = true;
     const g = this.g, pts = [], cols = [];
     for (const h of g.interiors.houses) {
-      if (h.church || h.style === 'ruin' || ((h.seed * 7) % 10) < 3) continue;   // most houses, not every one
+      if (h.church || h.noLights || h.style === 'ruin' || ((h.seed * 7) % 10) < 3) continue;   // most houses, not every one
       const K = h.K || 1, top = h.y + 2.75 * (h.stories || 1) * K + 0.05, front = (h.doorZ ?? h.d / 2) + 0.35 * K, half = h.w / 2 + 0.2;
       const c = Math.cos(h.ry), s = Math.sin(h.ry), n = Math.max(4, Math.round(h.w / 0.75));
       for (let i = 0; i <= n; i++) {

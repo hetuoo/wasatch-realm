@@ -30,8 +30,11 @@ export class Colliders {
     this.insert(c, x - R, z - R, x + R, z + R);
     return c;
   }
-  addPlatform(x, z, w, d, ry, top) {
-    const p = { x, z, hw: w / 2, hd: d / 2, cos: Math.cos(ry), sin: Math.sin(ry), top };
+  // opt.step: only counts for something already within `step` below its top (so you walk UNDER a deck, and only
+  // step onto it from its stairs); opt.top1: a ramp, going from `top` at local -x to top1 at +x (alongZ: -z to +z) (stairs, slides);
+  // opt.bounce: launches whatever lands on it (a trampoline)
+  addPlatform(x, z, w, d, ry, top, opt = {}) {
+    const p = { x, z, hw: w / 2, hd: d / 2, cos: Math.cos(ry), sin: Math.sin(ry), top, R: Math.hypot(w, d) / 2 + 0.5, ...opt };
     this.platforms.push(p);
     return p;
   }
@@ -46,7 +49,8 @@ export class Colliders {
   // Push a circle of radius r at (pos.x,pos.z) out of all colliders. y (optional): the bottom of whatever is
   // moving; colliders with a known top (rocks) are skipped when it is already above them (a truck in the air).
   // climb (optional): anything lower than this is rolled over instead (surfaceAt gives the bump).
-  resolve(pos, r, y = -Infinity, climb = 0) {
+  // py (optional): the mover's feet; band colliders (deck railings) only block between band[0] - 1.6 and band[1].
+  resolve(pos, r, y = -Infinity, climb = 0, py) {
     const seen = new Set();
     for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
       const arr = this.grid.get(this.key(Math.floor(pos.x / CELL) + di, Math.floor(pos.z / CELL) + dj));
@@ -54,6 +58,7 @@ export class Colliders {
       for (const c of arr) {
         if (seen.has(c) || c.off) continue;
         seen.add(c);
+        if (c.band && py !== undefined && (py < c.band[0] - 1.6 || py > c.band[1])) continue;
         if (c.top !== undefined && (y > c.top - 0.3 || c.top - c.base < climb)) continue;
         if (c.roof && y > c.roof.eave - 0.3) {   // between eave and ridge: only solid where the roof is above you
           const [lx, lz] = this.toLocal(c, pos.x, pos.z);
@@ -116,13 +121,17 @@ export class Colliders {
     return best;
   }
 
-  platformHeight(x, z) {
-    let best = -Infinity;
+  // y (optional): the mover's feet, for platforms with a `step`. this.hit = the platform it found (bounce)
+  platformHeight(x, z, y) {
+    let best = -Infinity; this.hit = null;
     for (const p of this.platforms) {
-      if (Math.abs(x - p.x) > 6 || Math.abs(z - p.z) > 6) continue;
+      if (Math.abs(x - p.x) > p.R || Math.abs(z - p.z) > p.R) continue;
       const dx = x - p.x, dz = z - p.z;
       const lx = dx * p.cos - dz * p.sin, lz = dx * p.sin + dz * p.cos;
-      if (Math.abs(lx) <= p.hw && Math.abs(lz) <= p.hd) best = Math.max(best, p.top);
+      if (Math.abs(lx) > p.hw || Math.abs(lz) > p.hd) continue;
+      const h = p.top1 === undefined ? p.top : p.top + (p.top1 - p.top) * (p.alongZ ? (lz + p.hd) / (2 * p.hd) : (lx + p.hw) / (2 * p.hw));
+      if (p.step && y !== undefined && y < h - p.step) continue;
+      if (h > best) { best = h; this.hit = p; }
     }
     return best;
   }

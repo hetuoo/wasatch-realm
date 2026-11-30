@@ -136,7 +136,7 @@ async function boot() {
   planHome(terrain);   // the Highland rambler's lot, levelled into front + walk-out terraces
   await step(25, 'Surveying roads through the canyons…');
   const roads = planRoads(terrain);
-  buildRoadMap(terrain, [...roads, ...homePaved()]);   // roads + squares as a distance-field texture the ground and grass shaders read
+  buildRoadMap(terrain, [...roads, ...homePaved(roads)]);   // roads + squares as a distance-field texture the ground and grass shaders read
   planFields(terrain);
   await step(38, 'Raising mountains…');
   terrain.buildMeshes(scene);

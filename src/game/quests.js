@@ -36,7 +36,8 @@ export class Quests {
   status(id) { return this.state[id]?.status || null; }
   isDone(id) { return this.status(id) === 'done'; }
   active() { return Object.keys(this.state).filter((id) => this.state[id].status === 'active' && this.def(id)); }
-  curStep(id) { const s = this.state[id]; const q = this.def(id); return s && q ? q.steps[s.step] : null; }
+  // a quest started in its longer version and now shown as the young one (or back) can sit past the end: the last step stands
+  curStep(id) { const s = this.state[id]; const q = this.def(id); return s && q ? q.steps[Math.min(s.step, q.steps.length - 1)] : null; }
 
   available(npcId) {
     return this.all().filter((q) => q.giver === npcId && !this.state[q.id] && (q.requires || []).every((r) => this.isDone(r)) && (!q.season || (q.season === 'winter' && WINTER)));
@@ -96,6 +97,7 @@ export class Quests {
     if (!s || !q) return;
     const done = q.steps[s.step];
     if (!fromTeam && done) this.g.team?.stepDone(id, s.step, done.type);   // your team on the same step does it too
+    if (done?.done) this.g.guide?.say?.(done.done);   // a step can end with a line Skye says out loud (young story moments)
     s.step++;
     if (s.step >= q.steps.length) { this.complete(id); return; }
     this.onStepStart(id);

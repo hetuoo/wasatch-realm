@@ -30,7 +30,7 @@ for (const q0 of QUESTS) {
 let npcLong = 0, npcLines = 0;
 for (const n of NPCS || []) for (const l of arr(n.lines)) { npcLines++; if (words(l) > R.lineWords) npcLong++; }
 console.log(`Stage ${stage}: ${fits} of ${QUESTS.length} quests fit the rules; ${bad.length} don't${hidden ? `; ${hidden} hidden until they're older` : ''}. (${QUESTS.filter((q) => q.young).length} have a young version.)`);
-console.log(`Characters' chat lines: ${npcLong} of ${npcLines} are over ${R.lineWords} words.`);
+console.log(`Characters' chat lines: ${npcLong} of ${npcLines} are over ${R.lineWords} words.${young ? ' (K/1st hear short hellos instead: game/dialogue.js YOUNG_HI)' : ''}`);
 const tally = {};
 for (const b of bad) for (const w of b.why) { const k = w.replace(/\d+/g, 'N'); tally[k] = (tally[k] || 0) + 1; }
 console.log('Most common problems:'); for (const [k, v] of Object.entries(tally).sort((a, b) => b[1] - a[1])) console.log(`  ${v} quests: ${k}`);

@@ -342,3 +342,11 @@ moved to the same real place either way, so switching back and forth never loses
 - Cost on the GTX 1650 Super: 12.3 ms/frame vs 9.7 classic (both had a per-frame scene-walk fix: vegetation chunks are
   now grouped), load ~9.5 s vs ~5 s, ~380k trees vs 107k.
 - To go back for good: set MAP_SCALE to 1 (or just don't merge the branch: `git checkout main`).
+
+## Age Rules batch 2 (2026-11-30): young main story + starter quests
+- mq2–mq6 young: no fights (glowing glass `pickup` on Timp/Nebo/Lone/Twin), Josiah's net from 3 copper ore, Saltair
+  `visit` with `done:` (a line Skye says when a step finishes; game/quests.js advance()). 34 more young versions; 21 quests
+  `young: { hide: true }` (fighting, smelting, silver, reading riddles/notes/directions, multiplying). `node tools/check-age.mjs pre`.
+- K/1st: bandit camps don't start fights (creatures.js gentle), fruit has no level gate (gathering.need()).
+- curStep clamps to the last step when a quest switches to a shorter version mid-way.
+- Test: tools/flow44-young-story.mjs (whole young main story as a kindergartner).

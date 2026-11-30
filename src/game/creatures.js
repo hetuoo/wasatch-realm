@@ -374,7 +374,7 @@ export class Creatures {
       c.lunge = Math.max(0, c.lunge - dt * 3);
       c.timer -= dt;
       // gentle mode (for young players): wild animals only fight back; quest foes and bandits still fight
-      const gentle = g.profile?.settings?.gentle && !d.boss && !c.camp && !c.tag;
+      const gentle = g.profile?.settings?.gentle && !d.boss && !c.tag && (!c.camp || g.quests?.youngNow?.());   // K/1st: camps leave them be too
       const hostile = playerAlive && ((d.behavior === 'aggressive' && !gentle) || d.behavior === 'boss' || c.provoked);
       const homeDist = Math.hypot(c.pos.x - c.home.x, c.pos.z - c.home.z);
       let target = null, speed = 0;

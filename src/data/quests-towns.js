@@ -77,6 +77,14 @@ export const TOWN_QUESTS = [
       { type: 'deliver', npc: 'ezra', item: 'cave_lantern', count: 1, text: 'Bring the lantern to Ezra in American Fork', say: ['HA! Told ’em! Told every one of ’em!', 'Now. The cave. Do you know how those stone icicles grow? One drip at a time. Hundreds of years for a finger’s length.'] },
     ],
     rewards: { coins: 80, xp: { foraging: 250 } },
+    young: {
+      offer: ['A man found a sparkly cave!', 'He lost his lantern. Can you find it?'],
+      accept: 'Go up the canyon. Look for it!',
+      steps: [
+        { type: 'pickup', place: 'tcave', item: 'cave_lantern', label: 'Pick up the old lantern', text: 'Find the old lantern by the cave' },
+        { type: 'deliver', npc: 'ezra', item: 'cave_lantern', count: 1, text: 'Bring the lantern to Ezra', say: ['You found it! Hooray!', 'Cave icicles grow one drip at a time.'] },
+      ],
+    },
   },
   {
     id: 'ezra_drips', title: 'One Drip at a Time', giver: 'ezra', tier: 'Novice', requires: ['ezra_cave'],
@@ -108,6 +116,7 @@ export const TOWN_QUESTS = [
       { type: 'learn', npc: 'holloway', skills: ['s.living', 's.life'], count: 3, intro: 'Why do bears come down in fall? What do they need? Help me write the camp sign.', text: 'Help Holloway write the bear safety sign' },
     ],
     rewards: { coins: 260, items: { vest_leather: 1 }, xp: { combat: 900 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'lone_peak', title: 'Fire Watch on Lone Peak', giver: 'holloway', tier: 'Experienced', requires: ['bear_aware'],
@@ -198,6 +207,7 @@ export const TOWN_QUESTS = [
       { type: 'learn', npc: 'wade', skills: ['m.addsub', 'm.money', 'm.bigops'], count: 3, intro: 'Real weight, crooked weight. Help me add up the difference.', text: 'Help Wade work out what was stolen' },
     ],
     rewards: { coins: 420, xp: { combat: 1200 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'stage_inn', title: 'The Stagecoach Inn', giver: 'rosa', tier: 'Intermediate', requires: ['first_steps'],
@@ -209,6 +219,7 @@ export const TOWN_QUESTS = [
       { type: 'deliver', npc: 'rosa', item: 'inn_key', count: 1, text: 'Return the key to Rosa', say: ['My key! Now I can lock the door again. Not that I will. Somebody might need a bed.'] },
     ],
     rewards: { coins: 280, items: { chain_bronze: 1 }, xp: { combat: 800 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'camp_floyd', title: 'Buttons of Camp Floyd', giver: 'rosa', tier: 'Novice', requires: ['stage_inn'],
@@ -264,6 +275,15 @@ export const TOWN_QUESTS = [
       { type: 'talk', npc: 'maren', text: 'Report back to Chancellor Maren', say: ['Both towns will come. You may have just saved me a month of letters.'] },
     ],
     rewards: { coins: 220, xp: { vitality: 400 } },
+    young: {
+      offer: ['Towns help each other.', 'Can you take a letter to two towns?'],
+      accept: 'First, let’s talk about helpers.',
+      steps: [
+        { type: 'learn', npc: 'maren', skills: ['k.helpers'], count: 2, intro: 'Who helps in a town?', text: 'Talk about helpers with Maren' },
+        { type: 'visit', place: 'town_draper', r: 20, text: 'Take the letter to Draper' },
+        { type: 'visit', place: 'town_sandy', r: 20, text: 'Take the letter to Sandy', done: 'Both towns got the letter!' },
+      ],
+    },
   },
   {
     id: 'valley_roads', title: 'Roads Between Towns', giver: 'maren', tier: 'Intermediate', requires: ['valley_council'],
@@ -317,6 +337,7 @@ export const TOWN_QUESTS = [
       { type: 'talk', npc: 'ruth', text: 'Tell Ruth the barn is safe', say: ['You’re braver than my husband, and he wrestled a bull once. Lost, but still.'] },
     ],
     rewards: { coins: 200, items: { bread: 4 }, xp: { combat: 700 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   // ============================================================================= Copperton: Pit Boss Dana Rook
   {
@@ -362,6 +383,7 @@ export const TOWN_QUESTS = [
       { type: 'deliver', npc: 'josiah', item: 'ore_silver', count: 8, text: 'Bring the silver to Josiah' },
     ],
     rewards: { coins: 300, xp: { mining: 900 } },
+    young: { hide: true },   // Mining 20: not for K/1st yet (Age Rules)
   },
   {
     id: 'alta_snow', title: 'Snow That Moves', giver: 'josiah', tier: 'Novice', requires: ['first_steps'],
@@ -373,6 +395,15 @@ export const TOWN_QUESTS = [
       { type: 'deliver', npc: 'josiah', item: 'alta_lamp', count: 1, text: 'Bring the lamp to Josiah', say: ['That’s an old one. Some miner lost that running. Hope he made it.'] },
     ],
     rewards: { coins: 160, xp: { vitality: 400 } },
+    young: {
+      offer: ['Snow can slide down mountains!', 'Let me tell you about snow.'],
+      accept: 'Sit by the warm stove.',
+      steps: [
+        { type: 'learn', npc: 'josiah', skills: ['k.push', 'k.weather'], count: 2, intro: 'What happens when snow gets a push?', text: 'Learn about snow with Josiah' },
+        { type: 'pickup', place: 'alta_slide', item: 'alta_lamp', label: 'Dig out the old lamp', text: 'Dig out the old lamp in the snow' },
+        { type: 'deliver', npc: 'josiah', item: 'alta_lamp', count: 1, text: 'Bring the lamp to Josiah', say: ['You found it! Thank you!'] },
+      ],
+    },
   },
   {
     id: 'alta_cougar', title: 'Tracks by the Mine', giver: 'josiah', tier: 'Experienced', requires: ['alta_silver', 'alta_snow'],
@@ -383,6 +414,7 @@ export const TOWN_QUESTS = [
       { type: 'talk', npc: 'josiah', text: 'Tell Josiah the mine is safe', say: ['You did WHAT? Well. Back to work, then. Thank you.'] },
     ],
     rewards: { coins: 450, items: { sword_iron: 1 }, xp: { combat: 1500 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   // ============================================================================= Brighton: Lodgekeeper Nell
   {
@@ -460,6 +492,7 @@ export const TOWN_QUESTS = [
       { type: 'visit', place: 'timp_summit', r: 30, text: 'Climb Timpanogos, where Orrin says the secret is' },
     ],
     rewards: { coins: 200, xp: { vitality: 700 } },
+    young: { hide: true },   // reading riddles: not for K/1st yet (Age Rules)
   },
   // ============================================================================= Kamas: Bigfoot Hunter Bertie (the Bigfoot boss)
   {
@@ -478,6 +511,15 @@ export const TOWN_QUESTS = [
       { type: 'learn', npc: 'bertie', skills: ['m.measure', 'm.multdiv', 'm.ratio', 'k.compare'], count: 3, intro: 'His foot, your foot, a ruler. How much bigger is he?', text: 'Measure the footprints with Bertie' },
     ],
     rewards: { coins: 180, xp: { foraging: 500 } },
+    young: {
+      offer: ['Do you believe in Bigfoot?', 'I found his giant footprints!'],
+      accept: 'They’re in the forest. Look for big feet!',
+      steps: [
+        { type: 'pickup', place: 'bf_track1', item: 'bf_cast', label: 'Make a cast of the footprint', text: 'Find the first giant footprint' },
+        { type: 'pickup', place: 'bf_track2', item: 'bf_cast', label: 'Make a cast of the footprint', text: 'Find the second giant footprint' },
+        { type: 'deliver', npc: 'bertie', item: 'bf_cast', count: 2, text: 'Bring the footprints to Bertie', say: ['Look how BIG they are!', 'Toes like potatoes!'] },
+      ],
+    },
   },
   {
     id: 'bf_bait', title: 'A Snack for a Giant', giver: 'bertie', tier: 'Intermediate', requires: ['bf_tracks'],
@@ -520,6 +562,7 @@ export const TOWN_QUESTS = [
       ] },
     ],
     rewards: { coins: 600, items: { bf_braid: 1 }, flags: { title: 'Friend of Bigfoot' }, xp: { combat: 2500, vitality: 1200 }, unlock: 'Title: Friend of Bigfoot · Rematches at his stump' },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
 ];
 

@@ -242,9 +242,12 @@ export class Gathering {
     }
   }
 
+  // K/1st pick fruit off any tree: a level number in the way of an apple means nothing to a 5-year-old (Age Rules)
+  need(info) { return info.forage && this.g.quests?.youngNow?.() ? 1 : info.lvl; }
+
   reqText(info) {
     const lvl = this.g.player.skills.level(info.skill);
-    if (lvl < info.lvl) return `Needs ${info.skill[0].toUpperCase() + info.skill.slice(1)} ${info.lvl}`;
+    if (lvl < this.need(info)) return `Needs ${info.skill[0].toUpperCase() + info.skill.slice(1)} ${info.lvl}`;
     if (info.tool && !this.g.player.bestTool(info.tool)) return info.tool === 'axe' ? 'Needs an axe' : 'Needs a pickaxe';
     return '';
   }
@@ -254,7 +257,7 @@ export class Gathering {
     const g = this.g, P = g.player;
     const info = nodeInfo(node);
     const lvl = P.skills.level(info.skill);
-    if (lvl < info.lvl) { g.hud.chat(`You need ${info.skill[0].toUpperCase() + info.skill.slice(1)} level ${info.lvl} to do that.`, 'warn'); return; }
+    if (lvl < this.need(info)) { g.hud.chat(`You need ${info.skill[0].toUpperCase() + info.skill.slice(1)} level ${info.lvl} to do that.`, 'warn'); return; }
     const ok = rules.canGather(node);
     if (ok !== true) { g.hud.chat(typeof ok === 'string' ? ok : 'You can’t do that yet.', 'warn'); return; }
     let toolId = null, tier = 1;

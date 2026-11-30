@@ -86,6 +86,14 @@ export const QUESTS = [
       { type: 'talk', npc: 'wren', text: 'Return to Wren', say: ['Word travels fast — they say you did good work!', 'Your world map now has a grid with letters and numbers. Call out squares like "C4" to find anything.'] },
     ],
     rewards: { coins: 60, flags: { mapGrid: true }, unlock: 'World map grid (A–H, 1–8)' },
+    young: {
+      offer: ['You are good at maps!', 'Want to play more map games?'],
+      accept: 'Let’s go!',
+      steps: [
+        { type: 'learn', npc: 'wren', skills: ['k.maps'], count: 2, intro: 'Look at my map!', text: 'Play map games with Wren' },
+        { type: 'talk', npc: 'wren', text: 'Talk to Wren', say: ['You are a map star!', 'Your map has letters and numbers now.'] },
+      ],
+    },
   },
   {
     id: 'rk1', title: 'The Counting House', giver: 'hollis', tier: 'Path of Reckoning', path: 'math',
@@ -97,6 +105,15 @@ export const QUESTS = [
       { type: 'talk', npc: 'hollis', text: 'Return to Hollis', say: ['Pell says you’re sharp! Here’s the trick: in any shop, try "Haggle". Solve the trader’s puzzle and you’ll get a fifth off.', 'And a tip from an old merchant: coins in the bank earn interest every day. Savers win in the end.'] },
     ],
     rewards: { coins: 50, flags: { haggle: true }, unlock: 'Haggling in shops' },
+    young: {
+      offer: ['Hi! I sell apples and bread.', 'Can you help me count?'],
+      accept: 'Yay! Let’s count!',
+      steps: [
+        { type: 'learn', npc: 'hollis', skills: ['k.count'], count: 3, intro: 'Let’s count my things!', text: 'Count with Hollis', after: 'Great counting!' },
+        { type: 'learn', npc: 'pell', skills: ['k.compare', 'k.count'], count: 2, intro: 'Hollis sent you? Let’s count!', text: 'Help Pell at the bank' },
+        { type: 'talk', npc: 'hollis', text: 'Go back to Hollis', say: ['You are a great counter!', 'Here are some coins for you!'] },
+      ],
+    },
   },
   {
     id: 'rk2', title: 'Brann’s Big Order', giver: 'brann', tier: 'Path of Reckoning', path: 'math', requires: ['rk1'],
@@ -107,6 +124,7 @@ export const QUESTS = [
       { type: 'do', activity: 'bridge', npc: 'brann', skills: ['m.place', 'm.measure'], count: 3, say: ['The footbridge over the creek out back has holes in it. Planks are in the shed: long ones and little ones.', 'Measure twice, nail once.'], text: 'Fix the footbridge behind the smithy' },
     ],
     rewards: { coins: 40, items: { bar_bronze: 4 }, xp: { smithing: 150 } },
+    young: { hide: true },   // multiplying and place value: not for K/1st yet (Age Rules)
   },
   {
     id: 'lo1', title: 'The Faded Letter', giver: 'ingrid', tier: 'Path of Lore', path: 'reading',
@@ -118,6 +136,15 @@ export const QUESTS = [
       { type: 'talk', npc: 'ingrid', text: 'Return to Ingrid', say: ['Two more pages in your Codex! Every stone tells a true piece of this land’s story.', 'Open your Paths page to see your Codex. Collect them all, and you’ll know Utah better than most scholars.'] },
     ],
     rewards: { coins: 50, items: { scone: 2 } },
+    young: {
+      offer: ['I love letters and stories!', 'Can you help me with letters?'],
+      accept: 'Let’s look at letters!',
+      steps: [
+        { type: 'learn', npc: 'ingrid', skills: ['k.letters', 'k.sounds'], count: 2, intro: 'Let’s play a letter game!', text: 'Play the letter game with Ingrid' },
+        { type: 'lore', count: 1, text: 'Find a glowing stone. Press E!' },
+        { type: 'talk', npc: 'ingrid', text: 'Go back to Ingrid', say: ['A new page for your book!', 'Find more glowing stones!'] },
+      ],
+    },
   },
   {
     id: 'nc_rescue', title: 'Lost and Found', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science', requires: ['first_steps'],
@@ -128,6 +155,14 @@ export const QUESTS = [
       { type: 'talk', npc: 'juniper', text: 'Tell Juniper it’s home safe', say: ['Home with its family! You knew just where it belonged.', 'Every animal has its place: the food it eats, the shelter it needs. That’s called a habitat.'] },
     ],
     rewards: { coins: 50, items: { apple: 4 } },
+    young: {
+      offer: ['Oh no! A baby animal is lost.', 'Can you take it home?'],
+      accept: 'It will follow you!',
+      steps: [
+        { type: 'rescue', text: 'Take the baby animal home. Press E!' },
+        { type: 'talk', npc: 'juniper', text: 'Tell Juniper it’s home', say: ['It’s home with its family!', 'Animals live where they find food.'] },
+      ],
+    },
   },
   {
     id: 'nc_garden', title: 'The Sun and Shade Garden', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science', requires: ['first_steps'],
@@ -140,6 +175,15 @@ export const QUESTS = [
       { type: 'talk', npc: 'juniper', text: 'Talk to Juniper', say: ['A real experiment, with real results! Plants turn sunlight into food. No sun, not much food.', 'You did exactly what scientists do: ask, guess, test, measure, and think.'] },
     ],
     rewards: { coins: 60, items: { scone: 2 } },
+    young: {
+      offer: ['Do plants like sun or shade?', 'Let’s plant seeds and find out!'],
+      accept: 'One in the sun, one in the shade.',
+      steps: [
+        { type: 'do', activity: 'garden', mode: 'plant', npc: 'juniper', count: 1, say: ['Plant one seed in each bed.'], text: 'Plant two seeds with Juniper' },
+        { type: 'wait', flag: 'garden', text: 'Go play! The seeds are growing.', doneText: '🌱 The seeds grew! Go see Juniper.' },
+        { type: 'do', activity: 'garden', mode: 'observe', npc: 'juniper', count: 3, say: ['Look how they grew!'], text: 'Look at the plants with Juniper' },
+      ],
+    },
   },
   // ---- Winter in the Wasatch (December 1 to January 6 only)
   {
@@ -151,6 +195,14 @@ export const QUESTS = [
       { type: 'talk', npc: 'ingrid', text: 'Talk to Ingrid', say: ['A perfect calendar! Holidays are how people remember what matters to them.', 'Merchant Hollis has been wrapping gifts all week. I bet he needs a fast rider.'] },
     ],
     rewards: { coins: 60, items: { scone: 2 } },
+    young: {
+      offer: ['It’s the Winter Festival!', 'Can you help me with holidays?'],
+      accept: 'Let’s look at pictures!',
+      steps: [
+        { type: 'do', activity: 'holidays', npc: 'ingrid', count: 3, say: ['Which holiday is in the picture?'], text: 'Play the holiday game with Ingrid' },
+        { type: 'talk', npc: 'ingrid', text: 'Talk to Ingrid', say: ['You know so many holidays!', 'Hollis needs a helper next!'] },
+      ],
+    },
   },
   {
     id: 'win2', title: 'Gifts for the Valley', giver: 'hollis', tier: 'Winter in the Wasatch', path: 'social', requires: ['win1'], season: 'winter',
@@ -183,6 +235,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'wren', text: 'Tell Wren you made it', say: ['No marker, no bird, just your own two feet and a map. That’s a wayfinder.', 'The land makes sense once you can read it. Never forget that.'] },
     ],
     rewards: { coins: 70, xp: { foraging: 200 } },
+    young: { hide: true },   // reading written directions: not for K/1st yet (Age Rules)
   },
   {
     id: 'mu1', title: 'The Archive Museum', giver: 'ingrid', tier: 'Path of Wayfinding', path: 'social', requires: ['first_steps'],
@@ -190,6 +243,13 @@ export const QUESTS = [
     accept: 'Here’s the first crate.',
     steps: [ { type: 'do', activity: 'museum', npc: 'ingrid', count: 3, say: ['Each exhibit goes on the wall in order. The earliest on the left.'], text: 'Hang 3 museum exhibits in order' } ],
     rewards: { coins: 50, items: { scone: 2 } },
+    young: {
+      offer: ['We are making a museum!', 'Can you help me hang pictures?'],
+      accept: 'Here is the first box.',
+      steps: [
+        { type: 'do', activity: 'museum', npc: 'ingrid', count: 3, say: ['Long ago goes first. Today goes last.'], text: 'Hang the museum pictures in order' },
+      ],
+    },
   },
   {
     id: 'civ1', title: 'The Town Council', giver: 'ostrander', tier: 'Path of Wayfinding', path: 'social', requires: ['first_steps'],
@@ -197,6 +257,13 @@ export const QUESTS = [
     accept: 'Take a seat. First item on the list.',
     steps: [ { type: 'do', activity: 'council', npc: 'ostrander', count: 3, say: ['Order! Order. The council is in session.'], text: 'Help the town council decide' } ],
     rewards: { coins: 50, items: { bread: 3 } },
+    young: {
+      offer: ['The town needs your help!', 'Can you help us choose?'],
+      accept: 'Sit with us.',
+      steps: [
+        { type: 'do', activity: 'council', npc: 'ostrander', count: 3, say: ['Let’s help the town!'], text: 'Help the town choose' },
+      ],
+    },
   },
   {
     id: 'weather1', title: 'The Weather Station', giver: 'hal', tier: 'Path of Reckoning', path: 'math', requires: ['first_steps'],
@@ -207,6 +274,14 @@ export const QUESTS = [
       { type: 'talk', npc: 'hal', text: 'Talk to Hal', say: ['Now THAT is a tidy graph. A graph shows you the whole week at one look.', 'Come check it any day. The weather’s always changing!'] },
     ],
     rewards: { coins: 50, items: { apple: 4 } },
+    young: {
+      offer: ['I look at the sky every day.', 'Can you help me with the weather?'],
+      accept: 'Let’s look up at the sky!',
+      steps: [
+        { type: 'do', activity: 'weather', npc: 'hal', count: 3, say: ['Here is my weather book.'], text: 'Look at the weather with Hal' },
+        { type: 'talk', npc: 'hal', text: 'Talk to Hal', say: ['Great job, weather helper!', 'Come back and check the sky!'] },
+      ],
+    },
   },
   {
     id: 'notes1', title: 'Market Deliveries', giver: 'hollis', tier: 'Path of Lore', path: 'reading', requires: ['first_steps'],
@@ -219,6 +294,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'hollis', text: 'Tell Hollis the deliveries are done', say: ['Every one of them, right where it belonged! You read like a scholar.', 'Come back tomorrow. There’s always more to deliver.'] },
     ],
     rewards: { coins: 60, items: { scone: 2 } },
+    young: { hide: true },   // reading notes: not for K/1st yet (Age Rules)
   },
   {
     id: 'hunt1', title: 'The Wayfinder’s Treasure', giver: 'wren', tier: 'Path of Wayfinding', path: 'social', requires: ['first_steps'],
@@ -231,6 +307,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'wren', text: 'Tell Wren you found the treasure', say: ['You found Grandmother’s silver! I knew you could read a riddle AND a map.', 'Keep a coin for luck. And there are more riddles where those came from.'] },
     ],
     rewards: { coins: 80, xp: { foraging: 200 } },
+    young: { hide: true },   // reading riddles: not for K/1st yet (Age Rules)
   },
   {
     id: 'lo_runes', title: 'The Sealed Archive', giver: 'ingrid', tier: 'Path of Lore', path: 'reading', requires: ['first_steps'],
@@ -240,6 +317,13 @@ export const QUESTS = [
       { type: 'do', activity: 'runes', npc: 'ingrid', skills: ['k.letters', 'k.sounds', 'k.sight', 'r.phonics', 'r.words'], count: 4, say: ['Here’s the first door. Listen to Skye, then tap the right rune.'], text: 'Open 4 rune doors in the archive', after: 'You opened them all! The archive hasn’t been this open in a hundred years.' },
     ],
     rewards: { coins: 40, items: { scone: 2 } },
+    young: {
+      offer: ['The doors are locked with letters!', 'Skye will read them to you.'],
+      accept: 'Stand here by me.',
+      steps: [
+        { type: 'do', activity: 'runes', npc: 'ingrid', skills: ['k.letters', 'k.sounds'], count: 3, say: ['Listen to Skye. Tap the right letter.'], text: 'Open 3 letter doors', after: 'You opened them all!' },
+      ],
+    },
   },
   {
     id: 'lo2', title: 'The Word Weaver', giver: 'ingrid', tier: 'Path of Lore', path: 'reading', requires: ['lo1'],
@@ -250,6 +334,7 @@ export const QUESTS = [
       { type: 'learn', npc: 'ingrid', skills: ['r.vocab'], count: 3, intro: 'And now, what do these tricky words mean?', text: 'Work out tricky words with Ingrid' },
     ],
     rewards: { coins: 60 },
+    young: { hide: true },   // word parts and vocabulary: not for K/1st yet (Age Rules)
   },
   {
     id: 'nc1', title: 'Field Notes', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science',
@@ -260,6 +345,14 @@ export const QUESTS = [
       { type: 'learn', npc: 'juniper', skills: ['s.living', 's.life'], count: 2, intro: 'Tell me what you learned out there!', text: 'Tell Juniper what you learned' },
     ],
     rewards: { coins: 30, pet: true, unlock: 'A pet companion!' },
+    young: {
+      offer: ['Hi! I love animals!', 'Can you look at 3 animals?'],
+      accept: 'Walk close and press Q!',
+      steps: [
+        { type: 'study', count: 3, text: 'Look at 3 animals or plants. Press Q!' },
+        { type: 'learn', npc: 'juniper', skills: ['k.living', 'k.needs'], count: 2, intro: 'What did you see?', text: 'Tell Juniper what you saw' },
+      ],
+    },
   },
   {
     id: 'nc2', title: 'Land and Water', giver: 'juniper', tier: 'Path of Naturecraft', path: 'science', requires: ['nc1'],
@@ -271,6 +364,14 @@ export const QUESTS = [
       { type: 'talk', npc: 'juniper', text: 'Return to Juniper', say: ['You stood on an ancient beach, fifteen thousand years old! Waves made that ledge, slowly, slowly.', 'Slow changes like that, and fast ones like landslides, shape everything around us.'] },
     ],
     rewards: { coins: 60, items: { trail_stew: 2 } },
+    young: {
+      offer: ['See the flat ledge up high?', 'Water made it long ago!'],
+      accept: 'Let’s go see it!',
+      steps: [
+        { type: 'visit', place: 'provo_bench', r: 25, text: 'Climb up to the flat ledge', done: 'A beach! Waves were here long ago!' },
+        { type: 'talk', npc: 'juniper', text: 'Go back to Juniper', say: ['You stood on an old beach!', 'Water changes land, slowly, slowly.'] },
+      ],
+    },
   },
 
   // =====================================================================================
@@ -327,6 +428,15 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 250, xp: { combat: 1200, vitality: 400 }, items: { scone: 4 } },
+    young: {
+      offer: ['Take the glass to Orrin.', 'He lives by the big mountain.'],
+      accept: 'Skye will show you the way!',
+      steps: [
+        { type: 'talk', npc: 'orrin', text: 'Find Orrin at Sundance', say: ['Hello! That glass is a sea memory.', 'More glass glows on the mountain top!'] },
+        { type: 'pickup', place: 'timp_summit', item: 'shard', label: 'Take the glowing glass', text: 'Climb up and find the glowing glass' },
+        { type: 'talk', npc: 'orrin', text: 'Bring it to Orrin', say: ['Two pieces! Hear them hum?', 'We need a net to hold them.'] },
+      ],
+    },
   },
   {
     id: 'mq3', title: 'Echoes of Bonneville III: A Lattice of Silver', giver: 'orrin', tier: 'Main story', main: true, requires: ['mq2'],
@@ -350,6 +460,15 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 300, xp: { smithing: 800, mining: 600 } },
+    young: {
+      offer: ['Go see Josiah. He digs for rocks.', 'He can make a net for the glass!'],
+      accept: 'He lives up in Alta.',
+      steps: [
+        { type: 'talk', npc: 'josiah', text: 'Find Josiah in Alta', say: ['A net for glass? I can do that!', 'Bring me 3 orange rocks, please.'] },
+        { type: 'deliver', npc: 'josiah', item: 'ore_copper', count: 3, text: 'Bring Josiah 3 orange rocks', say: ['Thank you! Tap, tap, tap...', 'Here is your shiny net!'], give: { silver_lattice: 1 } },
+        { type: 'talk', npc: 'orrin', text: 'Bring the net to Orrin', say: ['The net keeps the glass safe!', 'Next is the tallest mountain, Nebo!'] },
+      ],
+    },
   },
   {
     id: 'mq4', title: 'Echoes of Bonneville IV: Nebo’s Watch', giver: 'orrin', tier: 'Main story', main: true, requires: ['mq3'],
@@ -363,6 +482,14 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 400, xp: { combat: 2500, vitality: 800 } },
+    young: {
+      offer: ['Mount Nebo is the tallest mountain.', 'Glass is glowing on the top!'],
+      accept: 'Have a snack. Then let’s go!',
+      steps: [
+        { type: 'pickup', place: 'nebo_summit', item: 'shard', label: 'Take the glowing glass', text: 'Climb Nebo and find the glowing glass' },
+        { type: 'talk', npc: 'orrin', text: 'Bring it to Orrin', say: ['Three pieces! The lake can hear them.', 'Two more glow on the big peaks!'] },
+      ],
+    },
   },
   {
     id: 'mq5', title: 'Echoes of Bonneville V: The Lone and the Twins', giver: 'orrin', tier: 'Main story', main: true, requires: ['mq4'],
@@ -378,6 +505,15 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 500, xp: { combat: 3000, foraging: 1000 } },
+    young: {
+      offer: ['Two more mountains have glowing glass.', 'Lone Peak and the Twin Peaks!'],
+      accept: 'Then bring them all to Ingrid.',
+      steps: [
+        { type: 'pickup', place: 'lone_summit', item: 'shard', label: 'Take the glowing glass', text: 'Find the glowing glass on Lone Peak' },
+        { type: 'pickup', place: 'twin_summit', item: 'shard', label: 'Take the glowing glass', text: 'Find the glowing glass on Twin Peaks' },
+        { type: 'talk', npc: 'ingrid', text: 'Bring all five to Ingrid', say: ['All five! Listen to them sing!', 'Let’s give them back to the lake.'] },
+      ],
+    },
   },
   {
     id: 'mq6', title: 'Echoes of Bonneville VI: The Salt Throne', giver: 'ingrid', tier: 'Main story', main: true, requires: ['mq5'],
@@ -399,6 +535,15 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 2000, items: { axe_crystal: 1, pick_crystal: 1, sword_crystal: 1, plate_crystal: 1, amulet_shore: 1 }, xp: { combat: 6000, vitality: 2000 }, title: 'Keeper of the Shore' },
+    young: {
+      offer: ['Let’s give the glass back to the lake.', 'Odessa knows the way.'],
+      accept: 'She lives in Magna, by the lake.',
+      steps: [
+        { type: 'talk', npc: 'odessa', text: 'Find Odessa in Magna', say: ['Hello! The lake misses its glass.', 'Take it to Saltair, by the water.'] },
+        { type: 'visit', place: 'saltair', r: 14, text: 'Go to Saltair by the lake', done: 'Splash! The glass went home. The lake is happy!' },
+        { type: 'talk', npc: 'ingrid', text: 'Go back to Ingrid', say: ['The lake is happy and sleepy now.', 'You are a Keeper of the Shore!'] },
+      ],
+    },
   },
 
   // =====================================================================================
@@ -413,6 +558,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'ostrander', text: 'Report to Marshal Ostrander in Provo', say: ['Three. Good work. Here — bronze links. Better than that shirt.'] },
     ],
     rewards: { coins: 80, items: { chain_bronze: 1 }, xp: { combat: 300, vitality: 100 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'forge', title: 'Forge Your Path', giver: 'brann', tier: 'Novice', requires: ['first_steps'],
@@ -423,6 +569,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'brann', text: 'Show Brann your pickaxe', say: ['HA! Look at that edge. Ugly as a mule, strong as one too. You’re a smith now.'] },
     ],
     rewards: { coins: 60, items: { bar_bronze: 3 }, xp: { smithing: 250 } },
+    young: { hide: true },   // smithing: not for K/1st yet (Age Rules)
   },
   {
     id: 'hearty', title: 'A Hearty Supper', giver: 'delphine', tier: 'Novice',
@@ -433,6 +580,14 @@ export const QUESTS = [
       { type: 'talk', npc: 'delphine', text: 'Return to Cook Delphine in Orem', say: ['Not a single black edge. You can come to supper. Take some scones, dear.'] },
     ],
     rewards: { coins: 50, items: { scone: 5 }, xp: { cooking: 350 } },
+    young: {
+      offer: ['I’m cooking supper for the whole town!', 'Can you pick 3 berries for a pie?'],
+      accept: 'Berries grow on little bushes.',
+      steps: [
+        { type: 'gather', item: 'berries', count: 3, text: 'Pick 3 berries from a bush' },
+        { type: 'deliver', npc: 'delphine', item: 'berries', count: 3, text: 'Bring the berries to Delphine', say: ['Yum! Berry pie for everyone!', 'Here are some scones for you!'] },
+      ],
+    },
   },
   {
     id: 'june', title: 'The Last June Sucker', giver: 'marta', tier: 'Intermediate',
@@ -451,6 +606,14 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 150, items: { rod_fly: 1 }, xp: { fishing: 1200 } },
+    young: {
+      offer: ['A special fish lives in Utah Lake.', 'Can you catch one for me?'],
+      accept: 'Fish in the lake. Be patient!',
+      steps: [
+        { type: 'have', item: 'june_sucker', text: 'Catch a June sucker in Utah Lake' },
+        { type: 'deliver', npc: 'marta', item: 'june_sucker', count: 1, text: 'Bring the fish to Marta', say: ['You saved her! Thank you!', 'Here is my best fishing rod!'] },
+      ],
+    },
   },
   {
     id: 'pony', title: 'The Last Ride of the Pony Express', giver: 'abel', tier: 'Intermediate',
@@ -470,6 +633,14 @@ export const QUESTS = [
     ],
     failText: 'The dispatch is too late! Return to Abel for a fresh one.',
     rewards: { coins: 250, items: { scone: 3 }, xp: { combat: 500, vitality: 300 } },
+    young: {
+      offer: ['Long ago, riders on horses carried letters.', 'Can you carry a letter for me?'],
+      accept: 'Take it to Rosa in Fairfield!',
+      steps: [
+        { type: 'talk', npc: 'abel', text: 'Get the letter from Abel', say: ['Here it is! Hold it tight!'], give: { pony_letter: 1 } },
+        { type: 'deliver', npc: 'rosa', item: 'pony_letter', count: 1, text: 'Bring the letter to Rosa in Fairfield', say: ['A letter for me? Thank you!', 'You are a great rider!'] },
+      ],
+    },
   },
   {
     id: 'ledger', title: 'The Ghost Gold of Mercur', giver: 'wade', tier: 'Experienced',
@@ -485,6 +656,7 @@ export const QUESTS = [
       { type: 'deliver', npc: 'wade', item: 'outlaw_ledger', count: 1, text: 'Bring the ledger to Sheriff Wade in Cedar Fort', say: ['Well I’ll be. Half these names are respectable merchants in the Citadel. This’ll be a fun week.', 'Here. The county owes you more, but this is what the county’s got.'] },
     ],
     rewards: { coins: 500, items: { sword_steel: 1 }, xp: { combat: 2000, vitality: 600 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'chickens', title: 'Fourteen Chickens', giver: 'ruth', tier: 'Novice',
@@ -495,6 +667,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'ruth', text: 'Return to Farmer Ruth in Herriman', say: ['Quiet last night. Not a single yip. Here — bread, coin, and my eternal gratitude.'] },
     ],
     rewards: { coins: 150, items: { bread: 6 }, xp: { combat: 600 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'copper', title: 'Copper Fever', giver: 'dana', tier: 'Novice',
@@ -505,6 +678,14 @@ export const QUESTS = [
       { type: 'deliver', npc: 'dana', item: 'ore_copper', count: 12, text: 'Bring 12 copper ore to Dana in Copperton', say: ['Twelve! Not bad for a beginner. Here — iron pick. Now you’re a miner.'] },
     ],
     rewards: { coins: 100, items: { pick_iron: 1 }, xp: { mining: 700 } },
+    young: {
+      offer: ['This is a giant copper hole!', 'Can you dig 5 orange rocks?'],
+      accept: 'Orange rocks are all around the hole.',
+      steps: [
+        { type: 'gather', item: 'ore_copper', count: 5, text: 'Dig 5 orange rocks' },
+        { type: 'deliver', npc: 'dana', item: 'ore_copper', count: 5, text: 'Bring 5 orange rocks to Dana', say: ['Five! You are a real miner!', 'Here is a strong new pick!'] },
+      ],
+    },
   },
   {
     id: 'silver_king', title: 'The Silver King', giver: 'thaddeus', tier: 'Experienced',
@@ -514,6 +695,7 @@ export const QUESTS = [
       { type: 'deliver', npc: 'thaddeus', item: 'bar_silver', count: 4, text: 'Bring 4 silver bars to Thaddeus in Park City', say: ['Magnificent. Almost as shiny as my reputation. Take this ring, and my endorsement, which is worth more.'] },
     ],
     rewards: { coins: 600, items: { ring_silver: 1 }, xp: { smithing: 800, mining: 400 } },
+    young: { hide: true },   // silver bars / smelting: not for K/1st (Age Rules)
   },
   {
     id: 'bell', title: 'The Buried Bell of Thistle', giver: 'lupe', tier: 'Intermediate',
@@ -528,6 +710,14 @@ export const QUESTS = [
       { type: 'deliver', npc: 'lupe', item: 'thistle_bell', count: 1, text: 'Bring the bell to Historian Lupe in Spanish Fork', say: ['The Thistle depot bell. After all these years. Listen — it still rings true.', 'Thank you. Every town deserves to be remembered.'] },
     ],
     rewards: { coins: 300, xp: { foraging: 600, mining: 300 } },
+    young: {
+      offer: ['A train bell is lost in the mud.', 'Can you dig it up?'],
+      accept: 'It’s in Thistle, up the canyon.',
+      steps: [
+        { type: 'pickup', place: 'thistle_dig', item: 'thistle_bell', label: 'Dig up the bell', text: 'Dig up the old bell' },
+        { type: 'deliver', npc: 'lupe', item: 'thistle_bell', count: 1, text: 'Bring the bell to Lupe', say: ['Ding, ding! It still rings!', 'Thank you for finding it!'] },
+      ],
+    },
   },
   {
     id: 'orchard', title: 'Apple of My Eye', giver: 'hal', tier: 'Novice',
@@ -539,6 +729,14 @@ export const QUESTS = [
       { type: 'do', activity: 'orchard', npc: 'hal', skills: ['m.patterns', 'm.shapes'], count: 3, say: ['Now let’s plant some new trees so there are apples for years. Saplings are in the cart.', 'Neat rows, mind. An orchard is a grid.'], text: 'Plant new trees with Hal', after: 'They’ll grow, you watch. Come back and see them.' },
     ],
     rewards: { coins: 120, xp: { foraging: 500 } },
+    young: {
+      offer: ['Frost is coming! Save my apples!', 'Can you pick 5 apples?'],
+      accept: 'Apple trees grow in neat rows.',
+      steps: [
+        { type: 'gather', item: 'apple', count: 5, text: 'Pick 5 apples from the trees' },
+        { type: 'deliver', npc: 'hal', item: 'apple', count: 5, text: 'Bring 5 apples to Hal', say: ['Five apples! You saved them!', 'Thank you, apple helper!'] },
+      ],
+    },
   },
   {
     id: 'timber', title: 'Timber for the Citadel', giver: 'tomas', tier: 'Intermediate',
@@ -548,6 +746,14 @@ export const QUESTS = [
       { type: 'deliver', npc: 'tomas', item: 'logs_oak', count: 10, text: 'Bring 10 oak logs to Builder Tomas in Salt Lake City', say: ['Straight and true. The wall thanks you. I thank you. Take this axe — iron, from my own kit.'] },
     ],
     rewards: { coins: 200, items: { axe_iron: 1 }, xp: { woodcutting: 900 } },
+    young: {
+      offer: ['My big wall needs new wood.', 'Can you chop 5 pine logs?'],
+      accept: 'Pine trees are tall and pointy.',
+      steps: [
+        { type: 'gather', item: 'logs_pine', count: 5, text: 'Chop 5 pine logs' },
+        { type: 'deliver', npc: 'tomas', item: 'logs_pine', count: 5, text: 'Bring 5 pine logs to Tomas', say: ['Thank you! The wall is strong now!', 'Here is a new axe!'] },
+      ],
+    },
   },
   {
     id: 'moose', title: 'Moose on the Loose', giver: 'nell', tier: 'Experienced',
@@ -558,6 +764,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'nell', text: 'Return to Lodgekeeper Nell in Brighton', say: ['The porch is free! Cocoa for everyone! And venison, I suppose.'] },
     ],
     rewards: { coins: 400, items: { venison: 5 }, xp: { combat: 1500 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'cougar', title: 'Cougar Tracks', giver: 'holloway', tier: 'Experienced',
@@ -568,6 +775,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'holloway', text: 'Return to Ranger Holloway in Alpine', say: ['It had to be done. Thank you. Wear this — iron mail stops claws.'] },
     ],
     rewards: { coins: 300, items: { chain_iron: 1 }, xp: { combat: 2000 } },
+    young: { hide: true },   // fighting: not for K/1st (Age Rules)
   },
   {
     id: 'colors', title: 'Colors of the Canyon', giver: 'cyrus', tier: 'Intermediate',
@@ -578,6 +786,14 @@ export const QUESTS = [
       { type: 'deliver', npc: 'cyrus', item: 'berries', count: 5, text: 'Bring 5 serviceberries to Cyrus', say: ['Look at that purple! Look at that gold! I could weep. I may weep.', 'Take this — and my promise to paint you into the corner of a masterpiece.'] },
     ],
     rewards: { coins: 250, xp: { crafting: 700, woodcutting: 400 } },
+    young: {
+      offer: ['I paint pictures! My paint is gone!', 'Bring me 5 berries for purple paint.'],
+      accept: 'Berries grow on little bushes.',
+      steps: [
+        { type: 'gather', item: 'berries', count: 5, text: 'Pick 5 berries from a bush' },
+        { type: 'deliver', npc: 'cyrus', item: 'berries', count: 5, text: 'Bring 5 berries to Cyrus', say: ['Purple! What a pretty color!', 'I will paint a picture of you!'] },
+      ],
+    },
   },
   {
     id: 'creeper', title: 'Coal for the Creeper', giver: 'hattie', tier: 'Experienced',
@@ -587,6 +803,14 @@ export const QUESTS = [
       { type: 'deliver', npc: 'hattie', item: 'coal', count: 8, text: 'Bring 8 coal to Engineer Hattie in Heber', say: ['Full steam ahead! CHOO CHOO! I’m not sorry this time.'] },
     ],
     rewards: { coins: 400, xp: { mining: 900 } },
+    young: {
+      offer: ['My steam train needs wood to go!', 'Can you bring 5 pine logs?'],
+      accept: 'Then the train can go choo choo!',
+      steps: [
+        { type: 'gather', item: 'logs_pine', count: 5, text: 'Chop 5 pine logs' },
+        { type: 'deliver', npc: 'hattie', item: 'logs_pine', count: 5, text: 'Bring 5 pine logs to Hattie', say: ['Choo choo! Thank you!', 'All aboard, little helper!'] },
+      ],
+    },
   },
   {
     id: 'brine', title: 'Brine & Brine Again', giver: 'odessa', tier: 'Novice',
@@ -596,6 +820,13 @@ export const QUESTS = [
       { type: 'deliver', npc: 'odessa', item: 'brine_shrimp', count: 10, text: 'Bring 10 brine shrimp to Odessa in Magna', say: ['Lovely. Wiggly. The lake thanks you, in its salty way.'] },
     ],
     rewards: { coins: 120, xp: { fishing: 450 } },
+    young: {
+      offer: ['Tiny shrimp live in the salty lake.', 'Can you catch 5 for the birds?'],
+      accept: 'Fish by the lake shore.',
+      steps: [
+        { type: 'deliver', npc: 'odessa', item: 'brine_shrimp', count: 5, text: 'Bring 5 tiny shrimp to Odessa', say: ['Wiggly! The birds will be so happy!'] },
+      ],
+    },
   },
   {
     id: 'smoke', title: 'Smoke over Murray', giver: 'gus', tier: 'Novice',
@@ -606,6 +837,7 @@ export const QUESTS = [
       { type: 'talk', npc: 'gus', text: 'Return to Foreman Gus in Murray', say: ['FIVE! GOOD! HERE’S YOUR PAY!'] },
     ],
     rewards: { coins: 150, xp: { smithing: 450 } },
+    young: { hide: true },   // silver bars / smelting: not for K/1st (Age Rules)
   },
 ];
 

@@ -396,8 +396,18 @@ export class UI {
   }
 
   // ================================================================ dialogue box
-  showDialogue({ name, sub, text, options, input, onSubmit, log }) {
+  showDialogue({ name, sub, text, options, input, onSubmit, log, keepText }) {
     const d = this.dlg;
+    // the line is already up (it was being spoken): just bring in its choices, no retyping
+    if (keepText && d.style.display === 'block' && d.querySelector('.opts')) {
+      clearInterval(this._tw);
+      d.querySelector('.text').textContent = String(text);
+      const o = d.querySelector('.opts');
+      o.innerHTML = options.map((op, i) => `<button class="${op.cls || ''}">${options.length > 1 ? `<kbd>${i + 1}</kbd> ` : ''}${esc(op.label)}</button>`).join('');
+      o.querySelectorAll('button').forEach((b, k) => (b.onclick = () => options[k].fn()));
+      o.classList.remove('pop'); void o.offsetWidth; o.classList.add('pop');
+      return;
+    }
     if (!this.g.dialogue.wasOpen) { document.exitPointerLock?.(); this.g.controller.enabled = false; }
     this.g.dialogue.wasOpen = true;
     d.style.display = 'block';

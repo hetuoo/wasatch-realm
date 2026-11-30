@@ -25,15 +25,15 @@ ok(!k.w.includes('visit'), 'map quest: no long trip');
 ok(k.lines.every((l) => words(l) <= 8), `every line 8 words or fewer${k.lines.filter((l) => words(l) > 8).map((l) => ' | ' + l).join('')}`);
 // Wren offers the young quest, in her own words
 await K.evaluate(() => { game.sparkUI?.showing && game.sparkUI.close(); const w = game.npcs.list.find((n) => n.def.id === 'wren'); game.controller.teleport(w.pos.x + 1.5, w.pos.z); game.dialogue.open(w); });
-await K.waitForTimeout(800);
+await K.waitForFunction(() => document.querySelectorAll('#dialogue .opts button').length > 0, null, { timeout: 15000 }).catch(() => {});
 const said = await K.evaluate(() => document.querySelector('#dialogue .text')?.textContent || '');
 await K.screenshot({ path: `${out}/young-wren.png` });
 ok(/Welcome to the valley|Want to learn|Hi/.test(said) || said.length < 60, `Wren talks short: "${said.slice(0, 60)}"`);
 const menu = await K.evaluate(() => [...document.querySelectorAll('#dialogue .opts button')].map((b) => b.textContent.replace(/^\d+\s*/, '').trim()));
 ok(menu.length <= 3 && menu.every((l) => /^\p{Extended_Pictographic}/u.test(l)), `Wren's menu: ${menu.length} picture choices (${menu.join(' | ')})`);
 await K.evaluate(() => [...document.querySelectorAll('#dialogue .opts button')].find((b) => /Can I help/.test(b.textContent))?.click());
-await K.waitForTimeout(600);
-for (let i = 0; i < 4; i++) { const more = await K.evaluate(() => { const b = [...document.querySelectorAll('#dialogue .opts button')].find((x) => /Next/.test(x.textContent)); b?.click(); return !!b; }); if (!more) break; await K.waitForTimeout(400); }
+// (young players: Wren's lines play one after another by themselves; the choices come once she's said them all)
+await K.waitForFunction(() => [...document.querySelectorAll('#dialogue .opts button')].some((b) => /Yes!/.test(b.textContent)), null, { timeout: 30000 }).catch(() => {});
 const offer = await K.evaluate(() => [...document.querySelectorAll('#dialogue .opts button')].map((b) => b.textContent.replace(/^\d+\s*/, '').trim()));
 ok(offer.join('|') === '👍 Yes!|👋 Not now', `taking the quest: ${offer.join(' | ')}`);
 await K.screenshot({ path: `${out}/young-offer.png` });
@@ -49,7 +49,7 @@ const done = await K.evaluate(async () => {
   emit('gather', { item: 'ore_copper' }); await wait(100);
   const s2 = Q.state.first_steps.step;
   const w = game.npcs.list.find((n) => n.def.id === 'wren'); game.controller.teleport(w.pos.x + 1.5, w.pos.z); game.dialogue.open(w);
-  for (let i = 0; i < 6 && Q.status('first_steps') !== 'done'; i++) { await wait(300); document.querySelector('#dialogue .opts button')?.click(); }
+  for (let i = 0; i < 60 && Q.status('first_steps') !== 'done'; i++) { await wait(500); document.querySelector('#dialogue .opts button')?.click(); }
   await wait(500);
   return { s1, s2, status: Q.status('first_steps'), rod: game.player.count('rod') };
 });

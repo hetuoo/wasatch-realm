@@ -281,7 +281,7 @@ export class SparkUI {
         g.hud.sfx(x.type === 'sticker' ? (STICKER[x.id].r === 'epic' ? 'epic' : 'reveal') : x.type === 'coins' ? 'coins' : 'get');
       }
       L.querySelectorAll('.wear').forEach((b) => (b.onclick = () => { this.spark.wearHat(b.dataset.h); b.textContent = 'Skye loves it! 💙'; b.disabled = true; g.hud.sfx('chirp'); }));
-      if (fact) { await wait(300); const f = document.createElement('div'); f.className = 'fact'; f.innerHTML = `<b>${fact.icon} Did you know?</b> ${esc(fact.fact)}`; L.after(f); g.voice?.say(fact.fact, 'skye'); }
+      if (fact) { await wait(300); const f = document.createElement('div'); f.className = 'fact'; f.innerHTML = `<b>${fact.icon} Did you know?</b> ${esc(fact.fact)}`; L.after(f); const yg = !g.adventure && ['pre', 'early'].includes(stageId(g.profile)); g.voice?.say(yg ? `A ${fact.name} sticker!` : fact.fact, 'skye'); }   // (young: short, Age Rules)
       go.style.visibility = 'visible';
       go.focus();
     };
@@ -368,8 +368,11 @@ export class SparkUI {
       go.disabled = !reread;
       const unlock = setTimeout(() => { if (t === tok) go.disabled = false; }, Math.max(1500, p.text.split(/\s+/).length * 330));
       if (g.voice?.enabled) {
+        if (i === 0 && g.voice.speaking) { await g.voice.idle(4000); if (t !== tok) return; }   // let Skye finish first
         await g.voice.readAlong(p.text, p.who === 'story' ? 'story' : p.who, (f) => { if (t !== tok) return; let w = cum.findIndex((x) => f <= x); if (w < 0) w = ws.length - 1; ws.forEach((x, j) => x.classList.toggle('on', j === w)); });
         if (t === tok) { ws.forEach((x) => x.classList.remove('on')); clearTimeout(unlock); go.disabled = false; }
+        // young listeners: the page turns by itself once it's been read
+        if (t === tok && Yc) setTimeout(() => { if (t === tok && !go.disabled) go.click(); }, 1100);
       }
     };
     const draw = () => {
@@ -385,12 +388,13 @@ export class SparkUI {
       tok++;
       g.voice?.stop();
       this.spark.markRead(m.ch);
-      const clue = this.spark.currentClue();
+      // (a young player who hasn't met Wren yet goes to Wren first, not off after the feather)
+      const clue = Yc && !g.quests.isDone('first_steps') ? null : this.spark.currentClue();
       const last = m.ch === CHAPTERS.length - 1;
       this.root.querySelector('.sp-card').innerHTML = `<div class="st-end">
         <div class="lc-burst">${last ? badge('♪', 'gold', 96) : badge('?', 'slate', 96)}</div>
         <div class="lc-title">${last ? 'You are a Keeper of the Song!' : 'To be continued…'}</div>
-        <div class="tomorrow">✨ ${esc(c.teaser)}</div>
+        <div class="tomorrow">✨ ${esc(Yc ? Yc.cliff : c.teaser)}</div>
         ${last ? '<div class="lc-sub">New hat for Skye: 🪶 The Song Feather. New title: Keeper of the Song.</div>' : ''}
         <div class="sp-btns">${clue ? '<button class="sp-go">🐦 Let’s find the feather piece!</button><button class="sp-esc ghost">Later</button>' : '<button class="sp-go">Okay! ▸</button>'}</div></div>`;
       g.hud.sfx(last ? 'fanfare' : 'dun');
@@ -399,7 +403,7 @@ export class SparkUI {
       goBtn.onclick = () => this.close(() => { if (clue) this.g.guide?.leadClue(); });
       const later = this.root.querySelector('.sp-esc');
       if (later) later.onclick = () => { if (this.g.guide) this.g.guide.clueLater = true; this.close(); };
-      g.voice?.say(clue ? c.teaser : last ? 'You did it! You are a Keeper of the Song!' : STORY_LINES.tomorrow, 'skye');
+      g.voice?.say(Yc ? (last ? 'You did it!' : 'Yay! Let’s go!') : clue ? c.teaser : last ? 'You did it! You are a Keeper of the Song!' : STORY_LINES.tomorrow, 'skye');
     };
     go.onclick = () => { if (i < pages.length - 1) { i++; draw(); } else end(); };
     this.root.querySelector('.again').onclick = () => play();

@@ -52,6 +52,7 @@ for (const c of CHAPTERS) {
   if (c.young) add('story', c.young.cliff);
 }
 for (const t of Object.values(STORY_LINES)) add('skye', t);
+for (const t of ['Yay! Let’s go!', 'You did it!']) add('skye', t);   // the young storybook's endings
 for (const t of ['You finished today’s Trail! Tweet tweet hooray! The rest of the day is free adventure time!', 'You did it! You are a Keeper of the Song!']) add('skye', t);
 for (const st of STICKERS) if (st.fact) add('skye', st.fact);
 // every sentence Skye builds from a name/place/thing (guide + spotter), one sentence per file

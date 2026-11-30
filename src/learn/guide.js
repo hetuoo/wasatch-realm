@@ -631,7 +631,7 @@ export class Guide {
     let { buttons = [], speak = true, spot = false, now = false } = opts;
     const lvl = skyeLevel(this.g.profile);
     if (lvl === 'light' || (lvl === 'medium' && spot)) speak = false;
-    if (speak && !now && this.g.voice.enabled && (this.g.voice.speaking || this.speakingSoon)) {
+    if (speak && !now && this.g.voice.enabled && (this.g.voice.speaking || this.speakingSoon || this.othersTalking())) {
       if (spot) return Promise.resolve();
       return new Promise((res) => {
         this.sayQ = (this.sayQ || []).filter((q) => q.text !== text).slice(-1);   // at most two waiting; the newest matter most
@@ -641,8 +641,10 @@ export class Guide {
     return this._say(text, opts);
   }
   // play the next waiting line once everyone is quiet (called every frame)
+  // someone else has the floor: a character talking to you, the storybook, an activity or a question card
+  othersTalking() { const g = this.g; return !!(g.dialogue?.npc || g.sparkUI?.showing || g.workshop?.active || g.challenge?.open || g.counter?.active); }
   pumpSay() {
-    if (!this.sayQ?.length || this.g.voice.speaking || this.speakingSoon) return;
+    if (!this.sayQ?.length || this.g.voice.speaking || this.speakingSoon || this.othersTalking()) return;
     const q = this.sayQ.shift();
     if (this.t - q.t > 14) { q.res(); return; }      // too old to still make sense
     this._say(q.text, q.opts).then(q.res);
@@ -977,7 +979,9 @@ export class Guide {
     if (this.spotT > 0 || !this.g.started) return;
     this.spotT = 0.5;
     const g = this.g, p = g.controller.pos, P = g.player;
-    const say = (key, text, at, now = false) => { this.mark(key); if (at) this.point(at.x, at.z, at.r || 1); this.say(text, { hold: 5500, spot: !now, now }); return true; };
+    // (young players, Age Rules: no running commentary longer than 8 words; warnings still come through)
+    const young = ['pre', 'early'].includes(this.stage.id);
+    const say = (key, text, at, now = false) => { this.mark(key); if (young && !now && String(text).split(/\s+/).length > 8) return true; if (at) this.point(at.x, at.z, at.r || 1); this.say(text, { hold: 5500, spot: !now, now }); return true; };
     const foodless = this.plan.foodHeal() === 0;
     if (g.voice.speaking || this.cd || this.bubble.classList.contains('on')) return;
     const quiet = this.chat === 'quiet', gap = this.chat === 'some' ? 35 : 14;

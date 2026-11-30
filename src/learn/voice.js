@@ -31,6 +31,12 @@ export class Voice {
   setLive(ok) { this.live = !!ok; }
   get enabled() { return this.g.profile?.settings?.voices !== false && !this.g.hud?.muted; }
 
+  // resolves when nobody is speaking (or after maxMs): so a line can wait its turn instead of cutting someone off
+  idle(maxMs = 4000) {
+    const t0 = performance.now();
+    return new Promise((res) => { const tick = () => (!this.speaking || performance.now() - t0 > maxMs ? res() : setTimeout(tick, 60)); tick(); });
+  }
+
   stop() {
     this.token++;
     try { this.audio.pause(); } catch {}

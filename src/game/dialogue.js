@@ -50,12 +50,23 @@ export class Dialogue {
     this.menu(false);
   }
 
-  say(text, options, extra = {}) {
+  // Young players (Age Rules): every line is heard in full. The character waits for Skye to finish, the choices only
+  // appear once the line has been spoken (so a quick tap can't cut it off), and `auto` lines flow on by themselves.
+  async say(text, options, extra = {}) {
     const n = this.npc;
     if (!n) return;
-    this.g.ui.showDialogue({ name: n.def.name, sub: n.def.named ? n.def.town : `${n.def.town} villager`, text, options, ...extra });
-    if (text !== '\u2026' && !String(text).startsWith('(')) this.g.voice.say(String(text).replace(/^\[[^\]]*\]\s*/, ''), n.def.id, { def: n.def });
-    else this.g.hud.sfx('talk');
+    const g = this.g, young = this.young(), spoken = text !== '\u2026' && !String(text).startsWith('(');
+    const tok = this.sayTok = (this.sayTok || 0) + 1;
+    if (young && spoken && g.voice.enabled && g.voice.speaking && g.voice.speaking !== n.def.id) { await g.voice.idle(4000); if (tok !== this.sayTok || this.npc !== n) return; }
+    g.ui.showDialogue({ name: n.def.name, sub: n.def.named ? n.def.town : `${n.def.town} villager`, text, options: young && spoken && g.voice.enabled ? [] : options, ...extra });
+    if (!spoken) { g.hud.sfx('talk'); return; }
+    const said = g.voice.say(String(text).replace(/^\[[^\]]*\]\s*/, ''), n.def.id, { def: n.def });
+    if (!young || !g.voice.enabled) return;
+    const words = String(text).split(/\s+/).length;
+    await Promise.race([said, new Promise((r) => setTimeout(r, 2500 + words * 600))]);   // (a voice that never ends can't strand them)
+    if (tok !== this.sayTok || this.npc !== n) return;
+    if (extra.auto) { setTimeout(() => { if (tok === this.sayTok && this.npc === n) extra.auto(); }, 650); return; }
+    g.ui.showDialogue({ name: n.def.name, sub: n.def.named ? n.def.town : `${n.def.town} villager`, text, options, ...extra, keepText: true });
   }
 
   playLines(lines, done) {
@@ -64,7 +75,9 @@ export class Dialogue {
       if (!this.npc) return;
       if (i >= lines.length) { done(); return; }
       const line = lines[i++];
-      this.say(line, [{ label: this.young() ? '▶ Next' : 'Continue ▸', fn: next, key: 'Space' }]);
+      // young players: the lines play one after another, like a little scene (no Next to tap)
+      if (this.young() && this.g.voice.enabled) this.say(line, [], { auto: next });
+      else this.say(line, [{ label: this.young() ? '▶ Next' : 'Continue ▸', fn: next, key: 'Space' }]);
     };
     next();
   }

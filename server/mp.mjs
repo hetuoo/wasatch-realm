@@ -125,6 +125,75 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
     raceSend(r, { t: 'race', e: 'left', c: r.c, id: me.id });
     if (!r.riders.size) { clearTimeout(r.timer); r.state = 'done'; }
   };
+  // tag games (game/taggame.js): anyone online can start one where they stand; it's a ring on the ground. Others walk
+  // in and join, the starter kicks it off, a random player is It. The SERVER decides tags (It within reach of a
+  // runner, from the positions everyone sends), so lag can't cheat anyone; no tagging straight back for 3 s.
+  // 3-minute rounds; the least time spent as It wins. Messages are t: 'tg' ('tag' is name-tag status).
+  const tagGames = new Map(); let tagSeq = 1;
+  const TAG = { R: 45, REACH: 2.2, BACK_MS: 3000, ROUND_MS: +process.env.TAG_ROUND_MS || 180000, COUNT_MS: +process.env.TAG_COUNT_MS || 5000, LOBBY_MS: 5 * 60000 };
+  const tgSum = (G) => ({ id: G.id, host: G.host, x: G.x, z: G.z, y: G.y, r: G.r, state: G.state, players: [...G.players], it: G.it, goAt: G.goAt, endsAt: G.endsAt });
+  const tgAll = (G) => broadcast({ t: 'tg', e: 'game', g: tgSum(G) });
+  const tagLeave = (me) => {
+    const G = me.tagGame && tagGames.get(me.tagGame); me.tagGame = null; if (!G) return;
+    G.players.delete(me.id);
+    if (G.host === me.id) G.host = G.players.values().next().value ?? null;
+    if (!G.players.size || (G.state !== 'lobby' && G.players.size < 2)) return tagEnd(G, G.players.size ? 'Not enough players left.' : null);
+    if (G.it === me.id) { const ids = [...G.players]; G.it = ids[Math.floor(Math.random() * ids.length)]; G.lastIt = null; G.lastTagAt = Date.now(); }
+    tgAll(G);
+  };
+  const tagEnd = (G, why) => {
+    clearTimeout(G.timer);
+    const results = [...G.itMs.entries()].filter(([id]) => G.players.has(id)).map(([id, ms]) => ({ id, name: players.get(id)?.name || '?', ms: Math.round(ms) })).sort((a, b) => a.ms - b.ms);
+    broadcast({ t: 'tg', e: 'end', id: G.id, results: G.state === 'run' ? results : [], why: why || null });
+    for (const id of G.players) { const p = players.get(id); if (p) p.tagGame = null; }
+    tagGames.delete(G.id);
+  };
+  const tagTick = (now) => {
+    for (const G of tagGames.values()) {
+      if (G.state === 'lobby' && now - G.made > TAG.LOBBY_MS) { tagEnd(G, 'Nobody started the tag game.'); continue; }
+      if (G.state !== 'run') continue;
+      if (now >= G.endsAt) { tagEnd(G); continue; }
+      G.itMs.set(G.it, (G.itMs.get(G.it) || 0) + TICK_MS);
+      const it = players.get(G.it);
+      if (!it || now - G.lastTagAt < 800) continue;
+      for (const id of G.players) {
+        if (id === G.it || (id === G.lastIt && now - G.lastTagAt < TAG.BACK_MS)) continue;
+        const q = players.get(id);
+        if (q && Math.hypot(q.x - it.x, q.z - it.z) < TAG.REACH && Math.abs(q.y - it.y) < 3) {
+          G.lastIt = G.it; G.it = id; G.lastTagAt = now;
+          broadcast({ t: 'tg', e: 'tagged', id: G.id, it: id, by: G.lastIt });
+          break;
+        }
+      }
+    }
+  };
+  const tagMsg = (me, m) => {
+    const now = Date.now();
+    if (m.e === 'new') {
+      if (me.tagGame || [...tagGames.values()].filter((G) => G.host === me.id).length) return;
+      if (tagGames.size >= 20) return;
+      const G = { id: tagSeq++, host: me.id, x: me.x, y: me.y, z: me.z, r: TAG.R, state: 'lobby', players: new Set([me.id]), itMs: new Map([[me.id, 0]]), made: now };
+      tagGames.set(G.id, G); me.tagGame = G.id; tgAll(G);
+    } else if (m.e === 'join') {
+      const G = tagGames.get(+m.id);
+      if (!G || G.state === 'count' || me.tagGame === G.id) return;
+      if (Math.hypot(me.x - G.x, me.z - G.z) > G.r + 6 || Math.abs(me.y - G.y) > 60) return;
+      if (me.tagGame) tagLeave(me);
+      G.players.add(me.id); G.itMs.set(me.id, G.itMs.get(me.id) || 0); me.tagGame = G.id; tgAll(G);
+    } else if (m.e === 'start') {
+      const G = tagGames.get(me.tagGame);
+      if (!G || G.host !== me.id || G.state !== 'lobby' || G.players.size < 2) return;
+      G.state = 'count'; G.goAt = now + TAG.COUNT_MS; tgAll(G);
+      G.timer = setTimeout(() => {
+        if (!tagGames.has(G.id)) return;
+        if (G.players.size < 2) return tagEnd(G, 'Not enough players.');
+        const ids = [...G.players]; G.it = ids[Math.floor(Math.random() * ids.length)];
+        G.state = 'run'; G.lastTagAt = Date.now(); G.lastIt = null; G.endsAt = Date.now() + TAG.ROUND_MS;
+        for (const id of ids) G.itMs.set(id, 0);
+        tgAll(G);
+      }, TAG.COUNT_MS);
+    } else if (m.e === 'leave') tagLeave(me);
+  };
   const pub = (p, to) => ({ id: p.id, name: p.name, look: p.look, x: p.x, y: p.y, z: p.z, yaw: p.yaw, anim: p.anim, ride: p.ride, seat: p.seat, radio: p.radio ?? null, pk: p.pk ?? null, rdp: p.rdp || 0, rc: p.rc ?? null, tag: p.tag, grown: p.grown, voice: to?.grown && p.grown ? p.voice : false });
 
   wss.on('connection', (ws) => {
@@ -142,7 +211,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, yaw: 0, anim: 'idle', ride: null, seat: null, voice: grown && m.voice !== false, last: Date.now() };
         players.set(me.id, me);
         send(ws, { t: 'welcome', id: me.id, name: me.name, grown, players: [...players.values()].filter((p) => p !== me).map((p) => pub(p, me)),
-          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires(), records: REC.all, weekRecords: weekly() });
+          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires(), records: REC.all, weekRecords: weekly(), tagGames: [...tagGames.values()].map(tgSum) });
         for (const p of players.values()) if (p !== me) send(p.ws, { t: 'join', p: pub(me, p) });
         log(`[mp] +${me.name}${grown ? ' (16+)' : ''} (${players.size})`);
         return;
@@ -248,6 +317,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           }
           break;
         }
+        case 'tg': tagMsg(me, m); break;
         case 'rtc': {                                  // WebRTC signalling, between two grown players only
           if (!me.grown) return;
           const to = players.get(+m.to);
@@ -261,6 +331,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
       if (!me) return;
       const pid = me.party;
       raceLeave(me);
+      tagLeave(me);
       players.delete(me.id);
       broadcast({ t: 'leave', id: me.id });
       if (pid) {   // the team carries on without them (a team of one is no team)
@@ -285,6 +356,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
     }
     // drop silent connections (no state for 30 s)
     const now = Date.now();
+    tagTick(now);
     for (const p of players.values()) if (now - p.last > 30_000) p.ws.terminate();
   }, TICK_MS);
 

@@ -123,11 +123,11 @@ export class Controller {
   }
 
   // sit down on a seat (a chair, a couch) and stay there until you move or jump. lift: the seat's height
-  sitAt(x, z, yaw, lift = 0, y) {
+  sitAt(x, z, yaw, lift = 0, y, opt = {}) {
     this.teleport(x, z);
-    this.seat = { x, z, y: y ?? this.pos.y, yaw, lift };
+    this.seat = { x, z, y: y ?? this.pos.y, yaw, lift, kind: opt.kind || 'couch' };
     this.facing = yaw; this.vel.set(0, 0, 0);
-    this.char.emote('sit', { hold: true, lift });
+    this.char.emote('sit', { hold: true, lift, recline: opt.recline, arms: opt.arms, legs: opt.legs });
   }
   standUp() {
     if (!this.seat) return;

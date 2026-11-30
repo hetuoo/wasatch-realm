@@ -1685,3 +1685,21 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .kt-cuts button.on { border-color: #e8b83a; background: #fff0c8; transform: scale(1.05); }
 .kt-cuts svg { width: 110px; height: 110px; }
 .ws-kitchen .ws-title, .ws-kitchen .ws-count, .ws-kitchen .ws-combo { color: #4a3018; }
+
+/* tag games (game/taggame.js) */
+#taghud { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 8; display: none; pointer-events: none; font-family: Figtree, sans-serif; }
+#taghud .tg-bar { padding: 8px 18px; border-radius: 14px; background: #1c1814e0; border: 2px solid #ffd84a; color: #fff; font: 800 19px Figtree, sans-serif; text-align: center; box-shadow: 0 6px 20px #0007; }
+#taghud .tg-bar small { display: block; font-size: 13px; font-weight: 600; opacity: .8; }
+#taghud .tg-bar.count { border-color: #ffa83a; font-size: 24px; }
+#taghud .tg-bar.it { background: #b8201ae8; border-color: #ff8a7a; animation: tgpulse .8s ease-in-out infinite; }
+#taghud .tg-bar b { font-size: 1.3em; color: #ffe04a; }
+@keyframes tgpulse { 50% { transform: scale(1.05); } }
+#taghud .tg-end { padding: 14px 22px; border-radius: 16px; background: #1c1814f0; border: 2px solid #ffd84a; color: #fff; min-width: 260px; }
+#taghud .tg-end b { font-size: 20px; }
+#taghud .tg-end ol { margin: 8px 0; padding-left: 22px; }
+#taghud .tg-end li { margin: 3px 0; font-weight: 700; }
+#taghud .tg-end li.me { color: #ffe04a; }
+#taghud .tg-end small { opacity: .75; }
+#overlay .tag.it .nm, .tag.it .nm { color: #ff6a5a !important; }
+body.tag-flash::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9; background: radial-gradient(transparent 40%, #ff2a1a88); animation: tgflash 1.2s ease-out forwards; }
+@keyframes tgflash { to { opacity: 0; } }

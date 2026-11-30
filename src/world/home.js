@@ -381,10 +381,10 @@ export function buildHome(B, scene) {
 function relax(I, g, chairs) {
   const C0 = g.controller, P = g.player;
   let best = null, bd = Infinity;
-  for (const c of chairs) { const p = hw(c[0], c[1] + 0.12), d = Math.hypot(p.x - C0.pos.x, p.z - C0.pos.z); if (d < bd && !taken(g, p.x, p.z, HOME.deckTop)) { bd = d; best = c; } }
+  for (const c of chairs) { const p = hw(c[0], c[1] + 0.2), d = Math.hypot(p.x - C0.pos.x, p.z - C0.pos.z); if (d < bd && !taken(g, p.x, p.z, HOME.deckTop)) { bd = d; best = c; } }
   if (!best) { g.hud.chat('Both chairs are taken! Grab the next one when someone gets up.', 'dim'); return; }
-  const p = hw(best[0], best[1] + 0.12);
-  C0.sitAt(p.x, p.z, HOME.ry + Math.PI, 0.3 * K, HOME.deckTop);
+  const p = hw(best[0], best[1] + 0.2);
+  C0.sitAt(p.x, p.z, HOME.ry + Math.PI, 0.32 * K, HOME.deckTop, { kind: 'chair', recline: 0.35, arms: 'rest' });
   C0.yaw = HOME.ry + Math.PI;
   P.heal(P.maxHp);
   const night = g.shared?.uNight?.value > 0.5;
@@ -450,13 +450,13 @@ function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fire
   // ---- living room: fireplace with the TV above, the sofa, an armchair, a coffee table, bookshelf, family photos
   fireplace(L + 0.36, 0.2, Math.PI / 2);
   box(L + 0.62, 2.35, 0.2, 0.05, 0.75, 1.3, C(0x111214)); box(L + 0.655, 2.35, 0.2, 0.01, 0.66, 1.2, C(0x1e2a36));
-  box(-3.3, 0.18, 0.2, 0.95, 0.3, 2.7, SOFA_D); box(-3.3, 0.42, 0.2, 0.9, 0.2, 2.5, SOFA);
+  box(-3.3, 0.14, 0.2, 0.95, 0.24, 2.7, SOFA_D); box(-3.3, 0.34, 0.2, 0.9, 0.16, 2.5, SOFA);
   box(-2.88, 0.78, 0.2, 0.22, 0.7, 2.6, SOFA);
   for (const s of [-1, 1]) box(-3.3, 0.6, 0.2 + s * 1.33, 0.95, 0.42, 0.2, SOFA_D);
-  for (let i = 0; i < 3; i++) box(-3.05, 0.8, -0.65 + i * 0.85, 0.15, 0.45, 0.78, C(0x7f8f9c));
-  for (const [pz, c] of [[-0.7, 0xc89a3a], [1.1, 0xb8453a]]) box(-3.15, 0.72, pz, 0.12, 0.32, 0.32, C(c), 0.3);
+  for (let i = 0; i < 3; i++) box(-3.02, 0.66, -0.65 + i * 0.85, 0.15, 0.45, 0.78, C(0x7f8f9c));
+  for (const [pz, c] of [[-0.7, 0xc89a3a], [1.1, 0xb8453a]]) box(-3.12, 0.6, pz, 0.12, 0.32, 0.32, C(c), 0.3);
   solid(-3.3, 0.2, 1.0, 2.9);
-  couch(g, room, h, uses, { lx: -3.3, lz: 0.2, r: 2.0, lift: 0.52 * K, seats: [[-3.15, -0.55, -1, 0], [-3.15, 0.2, -1, 0], [-3.15, 0.95, -1, 0]] });
+  couch(g, room, h, uses, { lx: -3.3, lz: 0.2, r: 2.0, lift: 0.42 * K, seats: [[-3.08, -0.55, -1, 0], [-3.08, 0.2, -1, 0], [-3.08, 0.95, -1, 0]] });
   screens.push({ corners: [[L + 0.66, 2.68, 0.8], [L + 0.66, 2.68, -0.4], [L + 0.66, 2.02, -0.4], [L + 0.66, 2.02, 0.8]] });
   tvUse(g, uses, L + 1.5, 0.2);
   box(-5.3, 0.36, 0.2, 0.75, 0.06, 1.3, WOODF); for (const sx of [-0.3, 0.3]) for (const sz of [-0.55, 0.55]) box(-5.3 + sx, 0.17, 0.2 + sz, 0.06, 0.34, 0.06, C(0x5a3e28));
@@ -506,16 +506,16 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
   box(-3.5, 0.3, BK + 0.4, 2.6, 0.6, 0.5, WOODF); solid(-3.5, BK + 0.4, 2.6, 0.5);
   box(-3.9, 0.66, BK + 0.4, 0.4, 0.1, 0.32, C(0xf0f0f0)); box(-3.0, 0.65, BK + 0.4, 0.3, 0.06, 0.2, C(0x1a1a1a));
   for (const s of [-1, 1]) box(-3.5 + s * 1.5, 0.55, BK + 0.35, 0.3, 1.1, 0.3, C(0x2a2a2e));
-  box(-3.5, 0.2, 0.9, 3.2, 0.32, 0.95, SOFA); box(-3.5, 0.44, 0.9, 3.1, 0.18, 0.9, SOFA_L); box(-3.5, 0.78, 1.32, 3.2, 0.68, 0.22, SOFA);
-  box(-5.55, 0.2, 0.1, 0.95, 0.32, 2.5, SOFA); box(-5.55, 0.44, 0.1, 0.9, 0.18, 2.4, SOFA_L); box(-5.97, 0.78, 0.1, 0.22, 0.68, 2.5, SOFA);
-  for (const [px, pz, c] of [[-2.6, 1.15, 0x3f6fa8], [-4.4, 1.15, 0xc89a3a], [-5.75, -0.5, 0x4f8a5a]]) box(px, 0.68, pz, 0.36, 0.34, 0.12, C(c), px < -5 ? Math.PI / 2 : 0);
+  box(-3.5, 0.15, 0.9, 3.2, 0.26, 0.95, SOFA); box(-3.5, 0.35, 0.9, 3.1, 0.14, 0.9, SOFA_L); box(-3.5, 0.74, 1.32, 3.2, 0.76, 0.22, SOFA);
+  box(-5.55, 0.15, 0.1, 0.95, 0.26, 2.5, SOFA); box(-5.55, 0.35, 0.1, 0.9, 0.14, 2.4, SOFA_L); box(-5.97, 0.74, 0.1, 0.22, 0.76, 2.5, SOFA);
+  for (const [px, pz, c] of [[-2.6, 1.15, 0x3f6fa8], [-4.4, 1.15, 0xc89a3a], [-5.75, -0.5, 0x4f8a5a]]) box(px, 0.58, pz, 0.36, 0.34, 0.12, C(c), px < -5 ? Math.PI / 2 : 0);
   solid(-3.5, 0.9, 3.2, 1.0); solid(-5.55, 0.1, 1.0, 2.5);
   rug(-3.6, -1.0, 3.6, 2.2);
   box(-3.5, 0.32, -0.7, 1.3, 0.06, 0.7, WOODF); for (const sx of [-0.55, 0.55]) for (const sz of [-0.28, 0.28]) box(-3.5 + sx, 0.15, -0.7 + sz, 0.06, 0.3, 0.06, C(0x5a3e28));
   geo(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 10), mat(-3.7, 0.37, -0.65), C(0xd8362a));
   solid(-3.5, -0.7, 1.3, 0.7);
   for (const [bx, bz, c] of [[-1.6, -2.2, 0xd8362a], [-1.4, -0.9, 0x3a8ad8], [-5.6, -3.4, 0xf2c94c]]) geo(new THREE.IcosahedronGeometry(0.42, 1), mat(bx, 0.28, bz, bx, 1.1, 0.65, 1.1), C(c));
-  couch(g, room, h, uses, { lx: -3.9, lz: 0.4, r: 2.4, lift: 0.53 * K, seats: [[-4.3, 0.72, 0, -1], [-3.5, 0.72, 0, -1], [-2.7, 0.72, 0, -1], [-5.45, -0.55, 1, 0], [-5.45, 0.15, 1, 0]] });
+  couch(g, room, h, uses, { lx: -3.9, lz: 0.4, r: 2.4, lift: 0.42 * K, seats: [[-4.3, 1.0, 0, -1], [-3.5, 1.0, 0, -1], [-2.7, 1.0, 0, -1], [-5.66, -0.55, 1, 0], [-5.66, 0.15, 1, 0]] });
   screens.push({ corners: [[-4.575, 2.14, BK + 0.112], [-2.425, 2.14, BK + 0.112], [-2.425, 0.96, BK + 0.112], [-4.575, 0.96, BK + 0.112]] });
   tvUse(g, uses, -3.5, BK + 1.3);
   uses.push({ lx: -3.5, lz: -1.6, r: 1.3, label: 'Play a video game', run: () => { g.hud.chat(['🎮 New high score! You do a little victory dance.', '🎮 So close! One more try… okay, maybe two.', '🎮 You beat the boss on the first try. Legendary.'][Math.floor(Math.random() * 3)], 'good'); g.hud.sfx?.('blip'); } });
@@ -576,7 +576,7 @@ function couch(g, room, h, uses, { lx, lz, seats, lift, r }) {
     }
     if (!best) { g.hud.chat('The couch is full! Squeeze in when someone gets up.', 'dim'); return; }
     const { p, yaw } = best;
-    g.controller.sitAt(p.x, p.z, yaw, lift);
+    g.controller.sitAt(p.x, p.z, yaw, lift, undefined, { kind: 'couch', arms: 'lap', legs: 'out' });
     g.controller.yaw = yaw; g.controller.pitch = 0.32;
     g.player.heal(g.player.maxHp);
     g.hud.chat(g.tv?.on ? 'You get comfy on the couch. (Move or jump to get up.)' : 'You get comfy on the couch. Press E for the TV remote. (Move or jump to get up.)', 'good');

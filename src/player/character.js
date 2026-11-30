@@ -356,7 +356,9 @@ export class Character {
 
   attack() { this.attackT = this.attackDur; }
   // opt.hold: keep the pose until something ends it (sitting in a chair until you move); opt.lift: seat height under you
-  emote(name, opt = {}) { this.emoteName = name; this.emoteDur = this.emoteT = name === 'sit' ? 8 : name === 'dance' ? 4 : 2.6; this.emoteHold = !!opt.hold; this.emoteLift = opt.lift || 0; }
+  // opt.recline: how far back the seat leans (deck lounge chairs); opt.arms: 'rest' (on armrests) or 'lap';
+  // opt.legs: 'down' (shins hang over the edge) or 'out' (straight along a deep couch cushion)
+  emote(name, opt = {}) { this.emoteName = name; this.emoteDur = this.emoteT = name === 'sit' ? 8 : name === 'dance' ? 4 : 2.6; this.emoteHold = !!opt.hold; this.emoteLift = opt.lift || 0; this.emoteRecline = opt.recline || 0; this.emoteArms = opt.arms || 'lap'; this.emoteLegs = opt.legs || 'down'; }
 
   // state: { speed, grounded, swimming, vy, sprint }
   update(dt, s) {
@@ -479,7 +481,17 @@ export class Character {
       if (e === 'wave') Object.assign(T, { ra: 2.7, raz: -0.25 + Math.sin(w) * 0.35, re: -0.5 });
       else if (e === 'cheer') { Object.assign(T, { ra: 2.9, la: 2.9, raz: -0.35, laz: 0.35, re: -0.2, le: -0.2, headX: -0.25 }); bodyY = Math.abs(Math.sin(w * 0.6)) * 0.28 * in_; }
       else if (e === 'dance') { const d = Math.sin(w * 0.55); Object.assign(T, { torsoY: d * 0.45, ra: 1.6 + d * 0.8, la: 1.6 - d * 0.8, re: -1.2, le: -1.2, lh: d * 0.35, rh: -d * 0.35, lk: 0.4, rk: 0.4, headY: -d * 0.25 }); bodyY = Math.abs(d) * 0.12 * in_; }
-      else if (e === 'sit') { Object.assign(T, { lh: 1.5, rh: 1.5, lk: 1.55, rk: 1.55, la: 0.5, ra: 0.5, le: -0.9, re: -0.9 }); bodyY = (-0.62 + (this.emoteLift || 0)) * in_; }
+      else if (e === 'sit' && this.emoteLift > 0.05) {
+        // on a seat: hips just above the cushion (thigh thickness), thighs level, shins hanging, back against the
+        // backrest (lounge chairs lean further), arms on the armrests or hands resting on the lap
+        const sz = this.size || 1, rec = this.emoteRecline || 0;
+        Object.assign(T, { lh: 1.5 + rec * 0.6, rh: 1.5 + rec * 0.6, lk: 1.45 + rec * 0.2, rk: 1.45 + rec * 0.2, torsoX: -0.06 - rec * 0.55, headX: rec * 0.35 });
+        if (this.emoteLegs === 'out') Object.assign(T, { lk: 0.12, rk: 0.18 });   // a deep couch: legs out along the cushion
+        if (this.emoteArms === 'rest') Object.assign(T, { la: 0.15 + rec * 0.4, ra: 0.15 + rec * 0.4, le: -1.3, re: -1.3, laz: 0.18, raz: -0.18 });
+        else Object.assign(T, { la: 0.28, ra: 0.28, le: -0.75, re: -0.75, laz: -0.12, raz: 0.12 });
+        bodyY = (this.emoteLift + 0.12 * sz - 0.98 * sz) * in_;
+      }
+      else if (e === 'sit') { Object.assign(T, { lh: 1.5, rh: 1.5, lk: 1.55, rk: 1.55, la: 0.5, ra: 0.5, le: -0.9, re: -0.9 }); bodyY = -0.62 * in_; }
       else if (e === 'point') Object.assign(T, { ra: 1.6, re: -0.05, raz: 0.05, headY: 0.1 });
       else if (e === 'laugh') { Object.assign(T, { torsoX: 0.25 + Math.sin(w * 1.4) * 0.12, la: 0.6, ra: 0.6, le: -1.5, re: -1.5, headX: -0.2 }); }
       else if (e === 'heart' || e === 'thumbs') Object.assign(T, { ra: 1.25, la: e === 'heart' ? 1.25 : 0.1, re: -1.25, le: e === 'heart' ? -1.25 : -0.15, raz: e === 'heart' ? 0.35 : 0, laz: e === 'heart' ? -0.35 : -0.1, headX: -0.1 });

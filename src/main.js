@@ -65,6 +65,7 @@ import { BigfootCountry } from './game/bigfoot-country.js';
 import { Photos } from './ui/photo.js';
 import { Interiors } from './world/interiors.js';
 import { HetuTV } from './world/tv.js';
+import { TagGame } from './game/taggame.js';
 import { Radio } from './game/radio.js';
 import { Garage } from './game/vehicles.js';
 import { Net } from './net/mp.js';
@@ -260,6 +261,7 @@ async function boot() {
   g.guide = new Guide(g);
   g.spark = new Spark(g);
   g.net = new Net(g);
+  g.tagGame = new TagGame(g);   // family tag games (online)
   g.trails = new Trails(g);
   for (const ev of ['keydown', 'pointerdown', 'touchstart', 'mousemove']) addEventListener(ev, () => (g._lastInput = performance.now()), { passive: true });
   g.projects = new Projects(g);
@@ -406,6 +408,7 @@ async function boot() {
     g.bosses.candidates(p.x, p.z, out);
     g.bigfootCountry.candidates(p.x, p.z, out);
     g.notes.candidates(p.x, p.z, out);
+    g.tagGame.candidates(p.x, p.z, out);
     g.rescue.candidates(p.x, p.z, out);
     g.gathering.candidates(p.x, p.z, out);
     g.garage.candidates(p.x, p.z, out);
@@ -571,6 +574,12 @@ async function boot() {
       <div class="row">${phrases.map(([t, i]) => `<button data-i="${i}" data-t="${t.replace(/"/g, '&quot;')}">${t}</button>`).join('')}</div>` : ''}
       <h4>Emotes</h4><div class="row">${Object.entries(EMO).map(([k, v]) => `<button data-e="${k}">${v}</button>`).join('')}</div>${on && n.remotes.size ? `<h4>Go to</h4><div class="row">${[...n.remotes.values()].map((r) => `<button data-go="${r.id}"></button>`).join('')}</div>` : ''}`;
     sayBox.querySelectorAll('[data-go]').forEach((b) => { b.textContent = '📍 ' + (n.remotes.get(+b.dataset.go)?.name || ''); b.onclick = () => { n.goTo(+b.dataset.go); closeSay(); }; });
+    // tag (game/taggame.js): start a game right here, or leave the one you're in
+    if (on && n.remotes.size) {
+      const tg = g.tagGame;
+      sayBox.insertAdjacentHTML('beforeend', `<h4>Games</h4><div class="row">${tg.mine ? '<button data-tg="leave">🏷️ Leave the tag game</button>' : '<button data-tg="new">🏷️ Start a tag game here</button>'}</div>`);
+      sayBox.querySelector('[data-tg]').onclick = (e) => { if (e.currentTarget.dataset.tg === 'new') tg.start(); else tg.leave(); closeSay(); };
+    }
     // team up (co-op, game/team.js): ask someone to join your team
     const others = [...n.remotes.values()].filter((r) => !n.team.has(r.id));
     if (on && others.length) {
@@ -690,6 +699,7 @@ async function boot() {
     // (name tags, the TV picture, markers) lines up with what gets drawn instead of trailing a frame behind
     camera.updateMatrixWorld();
     g.trails.update(dt);
+    g.tagGame.update(dt, t);
     // play time for the parents' weekly report: counted only while someone's actually playing (input in the last minute)
     if (g.learner && !document.hidden && performance.now() - (g._lastInput || -1e9) < 60000) {
       const d = new Date(), k = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, P = (g.learner.s.play ||= {});

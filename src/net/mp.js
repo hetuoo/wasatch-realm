@@ -206,8 +206,8 @@ class Remote {
       const r = this.char.root;
       r.position.copy(this.pos); r.rotation.y = this.yaw;
       // sitting on a couch or a chair (home.js seats): hold the pose at the seat's height until they get up
-      const sit = this.state[4] === 'sitcouch' ? 0.74 : this.state[4] === 'sitchair' ? 0.42 : 0;
-      if (sit && !(this.char.emoteName === 'sit' && this.char.emoteHold)) this.char.emote('sit', { hold: true, lift: sit });
+      const sit = this.state[4] === 'sitcouch' ? 0.59 : this.state[4] === 'sitchair' ? 0.45 : 0;
+      if (sit && !(this.char.emoteName === 'sit' && this.char.emoteHold)) this.char.emote('sit', this.state[4] === 'sitchair' ? { hold: true, lift: sit, recline: 0.35, arms: 'rest' } : { hold: true, lift: sit, legs: 'out' });
       else if (!sit && this.char.emoteHold) { this.char.emoteHold = false; this.char.emoteT = Math.min(this.char.emoteT, 0.25); }
       this.char.update(dt, { speed: sit ? 0 : this.speed, grounded: true, swimming: this.state[4] === 'swim', vy: 0, sprint: this.speed > 9 });
     }
@@ -292,6 +292,7 @@ export class Net {
         if (m.hour != null) this.g.sky.hour = m.hour;
         if (m.records) this.g.trails?.setRecords(m.records, m.weekRecords);
         for (const f of m.fires || []) this.g.crafting.spawnFire(f.x, f.z, f.left, true);
+        this.g.tagGame?.welcome(m.tagGames);
         this.setStatus('online');
         this.syncPeers();
         resolve?.({ ok: true, name: m.name, grown: this.grown });
@@ -314,6 +315,7 @@ export class Net {
       case 'fire': this.g.crafting.spawnFire(m.x, m.z, m.left, true); break;
       case 'party': if (m.e === 'work') this.g.projects?.help(m.pts, this.remotes.get(m.from)?.name); else this.g.team?.onMessage(m); break;
       case 'race': this.g.trails?.onNet(m); break;
+      case 'tg': this.g.tagGame?.onMsg(m); break;   // tag games (game/taggame.js)
       case 'time': {
         const s = this.g.sky; let d = m.hour - s.hour; d = ((d % 24) + 36) % 24 - 12;
         if (m.skip || Math.abs(d) > 0.05) s.hour = m.hour;
@@ -340,7 +342,7 @@ export class Net {
       const parked = R?.truck && R.truck !== ride && rides?.get(R.truck.id) === R.truck ? R.truck : lastR && lastR !== ride ? lastR : null;
       const radioOn = R?.ch >= 0 && R.truck && (R.truck === ride || R.truck === parked);
       const r2 = (v) => Math.round(v * 100) / 100;
-      this.send({ t: 's', ts: Math.round(now * 1000) / 1000, x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.seat ? (c.seat.lift > 0.6 ? 'sitcouch' : 'sitchair') : c.swimming ? 'swim' : 'walk',
+      this.send({ t: 's', ts: Math.round(now * 1000) / 1000, x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.seat ? (c.seat.kind === 'chair' ? 'sitchair' : 'sitcouch') : c.swimming ? 'swim' : 'walk',
         ride: ride?.id || null, rc: ride ? g.garage.colorOf(ride.id) ?? undefined : undefined, st: ride ? r2(ride.steer || 0) : undefined,
         pk: parked ? [parked.id, r2(parked.pos.x), r2(parked.pos.y), r2(parked.pos.z), r2(parked.yaw), g.garage.colorOf(parked.id) ?? null] : undefined,
         seat: this.seatCode ?? undefined, rd: radioOn && !g.passenger ? R.ch : undefined, rdp: radioOn && R.truck === parked ? 1 : undefined, tp: tp || undefined });

@@ -34,16 +34,25 @@ export class Projects {
   }
   // ---------- work: called for every answer (learner.record)
   work(res) {
-    const S = this.S; if (!S.cur || !res?.firstTry || res.rushed) return;
+    if (!res?.firstTry || res.rushed) return;
+    const pts = res.act ? 2 : 1;
+    if (this.g.net?.team?.size) this.g.net.send({ t: 'party', e: 'work', pts });   // your team's projects get the day of work too
+    this.add(pts);
+  }
+  // a teammate's right answer
+  help(pts, who) { if (!this.S.cur || !(pts === 1 || pts === 2)) return; this._helped = (this._helped || 0) + pts; this.add(pts, who); }
+  add(pts, who) {
+    const S = this.S; if (!S.cur) return;
     const id = S.cur, P = PROJECTS[id], before = this.stage(id);
-    S.pts += res.act ? 2 : 1;
+    S.pts += pts;
     const after = this.stage(id);
     if (after !== before) {
       this.g.hud.showBanner(`${P.icon} ${P.name}: ${STAGE[after - 1]}`, after === 3 ? 'Built by your hard work. It’s in Provo for good!' : `Keep learning: ${Math.max(0, P.need - S.pts)} more days of work`);
       this.g.hud.sfx('fanfare');
       if (after === 3) { S.done.push(id); S.cur = null; S.pts = 0; this.g.guide?.say?.(`The ${P.name.toLowerCase()} is finished! Go see it on the edge of Provo. Marshal Ostrander has another project when you’re ready.`, { hold: 8000 }); }
       this.refresh(); this.g.save?.();
-    } else if (S.pts % 4 === 0 || S.pts % 4 === 1 && res.act) this.g.hud.chat(`🏗️ ${P.name}: ${Math.min(S.pts, P.need)} / ${P.need} days of work`, 'good');
+    } else if (who && this._helped >= 4) { this._helped = 0; this.g.hud.chat(`🏗️ ${who} is helping build your ${P.name.toLowerCase()}! ${Math.min(S.pts, P.need)} / ${P.need}`, 'good'); }
+    else if (!who && (S.pts % 4 === 0 || (S.pts % 4 === 1 && pts === 2))) this.g.hud.chat(`🏗️ ${P.name}: ${Math.min(S.pts, P.need)} / ${P.need} days of work`, 'good');
   }
   start(id) {
     const S = this.S; if (S.cur || S.done.includes(id) || !PROJECTS[id]) return;

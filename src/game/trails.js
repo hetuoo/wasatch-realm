@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 // Trail runs: timed off-road courses in the foothills. Ride through the start arch on any ride and the clock
 // starts; hit every checkpoint ring in order; the finish pays rider XP (more for a medal, more again for a new best).
+// Online, every run is a race: the server opens a lobby at the arch, anyone else who rides through in the next few
+// seconds joins, and you all get the same countdown; a live board shows who's at which ring; each arch shows its record.
 // Courses are laid out once from a seed (same for everyone): from a start above a real town, each checkpoint steps
 // on toward the next across drivable ground (no water, no towns, no cliffs). Best times live in profile.rider.best.
 const COURSES = [
@@ -12,11 +14,12 @@ const COURSES = [
 ];
 const STEP = 70, RING = 9;
 const rng = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
 
 export class Trails {
   constructor(g) {
-    this.g = g; this.courses = []; this.run = null; this.built = false;
+    this.g = g; this.courses = []; this.run = null; this.built = false; this.lobby = null; this.records = {};
     const el = document.createElement('div'); el.id = 'trailrun'; document.getElementById('hud').appendChild(el); this.el = el;
   }
   // ---------- lay out every course (once the terrain is up)
@@ -50,19 +53,50 @@ export class Trails {
     for (const c of this.courses) {
       const s = c.pts[0], n = c.pts[1], yaw = Math.atan2(n.x - s.x, n.z - s.z), grp = new THREE.Group();
       for (const side of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 0.5), wood); post.position.set(side * 6, 3.5, 0); post.castShadow = true; grp.add(post); }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(13, 1.3, 0.4), flag); beam.position.y = 7; grp.add(beam);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(11, 1.1), new THREE.MeshBasicMaterial({ map: this.label(`🏁 ${c.name}`), transparent: true }));
-      sign.position.set(0, 7, 0.22); grp.add(sign); const back = sign.clone(); back.rotation.y = Math.PI; back.position.z = -0.22; grp.add(back);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(13, 2.3, 0.4), flag); beam.position.y = 7.4; grp.add(beam);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.1), new THREE.MeshBasicMaterial({ map: this.label(c), transparent: true }));
+      sign.position.set(0, 7.4, 0.22); grp.add(sign); const back = sign.clone(); back.rotation.y = Math.PI; back.position.z = -0.22; grp.add(back);
+      c.sign = sign.material;
       grp.position.set(s.x, T.heightAt(s.x, s.z), s.z); grp.rotation.y = yaw;
       g.scene.add(grp); c.arch = grp;
     }
     this.ringMat = new THREE.MeshBasicMaterial({ color: 0xffd84a, transparent: true, opacity: 0.75 });
     this.built = true;
   }
-  label(text) {
-    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 104; const x = cv.getContext('2d');
-    x.fillStyle = '#e0463a'; x.fillRect(0, 0, 1024, 104); x.fillStyle = '#fff'; x.font = 'bold 60px Figtree, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 512, 54);
+  label(c) {
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 196; const x = cv.getContext('2d'), rec = this.records[c.id];
+    x.fillStyle = '#e0463a'; x.fillRect(0, 0, 1024, 196); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'bold 60px Figtree, sans-serif'; x.fillText(`🏁 ${c.name}`, 512, 58);
+    x.font = 'bold 44px Figtree, sans-serif'; x.fillStyle = '#ffe08a'; x.fillText(rec ? `Record: ${rec.name} · ${fmt(rec.ms / 1000)}` : 'No record yet: set one!', 512, 142);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  setRecords(recs) { this.records = { ...this.records, ...(recs || {}) }; for (const c of this.courses) if (c.sign) { c.sign.map?.dispose(); c.sign.map = this.label(c); c.sign.needsUpdate = true; } }
+  online() { return !!(this.g.net?.online && this.g.net.me); }
+  // messages from the server (net/mp.js)
+  onNet(m) {
+    const g = this.g, c = this.courses.find((x) => x.id === m.c);
+    if (m.e === 'record') { this.records[m.c] = { name: m.name, ms: m.ms }; this.setRecords({}); return; }
+    if (!c) return;
+    if (m.e === 'busy') { const r = g.garage.cur; if (this.lobby?.c === c && r) { this.lobby = null; this.start(c, r); } return; }
+    if (m.e === 'lobby') { this.lobby = { c, goAt: performance.now() + m.in, riders: m.riders }; if (m.riders.length > 1) g.hud.sfx('blip'); return; }
+    if (m.e === 'go') { const r = g.garage.cur; if (this.lobby?.c !== c) return; this.lobby = null; if (!r) return this.leaveRace(c); this.start(c, r, m.riders); return; }
+    const R = this.run; if (!R || R.c !== c || !R.race) return;
+    if (m.e === 'cp') { const o = R.race.get(m.id); if (o) o.i = m.i; }
+    else if (m.e === 'left') R.race.delete(m.id);
+    else if (m.e === 'fin') {
+      const o = R.race.get(m.id); if (o) { o.ms = m.ms; o.place = m.place; }
+      const nth = ['', '🥇 1st', '🥈 2nd', '🥉 3rd'][m.place] || `${m.place}th`;
+      if (m.id === g.net.me.id) R.place = m.place;
+      else g.hud.chat(`🏁 ${m.name} finished ${nth} · ${fmt(m.ms / 1000)}`, 'good');
+    }
+  }
+  leaveRace(c) { if (this.online()) this.g.net.send({ t: 'race', e: 'leave', c: c.id }); }
+  board() {
+    const R = this.run; if (!R?.race || R.race.size < 2) return '';
+    const me = this.g.net.me.id, rows = [...R.race.entries()].map(([id, o]) => ({ id, ...o, name: id === me ? 'You' : this.g.net.remotes.get(id)?.name || 'Rider' }));
+    const done = (o) => o.ms != null;
+    rows.sort((a, b) => done(a) && done(b) ? a.ms - b.ms : done(a) ? -1 : done(b) ? 1 : b.i - a.i);   // finishers by time, then who's furthest along
+    return `<ol class="tr-board">${rows.map((o) => `<li class="${o.id === me ? 'me' : ''}">${esc(o.name)} <span>${o.ms != null ? fmt(o.ms / 1000) : `ring ${o.i}`}</span></li>`).join('')}</ol>`;
   }
   best(id) { return (this.g.garage.rider().best ||= {})[id]; }
   par(c, spec) { return c.len / ((spec?.tune?.topDirt || 20) * 0.62); }   // gold time for the ride you're on
@@ -74,7 +108,19 @@ export class Trails {
     const r = g.garage.cur;
     if (!this.run) {
       if (!r) return;
-      for (const c of this.courses) { const s = c.pts[0]; if (Math.hypot(r.pos.x - s.x, r.pos.z - s.z) < RING) { if (this._skip === c.id) return; this.start(c, r); return; } }
+      if (this.lobby) {   // waiting for the countdown
+        const L = this.lobby, left = Math.max(0, (L.goAt - performance.now()) / 1000), s = L.c.pts[0], far = Math.hypot(r.pos.x - s.x, r.pos.z - s.z) > 25;
+        this.el.classList.add('on');
+        this.el.innerHTML = `<b>🏁 ${L.c.name}</b><span>${L.riders.length > 1 ? `${L.riders.length} racers` : 'Waiting for racers…'}</span><em>${left > 0.5 ? Math.ceil(left) : 'GO!'}</em>${far ? '<small>back to the arch!</small>' : ''}`;
+        if (Math.ceil(left) !== this._cd && left < 3.5 && left > 0) { this._cd = Math.ceil(left); this.g.garage.pop(String(this._cd)); this.g.hud.sfx('blip'); }
+        return;
+      }
+      for (const c of this.courses) { const s = c.pts[0]; if (Math.hypot(r.pos.x - s.x, r.pos.z - s.z) < RING) {
+        if (this._skip === c.id) return;
+        if (this.online()) { this.lobby = { c, goAt: performance.now() + 6000, riders: [this.g.net.me.id] }; this.g.net.send({ t: 'race', e: 'join', c: c.id }); this.g.hud.chat(`🏁 ${c.name}: race in 6 seconds! Anyone who rides through the arch now joins.`, 'good'); }
+        else this.start(c, r);
+        return;
+      } }
       this._skip = null;
       return;
     }
@@ -85,21 +131,22 @@ export class Trails {
     R.ring.rotation.y += dt;
     if (Math.hypot(r.pos.x - cp.x, r.pos.z - cp.z) < RING) {
       g.hud.sfx('coins'); g.garage.pop(R.i === R.c.pts.length - 1 ? 'FINISH!' : `CHECKPOINT ${R.i}/${R.c.pts.length - 1}`);
+      if (R.race) { R.race.get(g.net.me.id).i = R.i; g.net.send({ t: 'race', e: 'cp', c: R.c.id, i: R.i }); }
       if (++R.i >= R.c.pts.length) return this.finish();
       this.placeRing();
     }
     if (R.t > this.par(R.c, r.spec) * 4) return this.stop('Out of time. Try the run again!');
     const b = this.best(R.c.id);
-    this.el.innerHTML = `<b>🏁 ${R.c.name}</b><span>Checkpoint ${R.i}/${R.c.pts.length - 1}</span><em>${fmt(R.t)}</em>${b ? `<small>best ${fmt(b.t)}</small>` : ''}`;
+    this.el.innerHTML = `<b>🏁 ${R.c.name}</b><span>Checkpoint ${R.i}/${R.c.pts.length - 1}</span><em>${fmt(R.t)}</em>${b ? `<small>best ${fmt(b.t)}</small>` : ''}${this.board()}`;
   }
-  start(c, r) {
+  start(c, r, riders) {
     const g = this.g;
-    this.run = { c, i: 1, t: 0, ride: r.id };
+    this.run = { c, i: 1, t: 0, ride: r.id, race: riders && riders.length > 1 ? new Map(riders.map((id) => [id, { i: 0 }])) : null, online: !!riders };
     this.run.ring = new THREE.Mesh(new THREE.TorusGeometry(RING - 1, 0.45, 8, 28), this.ringMat);
     g.scene.add(this.run.ring); this.placeRing();
     this.el.classList.add('on');
     g.garage.pop('GO!'); g.hud.sfx('fanfare');
-    g.hud.chat(`🏁 ${c.name}: ${c.pts.length - 1} checkpoints. Follow the gold rings!`, 'good');
+    g.hud.chat(`🏁 ${c.name}: ${c.pts.length - 1} checkpoints${riders?.length > 1 ? `, ${riders.length} racers` : ''}. Follow the gold rings!`, 'good');
   }
   placeRing() {
     const R = this.run, p = R.c.pts[R.i], q = R.c.pts[R.i - 1], T = this.g.terrain;
@@ -112,16 +159,19 @@ export class Trails {
     const medal = t <= par ? '🥇' : t <= par * 1.35 ? '🥈' : t <= par * 1.8 ? '🥉' : '';
     const B = (g.garage.rider().best ||= {}), prev = B[R.c.id], newBest = !prev || t < prev.t;
     if (newBest) B[R.c.id] = { t, ride: R.ride, medal };
-    const xp = 40 + (medal === '🥇' ? 60 : medal === '🥈' ? 35 : medal ? 15 : 0) + (newBest && prev ? 25 : 0);
+    if (this.online()) g.net.send({ t: 'race', e: 'fin', c: R.c.id, ms: Math.round(t * 1000) });
+    const racers = R.race?.size || 1, beat = R.race ? [...R.race.entries()].filter(([id, o]) => id !== g.net.me.id && o.ms == null).length : 0;   // still out on the course = you beat them
+    const xp = 40 + (medal === '🥇' ? 60 : medal === '🥈' ? 35 : medal ? 15 : 0) + (newBest && prev ? 25 : 0) + (racers > 1 ? beat * 20 + (beat === racers - 1 ? 30 : 0) : 0);
     g.garage.addXP(xp); g.garage.saveRider(true);
     g.player.add('coins', medal ? 20 : 8);
-    g.hud.showBanner(`${medal || '🏁'} ${fmt(t)}${newBest ? ' · NEW BEST!' : ''}`, `${R.c.name} · +${xp} rider XP${medal ? '' : ` · bronze is under ${fmt(par * 1.8)}`}`);
+    g.hud.showBanner(`${racers > 1 ? (beat === racers - 1 ? '🏆 You won! ' : `#${racers - beat} · `) : ''}${medal || '🏁'} ${fmt(t)}${newBest ? ' · NEW BEST!' : ''}`, `${R.c.name} · +${xp} rider XP${medal ? '' : ` · bronze is under ${fmt(par * 1.8)}`}`);
     g.hud.sfx('fanfare');
     this._skip = R.c.id;
     this.stop();
   }
   stop(why) {
     const R = this.run; if (!R) return;
+    if (why && R.online) this.leaveRace(R.c);
     this.g.scene.remove(R.ring); this.run = null;
     this.el.classList.remove('on');
     this.g.guide?.stopLeading?.();

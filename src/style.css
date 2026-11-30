@@ -1533,3 +1533,6 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .gr-h { margin: 10px 0 4px; font: 900 15px Figtree; } .gr-h small { font-weight: 700; color: #8a7a6a; }
 .gr-trail { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border: 2px solid #e8d5a8; border-radius: 10px; margin-bottom: 4px; background: #fffdf6; }
 .gr-trail b { flex: 0 0 auto; } .gr-trail small { flex: 1; color: #8a7a6a; } .gr-trail span { font-weight: 800; } .gr-trail button { border: 2px solid #4a90d9; background: #eef6ff; border-radius: 8px; font: 800 12px Figtree; padding: 3px 8px; cursor: pointer; }
+
+.tr-board { margin: 0 0 0 6px; padding: 0 0 0 18px; font: 800 12px Figtree; color: #e8dcc0; } .tr-board li.me { color: #ffd84a; } .tr-board span { color: #c8b89a; margin-left: 4px; }
+#trailrun { flex-wrap: wrap; max-width: 560px; }

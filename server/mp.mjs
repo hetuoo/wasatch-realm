@@ -82,6 +82,30 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
   const broadcast = (m, except, only) => { for (const p of players.values()) if (p !== except && (!only || only(p))) send(p.ws, m); };
   const grownOnly = (p) => p.grown;
   // what everyone may know about a player (`voice` only for grown-ups looking at grown-ups)
+  // trail races: one lobby per course. The first rider through the arch opens it; anyone who rides through in the next
+  // few seconds joins; everyone gets the same countdown. Checkpoints and finishes go to the racers; each course keeps
+  // its record (name + time) for everyone. Names here are the same public names everyone already sees on tags.
+  const races = new Map(), records = {}, LOBBY_MS = 6000;
+  const okCourse = (c) => typeof c === 'string' && /^[a-z]{1,16}$/.test(c);
+  const raceSend = (r, m) => { for (const id of r.riders) { const p = players.get(id); if (p) send(p.ws, m); } };
+  const raceJoin = (me, c) => {
+    const now = Date.now(); let r = races.get(c);
+    if (r && r.state === 'run' && now - r.go > 15 * 60000) r = null;
+    if (r && r.state === 'run') return send(me.ws, { t: 'race', e: 'busy', c });
+    if (!r || r.state === 'done') {
+      r = { c, go: now + LOBBY_MS, riders: new Set(), done: [], state: 'lobby' };
+      races.set(c, r);
+      r.timer = setTimeout(() => { r.state = 'run'; raceSend(r, { t: 'race', e: 'go', c, riders: [...r.riders] }); }, LOBBY_MS);
+    }
+    r.riders.add(me.id); me.race = c;
+    raceSend(r, { t: 'race', e: 'lobby', c, in: r.go - now, riders: [...r.riders] });
+  };
+  const raceLeave = (me) => {
+    const r = me.race && races.get(me.race); me.race = null; if (!r) return;
+    r.riders.delete(me.id);
+    raceSend(r, { t: 'race', e: 'left', c: r.c, id: me.id });
+    if (!r.riders.size) { clearTimeout(r.timer); r.state = 'done'; }
+  };
   const pub = (p, to) => ({ id: p.id, name: p.name, look: p.look, x: p.x, y: p.y, z: p.z, yaw: p.yaw, anim: p.anim, ride: p.ride, seat: p.seat, tag: p.tag, grown: p.grown, voice: to?.grown && p.grown ? p.voice : false });
 
   wss.on('connection', (ws) => {
@@ -99,7 +123,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, yaw: 0, anim: 'idle', ride: null, seat: null, voice: grown && m.voice !== false, last: Date.now() };
         players.set(me.id, me);
         send(ws, { t: 'welcome', id: me.id, name: me.name, grown, players: [...players.values()].filter((p) => p !== me).map((p) => pub(p, me)),
-          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires() });
+          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires(), records });
         for (const p of players.values()) if (p !== me) send(p.ws, { t: 'join', p: pub(me, p) });
         log(`[mp] +${me.name}${grown ? ' (16+)' : ''} (${players.size})`);
         return;
@@ -147,6 +171,22 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
         case 'talk': if (me.grown && me.voice) broadcast({ t: 'talk', id: me.id, on: !!m.on }, me, grownOnly); break;
         // teams (up to 4): invite, accept, leave; and "I finished this step" passed on to the team. No text, ever:
         // just ids and quest step numbers, so kids can team up safely.
+        case 'race': {
+          if (!okCourse(m.c)) break;
+          if (m.e === 'join') raceJoin(me, m.c);
+          else if (m.e === 'leave') raceLeave(me);
+          else if (m.e === 'cp' && Number.isInteger(m.i) && m.i >= 0 && m.i < 30) { const r = races.get(m.c); if (r && r.riders.has(me.id)) raceSend(r, { t: 'race', e: 'cp', c: m.c, id: me.id, i: m.i }); }
+          else if (m.e === 'fin' && Number.isFinite(m.ms) && m.ms > 3000 && m.ms < 3600000) {
+            const ms = Math.round(m.ms), r = races.get(m.c);
+            if (r && r.state === 'run' && r.riders.has(me.id) && !r.done.some((d) => d.id === me.id)) {
+              r.done.push({ id: me.id, name: me.name, ms });
+              raceSend(r, { t: 'race', e: 'fin', c: m.c, id: me.id, name: me.name, ms, place: r.done.length });
+              if (r.done.length >= r.riders.size) { r.state = 'done'; for (const id of r.riders) { const p = players.get(id); if (p) p.race = null; } }
+            }
+            if (!records[m.c] || ms < records[m.c].ms) { records[m.c] = { name: me.name, ms }; broadcast({ t: 'race', e: 'record', c: m.c, name: me.name, ms }); }
+          }
+          break;
+        }
         case 'party': {
           const roster = (pid) => { const ids = [...players.values()].filter((p) => p.party === pid).map((p) => p.id); for (const id of ids) send(players.get(id).ws, { t: 'party', e: 'roster', members: ids }); return ids; };
           const leave = () => { const pid = me.party; if (!pid) return; me.party = null; send(ws, { t: 'party', e: 'roster', members: [] }); const left = roster(pid); if (left.length === 1) { players.get(left[0]).party = null; roster(pid); send(players.get(left[0]).ws, { t: 'party', e: 'roster', members: [] }); } };
@@ -165,6 +205,9 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
             from.party = pid; me.party = pid;
             roster(pid);
           } else if (m.e === 'leave') leave();
+          else if (m.e === 'work' && me.party && (m.pts === 1 || m.pts === 2)) {   // a right answer: teammates' town projects get a day of work too
+            for (const p of players.values()) if (p !== me && p.party === me.party) send(p.ws, { t: 'party', e: 'work', from: me.id, pts: m.pts });
+          }
           else if (m.e === 'step' && me.party && typeof m.quest === 'string' && /^[a-z0-9_]{1,24}$/.test(m.quest) && Number.isInteger(m.step) && m.step >= 0 && m.step < 40) {
             for (const p of players.values()) if (p !== me && p.party === me.party) send(p.ws, { t: 'party', e: 'step', from: me.id, quest: m.quest, step: m.step });
           }
@@ -182,6 +225,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
       clearInterval(rate);
       if (!me) return;
       const pid = me.party;
+      raceLeave(me);
       players.delete(me.id);
       broadcast({ t: 'leave', id: me.id });
       if (pid) {   // the team carries on without them (a team of one is no team)

@@ -196,6 +196,7 @@ export class Net {
         this.grown = !!m.grown; this.voiceAllowed = !!m.voice; this.textAllowed = !!m.text; this.voiceOn = this.voiceAllowed && this.wantVoice !== false;
         for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride, p.seat]); r.tag.classList.toggle('mic', r.voice); this.remotes.set(p.id, r); }
         if (m.hour != null) this.g.sky.hour = m.hour;
+        if (m.records) this.g.trails?.setRecords(m.records);
         for (const f of m.fires || []) this.g.crafting.spawnFire(f.x, f.z, f.left, true);
         this.setStatus('online');
         this.syncPeers();
@@ -217,7 +218,8 @@ export class Net {
       case 'voice': { const r = this.remotes.get(m.id); if (r) { r.voice = m.on; r.tag.classList.toggle('mic', m.on); if (!m.on) r.tag.classList.remove('talking'); } this.syncPeers(); break; }
       case 'rtc': this.onRtc(m.from, m.d); break;
       case 'fire': this.g.crafting.spawnFire(m.x, m.z, m.left, true); break;
-      case 'party': this.g.team?.onMessage(m); break;
+      case 'party': if (m.e === 'work') this.g.projects?.help(m.pts, this.remotes.get(m.from)?.name); else this.g.team?.onMessage(m); break;
+      case 'race': this.g.trails?.onNet(m); break;
       case 'time': {
         const s = this.g.sky; let d = m.hour - s.hour; d = ((d % 24) + 36) % 24 - 12;
         if (m.skip || Math.abs(d) > 0.05) s.hour = m.hour;

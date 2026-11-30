@@ -20,11 +20,14 @@ await ev(() => { const c = game.trails.courses[0], s = c.pts[0], n = c.pts[1]; g
 await page.waitForTimeout(600);
 await ev(() => { game.garage.summon('scooter', true); const c = game.trails.courses[0], s = c.pts[0]; game.garage.cur.place(s.x, s.z, 0); });
 await page.waitForTimeout(500);
+const lobby = await ev(() => document.getElementById('trailrun').textContent);
+ok(/Waiting for racers|racers|GO/.test(lobby), 'online: a race countdown at the arch', lobby);
+await page.waitForFunction(() => game.trails.run, null, { timeout: 10000 }).catch(() => {});
 r = await ev(() => ({ run: !!game.trails.run, hud: document.getElementById('trailrun').textContent }));
-ok(r.run && /Checkpoint 1/.test(r.hud), 'riding through the arch starts the run', r.hud);
+ok(r.run && /Checkpoint 1/.test(r.hud), 'GO: the run starts after the countdown', r.hud);
 await page.screenshot({ path: `${out}/trail-start.png` });
 const n = await ev(() => game.trails.courses[0].pts.length);
-for (let i = 1; i < n; i++) { await ev((i) => { const p = game.trails.courses[0].pts[i]; game.garage.cur.place(p.x, p.z, 0); }, i); await page.waitForTimeout(250); }
+for (let i = 1; i < n; i++) { await ev((i) => { const p = game.trails.courses[0].pts[i]; game.garage.cur.place(p.x, p.z, 0); }, i); await page.waitForTimeout(500); }
 r = await ev(() => ({ run: !!game.trails.run, best: game.garage.rider().best?.alpine, xp: game.garage.rider().xp }));
 ok(!r.run && r.best && r.xp >= 40, 'finish: best time saved, rider XP paid', JSON.stringify(r));
 await ev(() => { game.garage.cur.v.set(0, 0, 0); game.garage.exit(true); game.garage.openGarage(); });

@@ -108,7 +108,7 @@ export class SparkUI {
         <span class="dqn" title="Daily quests">🎯<b>${done}/3</b></span>
         <button class="book" title="Sticker Book (B)">📖<kbd>B</kbd>${fresh ? `<i class="dot">${fresh}</i>` : ''}</button>
       </div>
-      <div class="sb-q">${dq.list.map((q) => `<div class="q ${q.done ? 'done' : ''}"><span class="qi">${q.done ? '✔' : DQ[q.id].icon}</span><span class="qt">${esc(sp.questText(q))}</span><span class="qb"><i style="width:${(q.n / q.goal) * 100}%"></i></span></div>`).join('')}</div>`;
+      <div class="sb-q">${dq.list.map((q) => `<div class="q ${q.done ? 'done' : ''}" data-say="${esc(sp.questText(q))}"><span class="qi">${q.done ? '✔' : DQ[q.id].icon}</span><span class="qt">${esc(sp.questText(q))}</span><span class="qb"><i style="width:${(q.n / q.goal) * 100}%"></i></span></div>`).join('')}</div>`;
     if (html === this._bar) return;
     this._bar = html;
     this.bar.innerHTML = html;

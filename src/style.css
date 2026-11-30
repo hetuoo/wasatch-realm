@@ -1711,3 +1711,13 @@ body.tag-flash::after { content: ''; position: fixed; inset: 0; pointer-events: 
 .kt-stars { display: flex; gap: 6px; align-self: center; font-size: 40px; color: #c9a35a; margin-left: 70px; }
 .kt-stars i { font-style: normal; transition: transform .2s; }
 .kt-stars i.on { color: #f2b81a; transform: scale(1.2); }
+
+/* young players (Age Rules: kindergarten / 1st grade): pictures instead of words they can't read yet */
+body.young #trail .sd-then, body.young #sparkbar .qt { display: none; }
+body.young #sparkbar .sb-q .q { padding: 4px 6px; }
+body.young #sparkbar .qi { font-size: 26px; }
+body.young #trail .sd-s i { font-size: 24px; }
+body.young #trail .sd-head b { font-size: 0; }
+body.young #trail .sd-head b::before { content: '📚'; font-size: 26px; }
+body.young #trail.free .sd-head b::before { content: '🏕'; }
+body.young #dialogue .opts button { font-size: 20px; padding: 12px 18px; }

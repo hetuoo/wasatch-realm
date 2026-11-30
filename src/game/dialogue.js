@@ -2,7 +2,7 @@ import { item, ITEMS } from './items.js';
 import { SKILLS } from './skills.js';
 import { CREATURES } from './creatures.js';
 import { emit } from './events.js';
-import { stageId } from '../learn/stage.js';
+import { stageId, rules } from '../learn/stage.js';
 // young players (Age Rules) hear a short hello instead of a character's long chat lines, unless they have their own
 export const YOUNG_HI = ['Hi there, friend!', 'Hello! Nice to see you!', 'Hi! What a nice day!'];
 
@@ -64,7 +64,7 @@ export class Dialogue {
       if (!this.npc) return;
       if (i >= lines.length) { done(); return; }
       const line = lines[i++];
-      this.say(line, [{ label: i < lines.length ? 'Continue ▸' : 'Continue ▸', fn: next, key: 'Space' }]);
+      this.say(line, [{ label: this.young() ? '▶ Next' : 'Continue ▸', fn: next, key: 'Space' }]);
     };
     next();
   }
@@ -103,14 +103,14 @@ export class Dialogue {
     for (const s of g.quests.stepsFor(def.id)) {
       if (!s.ready) opts.push({ label: `❓ ${s.quest.title}`, cls: 'quest', fn: () => {
         const have = g.player.count(s.step.item);
-        this.say(`Still need ${s.step.count} ${item(s.step.item).name.toLowerCase()} — you’ve got ${have}. ${s.step.text}.`, [{ label: 'Back', fn: () => this.menu() }]);
+        this.say(this.young() ? `${s.step.text}!` : `Still need ${s.step.count} ${item(s.step.item).name.toLowerCase()} — you’ve got ${have}. ${s.step.text}.`, [{ label: this.young() ? '👍 OK!' : 'Back', fn: () => this.menu() }]);
       } });
     }
     for (const q of g.quests.activeFrom(def.id)) {
       if (g.quests.stepsFor(def.id).some((s) => s.quest.id === q.id)) continue;
       opts.push({ label: `❓ ${q.title}`, cls: 'quest', fn: () => {
         const st = g.quests.curStep(q.id);
-        this.say(`How’s it going? ${st ? 'Remember: ' + st.text.charAt(0).toLowerCase() + st.text.slice(1) + '.' : ''}`, [{ label: 'Back', fn: () => this.menu() }]);
+        this.say(this.young() ? (st ? `${st.text}!` : 'You can do it!') : `How’s it going? ${st ? 'Remember: ' + st.text.charAt(0).toLowerCase() + st.text.slice(1) + '.' : ''}`, [{ label: this.young() ? '👍 OK!' : 'Back', fn: () => this.menu() }]);
       } });
     }
     if (def.role === 'merchant' || def.role === 'fisher') opts.push({ label: '🛒 Trade', fn: () => { this.close(); g.ui.openShop(n.town, def.name); } });
@@ -132,13 +132,26 @@ export class Dialogue {
     if (g.world && !g.adventure && g.world.puzzleLeft(n) > 0) opts.push({ label: '🎲 Got a puzzle for me?', cls: 'puzzle', fn: () => g.world.npcPuzzle(n) });
     if (g.ai.enabled && g.profile?.settings?.aiChat !== false) opts.push({ label: '💬 Say something…', cls: 'ai', fn: () => this.freeTalk() });
     opts.push({ label: 'Goodbye', fn: () => this.close(), key: 'Escape' });
-    const young = !g.adventure && ['pre', 'early'].includes(stageId(g.profile));
+    const young = this.young();
     const lines = young ? def.young?.lines || YOUNG_HI : def.lines || ['Hello.'];
     const text = afterQuest ? 'Anything else?' : lines[Math.floor(Math.random() * lines.length)];
-    this.say(text, opts);
+    this.say(text, young ? this.youngMenu(opts) : opts);
+  }
+  young() { const g = this.g; return !g.adventure && ['pre', 'early'].includes(stageId(g.profile)); }
+  // Age Rules: a young player gets at most 3 (1st grade: 4) choices, each with a picture: the quest first (by what it
+  // means to them, not its long title), one thing to do, and Bye. No tips or free-talk.
+  youngMenu(opts) {
+    const max = rules(this.g.profile).buttons;
+    const quest = opts.filter((o) => o.cls === 'quest' || o.cls === 'main').slice(0, 1).map((o) => ({ ...o, label: o.label.startsWith('❓') ? '❓ What do I do?' : o.label.startsWith('⭐') ? '⭐ Can I help?' : o.label.startsWith('❗') ? '❗ Can I help?' : o.label }));
+    const rest = opts.filter((o) => !['quest', 'main', 'ai'].includes(o.cls) && o.label !== 'Goodbye' && !o.label.startsWith('💡')).map((o) => (o.cls === 'puzzle' ? { ...o, label: '🎲 Puzzle!' } : o));
+    return [...quest, ...rest.slice(0, Math.max(0, max - 1 - quest.length)), { label: '👋 Bye!', fn: () => this.close(), key: 'Escape' }];
   }
 
   offer(q) {
+    if (this.young()) return this.playLines(q.offer, () => this.say('Will you help?', [
+      { label: '👍 Yes!', cls: 'quest', fn: () => { this.g.quests.start(q.id); this.say(q.accept || 'Thank you!', [{ label: '👍 OK!', fn: () => this.close() }]); } },
+      { label: '👋 Not now', fn: () => this.menu() },
+    ]));
     this.playLines(q.offer, () => {
       this.say(`${q.tier ? '[' + q.tier + '] ' : ''}Will you help?`, [
         { label: '✔ Accept', cls: 'quest', fn: () => { this.g.quests.start(q.id); this.say(q.accept || 'Thank you.', [{ label: 'Goodbye', fn: () => this.close() }, { label: 'Anything else?', fn: () => this.menu(true) }]); } },

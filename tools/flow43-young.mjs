@@ -29,6 +29,16 @@ await K.waitForTimeout(800);
 const said = await K.evaluate(() => document.querySelector('#dialogue .text')?.textContent || '');
 await K.screenshot({ path: `${out}/young-wren.png` });
 ok(/Welcome to the valley|Want to learn|Hi/.test(said) || said.length < 60, `Wren talks short: "${said.slice(0, 60)}"`);
+const menu = await K.evaluate(() => [...document.querySelectorAll('#dialogue .opts button')].map((b) => b.textContent.replace(/^\d+\s*/, '').trim()));
+ok(menu.length <= 3 && menu.every((l) => /^\p{Extended_Pictographic}/u.test(l)), `Wren's menu: ${menu.length} picture choices (${menu.join(' | ')})`);
+await K.evaluate(() => [...document.querySelectorAll('#dialogue .opts button')].find((b) => /Can I help/.test(b.textContent))?.click());
+await K.waitForTimeout(600);
+for (let i = 0; i < 4; i++) { const more = await K.evaluate(() => { const b = [...document.querySelectorAll('#dialogue .opts button')].find((x) => /Next/.test(x.textContent)); b?.click(); return !!b; }); if (!more) break; await K.waitForTimeout(400); }
+const offer = await K.evaluate(() => [...document.querySelectorAll('#dialogue .opts button')].map((b) => b.textContent.replace(/^\d+\s*/, '').trim()));
+ok(offer.join('|') === '👍 Yes!|👋 Not now', `taking the quest: ${offer.join(' | ')}`);
+await K.screenshot({ path: `${out}/young-offer.png` });
+const hud = await K.evaluate(() => ({ young: document.body.classList.contains('young'), qt: [...document.querySelectorAll('#sparkbar .qt')].every((e) => getComputedStyle(e).display === 'none'), say: document.querySelector('#trail')?.dataset.say }));
+ok(hud.young && hud.qt && /School today/.test(hud.say || ''), `HUD: pictures, words spoken on hover ("${hud.say}")`);
 await K.evaluate(() => game.dialogue.close());
 // play the young first quest through
 const done = await K.evaluate(async () => {

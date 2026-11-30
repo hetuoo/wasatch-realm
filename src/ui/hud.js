@@ -2,6 +2,7 @@ import { TOWNS, PEAKS, PIT, SALTAIR } from '../world/towns.js';
 import { SKILLS } from '../game/skills.js';
 import { on } from '../game/events.js';
 import { item } from '../game/items.js';
+import { stageId } from '../learn/stage.js';
 
 export class HUD {
   constructor(terrain) {
@@ -37,6 +38,9 @@ export class HUD {
   // unlocks when they're done (or that it's free adventure time). Click it (or P) for My progress.
   renderTrail() {
     const g = this.g, L = g?.learner;
+    // young players (Age Rules): the page gets body.young, so HUD text they can't read gives way to pictures
+    const young = !!g && !g.adventure && ['pre', 'early'].includes(stageId(g.profile));
+    if (young !== this._young) { this._young = young; document.body.classList.toggle('young', young); }
     if (!L || g.adventure) { if (this.trailEl.style.display !== 'none') this.trailEl.style.display = 'none'; return; }
     const tr = L.trail(), st = g.guide?.study?.() || { mode: 'off' };
     const dn = tr.reduce((a, t) => a + Math.min(t.done, t.goal), 0), of = tr.reduce((a, t) => a + t.goal, 0);
@@ -52,6 +56,7 @@ export class HUD {
     }).join('');
     const mins = st.active && st.needMin ? ` · ${Math.floor(st.minutes)}/${st.needMin} min` : '';
     this.trailEl.className = free ? 'free' : '';
+    this.trailEl.dataset.say = free ? 'School is done! Free time!' : `School today. ${dn} of ${of} done.`;   // (spoken on hover for pre-readers)
     this.trailEl.style.display = 'block';
     this.trailEl.innerHTML = free
       ? `<div class="sd-head"><b>🏕 Free adventure!</b><span class="sd-n">${dn}/${of} ✓</span></div>

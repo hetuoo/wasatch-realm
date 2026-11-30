@@ -35,6 +35,16 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 60, items: { rod: 1, bread: 3 }, xp: { woodcutting: 120, mining: 100, firemaking: 80, smithing: 60 } },
+    // kindergarten / 1st grade (Age Rules): two short lines, three small jobs, no fire or furnace
+    young: {
+      offer: ['Hi! I’m Wren. Welcome to the valley!', 'Want to learn some tricks?'],
+      accept: 'Yay! Find a pine tree. Press E!',
+      steps: [
+        { type: 'gather', item: 'logs_pine', count: 2, text: 'Chop 2 logs at a pine tree' },
+        { type: 'gather', item: 'ore_copper', count: 1, text: 'Mine an orange rock' },
+        { type: 'talk', npc: 'wren', text: 'Go back to Wren', say: ['Wow! You did it!', 'Here is a fishing rod for you!'] },
+      ],
+    },
   },
 
   // =====================================================================================
@@ -56,6 +66,15 @@ export const QUESTS = [
       { type: 'talk', npc: 'wren', text: 'Return to Wren outside Provo', say: ['You found your way and read the land’s own story. That’s Wayfinding!', 'Here: my old brass compass. Look at the top of your screen — it always shows which way you face.', 'Check the notice boards in every town, too. Folks always need help, and it’s good practice.'] },
     ],
     rewards: { coins: 40, flags: { compass: true }, unlock: 'Compass at the top of your screen' },
+    young: {
+      offer: ['I love maps!', 'Want to play a map game?'],
+      accept: 'Let’s go!',
+      steps: [
+        { type: 'learn', npc: 'wren', skills: ['k.maps'], count: 2, intro: 'Let’s look at a map!', text: 'Play the map game with Wren', after: 'Great job! Now find a glowing stone.' },
+        { type: 'lore', count: 1, text: 'Find a glowing stone. Press E!' },
+        { type: 'talk', npc: 'wren', text: 'Go back to Wren', say: ['You did it!', 'Here is my old compass!'] },
+      ],
+    },
   },
   {
     id: 'wf2', title: 'Map Maker', giver: 'wren', tier: 'Path of Wayfinding', path: 'social', requires: ['wf1'],
@@ -278,6 +297,15 @@ export const QUESTS = [
       ] },
     ],
     rewards: { coins: 120, xp: { foraging: 400, combat: 200 } },
+    young: {
+      offer: ['Look up at the mountains!', 'Something glows up there. Can you find it?'],
+      accept: 'Climb up. Skye will show you!',
+      steps: [
+        { type: 'visit', place: 'provo_bench', r: 18, text: 'Climb up to the glowing spot' },
+        { type: 'pickup', place: 'provo_bench', item: 'shard', label: 'Take the glowing glass', text: 'Pick up the glowing glass' },
+        { type: 'talk', npc: 'ingrid', text: 'Bring it to Ingrid', say: ['It’s warm! It hums like ocean waves!', 'A friend named Orrin can help us.'] },
+      ],
+    },
   },
   {
     id: 'mq2', title: 'Echoes of Bonneville II: The Hermit of Sundance', giver: 'ingrid', tier: 'Main story', main: true, requires: ['mq1'],

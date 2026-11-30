@@ -251,7 +251,7 @@ export class Guide {
     // 1. brand new: meet Wren and learn the basics
     if (!Q.isDone('first_steps')) {
       const wren = g.npcs.byId.wren;
-      if (!Q.state.first_steps) return { kind: 'npc', npc: wren, x: wren.pos.x, z: wren.pos.z, why: 'tutorial', text: 'Talk to Wren the Wayfinder (the ❗)', say: T.meetWren };
+      if (!Q.state.first_steps) return { kind: 'npc', npc: wren, x: wren.pos.x, z: wren.pos.z, why: 'tutorial', text: 'Talk to Wren the Wayfinder (the ❗)', say: ['pre', 'early'].includes(this.stage.id) ? T.meetWrenY : T.meetWren };
       const t = this.questTarget('first_steps');
       if (t) return { ...t, why: 'tutorial' };
     }

@@ -2,6 +2,9 @@ import { item, ITEMS } from './items.js';
 import { SKILLS } from './skills.js';
 import { CREATURES } from './creatures.js';
 import { emit } from './events.js';
+import { stageId } from '../learn/stage.js';
+// young players (Age Rules) hear a short hello instead of a character's long chat lines, unless they have their own
+export const YOUNG_HI = ['Hi there, friend!', 'Hello! Nice to see you!', 'Hi! What a nice day!'];
 
 export const ROLE_TIPS = {
   guide: ['Press I for your pack, K for skills, J for your quest journal, M for the map.', 'Waystones in every town let you travel instantly once you’ve touched them.', 'Click (or press F) to swing your sword. Eat food from your pack to heal.'],
@@ -129,7 +132,8 @@ export class Dialogue {
     if (g.world && !g.adventure && g.world.puzzleLeft(n) > 0) opts.push({ label: '🎲 Got a puzzle for me?', cls: 'puzzle', fn: () => g.world.npcPuzzle(n) });
     if (g.ai.enabled && g.profile?.settings?.aiChat !== false) opts.push({ label: '💬 Say something…', cls: 'ai', fn: () => this.freeTalk() });
     opts.push({ label: 'Goodbye', fn: () => this.close(), key: 'Escape' });
-    const lines = def.lines || ['Hello.'];
+    const young = !g.adventure && ['pre', 'early'].includes(stageId(g.profile));
+    const lines = young ? def.young?.lines || YOUNG_HI : def.lines || ['Hello.'];
     const text = afterQuest ? 'Anything else?' : lines[Math.floor(Math.random() * lines.length)];
     this.say(text, opts);
   }

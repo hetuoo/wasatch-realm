@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WINTER } from '../world/winter.js';
 import { QUESTS, PLACES } from '../data/quests.js';
+import { stageId } from '../learn/stage.js';
 import { NPCS } from '../data/npcs.js';
 import { TOWNS, PEAKS, SALTAIR } from '../world/towns.js';
 import { item } from './items.js';
@@ -26,8 +27,12 @@ export class Quests {
     on('trail', () => this.bump('trail', () => true));
   }
 
-  def(id) { return this.dynamic[id] || QUESTS.find((q) => q.id === id); }
-  all() { return [...QUESTS, ...Object.values(this.dynamic)]; }
+  // Age Rules: a quest can carry a `young` version (shorter lines, fewer and simpler steps) that kindergarten and 1st
+  // grade players get instead; `young: { hide: true }` keeps a quest away from them until they're older.
+  youngNow() { const g = this.g; return !!g && !g.adventure && ['pre', 'early'].includes(stageId(g.profile)); }
+  fit(q) { return q && q.young && this.youngNow() ? { ...q, ...q.young, young: q.young, full: q } : q; }
+  def(id) { return this.fit(this.dynamic[id] || QUESTS.find((q) => q.id === id)); }
+  all() { return [...QUESTS, ...Object.values(this.dynamic)].map((q) => this.fit(q)).filter((q) => !q.hide); }
   status(id) { return this.state[id]?.status || null; }
   isDone(id) { return this.status(id) === 'done'; }
   active() { return Object.keys(this.state).filter((id) => this.state[id].status === 'active' && this.def(id)); }

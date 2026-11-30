@@ -1,6 +1,7 @@
 // Screens for the reward loop (see learn/spark.js): Lesson Complete, treasure chests, the storybook,
 // the Sticker Book (stickers / Skye's hats / story / daily quests), the HUD streak + quest bar, confetti.
 // Moments are queued and shown one at a time, never on top of a question card.
+import { stageId } from '../learn/stage.js';
 import { vista, badge, chest } from './art.js';
 import { STICKER, STICKERS, SETS, RARITY, HATS, HAT, CHAPTERS, DQ } from '../learn/spark.js';
 import { STORY_TITLE, STORY_LINES } from '../learn/data/story.js';
@@ -348,7 +349,9 @@ export class SparkUI {
   renderStory(m) {
     const c = CHAPTERS[m.ch], g = this.g;
     const reread = this.S.story.read.includes(m.ch);
-    const pages = [...c.lines.map(([who, text]) => ({ who, text })), { who: 'story', text: c.cliff, cliff: true }];
+    // kindergarten / 1st grade get the short telling (Age Rules: 8 words or fewer a page)
+    const Yc = c.young && !g.adventure && ['pre', 'early'].includes(stageId(g.profile)) ? c.young : null;
+    const pages = [...(Yc ? Yc.lines : c.lines).map(([who, text]) => ({ who, text })), { who: 'story', text: Yc ? Yc.cliff : c.cliff, cliff: true }];
     let i = 0, tok = 0;
     this.root.innerHTML = `<div class="sp-card story" style="--s1:${c.sky[0]};--s2:${c.sky[1]}">
       <div class="st-vista">${vista({ seed: m.ch + 3, sky: c.sky, W: 760, H: 150 })}</div>

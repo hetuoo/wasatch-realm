@@ -7,8 +7,11 @@ const stage = process.argv.find((a) => RULES[a]) || 'pre', R = RULES[stage], all
 const words = (s) => String(s || '').replace(/\[[^\]]*\]/g, '').split(/\s+/).filter(Boolean).length;
 const arr = (x) => (Array.isArray(x) ? x : x ? [x] : []);
 const bad = [];
-let fits = 0;
-for (const q of QUESTS) {
+let fits = 0, hidden = 0;
+const young = stage === 'pre' || stage === 'early';
+for (const q0 of QUESTS) {
+  const q = young && q0.young ? { ...q0, ...q0.young } : q0;   // what that player actually gets (game/quests.js fit())
+  if (q.hide) { hidden++; continue; }
   const why = [];
   const offer = arr(q.offer);
   if (offer.length > R.lines) why.push(`${offer.length} lines before acting (max ${R.lines})`);
@@ -26,7 +29,7 @@ for (const q of QUESTS) {
 }
 let npcLong = 0, npcLines = 0;
 for (const n of NPCS || []) for (const l of arr(n.lines)) { npcLines++; if (words(l) > R.lineWords) npcLong++; }
-console.log(`Stage ${stage}: ${fits} of ${QUESTS.length} quests fit the rules; ${bad.length} don't.`);
+console.log(`Stage ${stage}: ${fits} of ${QUESTS.length} quests fit the rules; ${bad.length} don't${hidden ? `; ${hidden} hidden until they're older` : ''}. (${QUESTS.filter((q) => q.young).length} have a young version.)`);
 console.log(`Characters' chat lines: ${npcLong} of ${npcLines} are over ${R.lineWords} words.`);
 const tally = {};
 for (const b of bad) for (const w of b.why) { const k = w.replace(/\d+/g, 'N'); tally[k] = (tally[k] || 0) + 1; }

@@ -83,6 +83,7 @@ export const T = {
   swim: 'Splash! You’re swimming. Let’s head back to the shore!',
   didYouKnow: 'Did you know?',
   meetWren: 'First, let’s meet my friend Wren! She’ll show you how adventurers live out here.',
+  meetWrenY: 'Let’s meet my friend Wren!',   // (kindergarten / 1st grade: Age Rules)
   bonusQuiz: 'Want a bonus quiz for extra coins?',
   lightFire: 'Open your pack with I, then click on your logs to light a fire!',
   studyAny: 'Walk near any animal or plant and press Q to study it!',
@@ -176,7 +177,7 @@ export function allSkyeLines() {
   const out = [];
   const add = (t) => { if (typeof t === 'string') for (const p of t.match(SENT) || []) out.push(['skye', p.trim()]); };
   for (const v of Object.values(T)) { if (typeof v === 'string') add(v); else if (Array.isArray(v)) v.forEach(add); }
-  for (const q of QUESTS) for (const st of q.steps) if (st.text) { add(T.step(st.text)); if (st.count && st.item) add(T.needItems(st.count, item(st.item).name)); }
+  for (const q of QUESTS) for (const st of [...q.steps, ...(q.young?.steps || [])]) if (st.text) { add(T.step(st.text)); if (st.count && st.item) add(T.needItems(st.count, item(st.item).name)); }
   for (const s of SUBJECT_IDS) { add(T.mentor(s)); add(T.boardPath(s)); add(T.quiz(s)); }
   for (const p of PASSAGES) add(T.stone(p.subject, p.title));
   for (const s of ['reading', 'social', 'science']) add(T.pointStone(s));

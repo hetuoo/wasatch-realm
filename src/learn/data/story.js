@@ -22,6 +22,8 @@ export const CHAPTERS = [
     ],
     cliff: 'I saw one piece land in Provo. But when it fell, I saw two shiny black eyes watching from a rooftop...',
     teaser: 'Who was watching? Find the first glowing piece in Provo to find out!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'Last night, the big lake glowed blue!'], ['skye', 'The wind blew my Song Feather away!'], ['skye', 'It broke into ten glowing pieces.'], ['skye', 'Will you help me find them?']], cliff: 'One piece fell in Provo!' },
     clue: { piece: 1, place: 'Provo', name: 'a glowing piece of the Song Feather' },
   },
   {
@@ -37,6 +39,8 @@ export const CHAPTERS = [
     ],
     cliff: 'Magnus zoomed toward Orem with a loud CAW. Is he going to get there first?',
     teaser: 'Race Magnus to the next piece in Orem!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'You found the first piece!'], ['magnus', 'I am Magnus. I love shiny things!'], ['magnus', 'I want all the pieces!'], ['skye', 'No! They are my grandma’s!']], cliff: 'Magnus flew to Orem. Hurry!' },
     clue: { piece: 2, place: 'Orem', name: 'the second piece, before Magnus gets it' },
   },
   {
@@ -52,6 +56,8 @@ export const CHAPTERS = [
     ],
     cliff: 'A riddle! Which big mountain could it be? Skye thinks she knows.',
     teaser: 'Solve Magnus’s riddle at Pleasant Grove, by Mount Timpanogos!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'Two pieces! They sing a song!'], ['skye', 'Long ago, water filled this valley.'], ['skye', 'See the flat steps on the mountains?'], ['skye', 'Those were old beaches!']], cliff: 'The next piece is near the big mountain.' },
     clue: { piece: 3, place: 'Pleasant Grove', name: 'the piece from Magnus’s riddle' },
   },
   {
@@ -67,6 +73,8 @@ export const CHAPTERS = [
     ],
     cliff: 'Magnus looked angry. But Skye thought he also looked a little bit sad.',
     teaser: 'Find the piece in American Fork, and find out Magnus’s secret.',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'You found a big nest.'], ['story', 'It is full of shiny things.'], ['skye', 'This is Magnus’s nest!'], ['skye', 'Where is his family?']], cliff: 'The next piece is in American Fork.' },
     clue: { piece: 4, place: 'American Fork', name: 'the piece Magnus is racing to' },
   },
   {
@@ -82,6 +90,8 @@ export const CHAPTERS = [
     ],
     cliff: 'Magnus gave back the piece. Then he whispered, “I know where another one is. But it is near the water, and a storm is coming.”',
     teaser: 'Find the piece by the warm springs at Saratoga Springs, before the storm!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['skye', 'Magnus, why do you love shiny things?'], ['magnus', 'My family flew away.'], ['magnus', 'I want them to come back.'], ['skye', 'We can help you, Magnus!']], cliff: 'A storm is coming. Hurry!' },
     clue: { piece: 5, place: 'Saratoga Springs', name: 'the piece by the lake, before the storm' },
   },
   {
@@ -97,6 +107,8 @@ export const CHAPTERS = [
     ],
     cliff: 'You and Skye raced through the storm. Will you reach Magnus in time?',
     teaser: 'Help Magnus! The next piece is in Springville.',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'A big storm came! Rain and wind!'], ['skye', 'Look! The piece shows a fish!'], ['skye', 'The June sucker lives only here.'], ['story', 'Oh no! Magnus is stuck in a bush!']], cliff: 'Hurry to Springville to help Magnus!' },
     clue: { piece: 6, place: 'Springville', name: 'the piece Magnus was trying to reach' },
   },
   {
@@ -113,6 +125,8 @@ export const CHAPTERS = [
     cliff: 'Then all the pieces started to shake. They pointed south, toward Spanish Fork, glowing brighter and brighter...',
     gift: 7,
     teaser: 'What are the pieces pointing at? Follow them to Spanish Fork!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'You helped Magnus get free!'], ['magnus', 'Thank you! You saved me!'], ['story', 'A big rainbow came out.'], ['magnus', 'Let’s be friends!']], cliff: 'The pieces point to Spanish Fork!' },
     clue: { piece: 8, place: 'Spanish Fork', name: 'the piece the others are pointing to' },
   },
   {
@@ -128,6 +142,8 @@ export const CHAPTERS = [
     ],
     cliff: 'Grandma Azure looked worried. “And the last piece,” she said, “fell somewhere I cannot reach.”',
     teaser: 'Climb up to Sundance to find the ninth piece!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['skye', 'Grandma Azure! You came!'], ['azure', 'Hello, my little Skye.'], ['azure', 'The feather keeps old memories.'], ['azure', 'Only two pieces are left.']], cliff: 'One is high up at Sundance.' },
     clue: { piece: 9, place: 'Sundance', name: 'the ninth piece, high in the pines' },
   },
   {
@@ -143,6 +159,8 @@ export const CHAPTERS = [
     ],
     cliff: 'Far away, out on the salty water, something glowed blue. It was waiting for them.',
     teaser: 'The final piece waits at the Saltair Ruins on the Great Salt Lake!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'You found the ninth piece!'], ['story', 'The feather sings a long song.'], ['magnus', 'One piece is still missing.'], ['skye', 'Let’s go together!']], cliff: 'The last piece is at the salty lake.' },
     clue: { piece: 10, place: 'Saltair Ruins', name: 'the LAST piece of the Song Feather' },
   },
   {
@@ -159,6 +177,8 @@ export const CHAPTERS = [
     ],
     cliff: 'But as the sun went down, the Song Feather began to hum a brand new song. A song nobody had ever heard before...',
     teaser: 'The End of Season One. A new adventure is coming!',
+    // the kindergarten telling (Age Rules: 8 words or fewer a page)
+    young: { lines: [['story', 'You found the last piece!'], ['story', 'FLASH! The feather is whole again!'], ['magnus', 'Look! My family came back!'], ['skye', 'You are my best friend!'], ['skye', 'Here is a feather just for you!']], cliff: 'The feather hums a brand new song...' },
     clue: null,
   },
 ];

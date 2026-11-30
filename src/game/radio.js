@@ -6,7 +6,8 @@
 // No ad-free 2010s stream played mostly American music, so 1 is the cleanest 2010s one (some European hits).
 // Grown-up players (16+) get an uncensored current-rap station on 2; kids get 181 The Beat's clean edits.
 // The sound comes from the ride: full in the cab, quieter and muffled when you walk away, paused when you're far.
-// Riding along online, you hear whatever the driver has on.
+// Online, everyone near someone's 4-wheeler hears its radio the same way (riding along = in the cab, full sound;
+// walking by = muffled). Kids always hear the clean version of station 2, whoever's driving.
 export const STATIONS = [
   { key: 4, era: '40s', name: '1940s Radio', sub: 'Glenn Miller, the Mills Brothers and big band, with vintage 1940s adverts', url: 'https://cast2.asurahosting.com/proxy/1940sradio/stream' },
   { key: 5, era: '50s', name: '50s on Radio', sub: 'Elvis, Little Richard, Buddy Holly, Sam Cooke · no ads (0N)', url: 'https://0n-50s.radionetz.de/0n-50s.mp3' },
@@ -22,12 +23,69 @@ export const STATIONS = [
 const HEAR = 38;          // units: beyond this a parked truck's radio is silent
 const PAUSE = 70;         // ...and beyond this the stream stops (no data used for nothing)
 
+// one playing stream: an <audio> and, when the station allows it, a WebAudio chain for the muffle
+class Speaker {
+  constructor(radio) { this.radio = radio; this.el = null; this.web = null; this.playing = -1; }
+  // start streaming station i (or stop, i < 0). Try WebAudio first (muffling when you're outside the truck);
+  // a station that won't allow that still plays, just without the muffle.
+  stream(i, quiet = false) {
+    this.stop();
+    this.playing = i;
+    if (i < 0) return;
+    const R = this.radio;
+    const go = (web) => {
+      const el = new Audio();
+      if (web) el.crossOrigin = 'anonymous';
+      el.preload = 'none';
+      el.src = R.pick(i).url;
+      el.volume = 0;
+      this.el = el;
+      if (web) {
+        try {
+          const ac = (R.g.hud.audio ||= new AudioContext());
+          if (ac.state === 'suspended') ac.resume();
+          const src = ac.createMediaElementSource(el), lp = ac.createBiquadFilter(), gain = ac.createGain();
+          lp.type = 'lowpass'; lp.frequency.value = 20000; gain.gain.value = 0;
+          src.connect(lp).connect(gain).connect(ac.destination);
+          el.volume = 1;
+          this.web = { src, lp, gain, ac };
+        } catch { this.web = null; }
+      }
+      el.onerror = () => {
+        if (this.el !== el) return;
+        if (web) { this.stop(); this.playing = i; go(false); }        // CORS refused: plain playback
+        else { if (!quiet) R.g.hud.chat(`📻 ${R.pick(i).name} isn’t answering right now. Try another number.`, 'warn'); this.stop(); }
+      };
+      el.play().catch(() => {});
+    };
+    go(true);
+  }
+  stop() {
+    if (this.el) { const el = this.el; this.el = null; el.onerror = null; try { el.pause(); el.removeAttribute('src'); el.load(); } catch {} }
+    if (this.web) { try { this.web.src.disconnect(); this.web.gain.disconnect(); } catch {} this.web = null; }
+    this.playing = -1;
+  }
+  // d = how far the listener is from the ride (0 inside); v = the radio volume setting (0 when muted)
+  level(d, inside, v) {
+    if (!this.el) return;
+    const near = inside ? 1 : Math.max(0, 1 - d / HEAR) ** 1.6 * 0.85;
+    if (this.web) {
+      const t = this.web.ac.currentTime;
+      this.web.gain.gain.setTargetAtTime(v * near, t, 0.15);
+      this.web.lp.frequency.setTargetAtTime(inside ? 20000 : 1400, t, 0.2);   // through the truck's walls
+    } else this.el.volume = Math.max(0, Math.min(1, v * near));
+  }
+}
+
+const MAX_OTHERS = 2;     // at most this many other players' radios streaming at once (the nearest)
+
 export class Radio {
   constructor(g) {
     this.g = g;
     this.ch = -1;                       // my truck's station (-1 = off)
-    this.playing = -1;                  // what's actually streaming right now
-    this.el = null; this.web = null;    // <audio> and, when the station allows it, its WebAudio chain
+    this.mine = new Speaker(this);      // my truck's radio
+    this.others = new Map();            // other players' rides: id -> Speaker
+    this.truck = null;                  // which of my rides the radio is in (the 4-wheeler driven last)
     try { this.vol = parseFloat(localStorage.getItem('wasatch-radio-vol') ?? '0.7'); } catch { this.vol = 0.7; }
     try { const c = parseInt(localStorage.getItem('wasatch-radio-ch') ?? '-1', 10); this.last = Number.isFinite(c) ? Math.min(c, STATIONS.length - 1) : -1; } catch { this.last = -1; }
     addEventListener('keydown', (e) => {
@@ -43,6 +101,8 @@ export class Radio {
       e.preventDefault();
     });
   }
+  get playing() { return this.mine.playing; }
+  get el() { return this.mine.el; }
   next() { this.set(this.ch + 1 >= STATIONS.length ? -1 : this.ch + 1); }   // the touch button: up the dial, then off
   set(ch) {
     this.ch = ch;
@@ -55,68 +115,38 @@ export class Radio {
   // the station as THIS player hears it (grown-ups get the uncensored rap station on 2)
   pick(i) { const s = STATIONS[i]; return s && s.grown && this.g.adventure ? { ...s, ...s.grown } : s; }
   get station() { return this.pick(this.ch) || null; }
-
-  // start streaming station i (or stop, i < 0). Try WebAudio first (muffling when you're outside the truck);
-  // a station that won't allow that still plays, just without the muffle.
-  stream(i) {
-    this.stop();
-    this.playing = i;
-    if (i < 0) return;
-    const go = (web) => {
-      const el = new Audio();
-      if (web) el.crossOrigin = 'anonymous';
-      el.preload = 'none';
-      el.src = this.pick(i).url;
-      el.volume = 0;
-      this.el = el;
-      if (web) {
-        try {
-          const ac = (this.g.hud.audio ||= new AudioContext());
-          if (ac.state === 'suspended') ac.resume();
-          const src = ac.createMediaElementSource(el), lp = ac.createBiquadFilter(), gain = ac.createGain();
-          lp.type = 'lowpass'; lp.frequency.value = 20000; gain.gain.value = 0;
-          src.connect(lp).connect(gain).connect(ac.destination);
-          el.volume = 1;
-          this.web = { src, lp, gain, ac };
-        } catch { this.web = null; }
-      }
-      el.onerror = () => {
-        if (this.el !== el) return;
-        if (web) { this.stop(); this.playing = i; go(false); }        // CORS refused: plain playback
-        else { this.g.hud.chat(`📻 ${this.pick(i).name} isn’t answering right now. Try another number.`, 'warn'); this.stop(); }
-      };
-      el.play().catch(() => {});
-    };
-    go(true);
-  }
-  stop() {
-    if (this.el) { const el = this.el; this.el = null; el.onerror = null; try { el.pause(); el.removeAttribute('src'); el.load(); } catch {} }
-    if (this.web) { try { this.web.src.disconnect(); this.web.gain.disconnect(); } catch {} this.web = null; }
-    this.playing = -1;
-  }
+  stop() { this.mine.stop(); for (const sp of this.others.values()) sp.stop(); this.others.clear(); }
 
   update(dt) {
-    const g = this.g;
-    // where's the radio, what's on, and are we in the cab?
-    let ch = -1, pos = null, inside = false;
-    if (g.passenger) {
-      const r = g.net.remotes.get(g.passenger.id);
-      if (r) { ch = r.radio ?? -1; pos = r.pos; inside = true; }
-    } else {
-      const cur = g.garage.cur, four = (r) => r && r.spec.kind === 'truck';
-      const truck = four(cur) ? cur : four(g.garage.rides?.get(g.garage.last)) ? g.garage.rides.get(g.garage.last) : g.garage.rides?.get('tacoma');   // the radio is in whichever 4-wheeler you drove last
-      if (truck && this.ch >= 0) { ch = this.ch; pos = truck.pos; inside = g.garage.cur === truck; }
-    }
-    const p = g.controller.pos, d = pos ? (inside ? 0 : Math.hypot(pos.x - p.x, pos.z - p.z) + Math.abs(pos.y - p.y) * 0.5) : 1e9;
+    const g = this.g, p = g.controller.pos;
+    const v = g.hud.muted || g.paused?.() ? 0 : this.vol;
+    const dist = (pos) => Math.hypot(pos.x - p.x, pos.z - p.z) + Math.abs(pos.y - p.y) * 0.5;
+    // my own radio: in whichever 4-wheeler I drove last
+    const cur = g.garage.cur, four = (r) => r && r.spec.kind === 'truck';
+    const truck = four(cur) ? cur : four(g.garage.rides?.get(g.garage.last)) ? g.garage.rides.get(g.garage.last) : g.garage.rides?.get('tacoma');
+    this.truck = truck || null;
+    let ch = -1, d = 1e9, inside = false;
+    if (truck && this.ch >= 0 && !g.passenger) { ch = this.ch; inside = cur === truck; d = inside ? 0 : dist(truck.pos); }
     const want = ch >= 0 && d < PAUSE && !g.room ? ch : -1;
-    if (want !== this.playing) this.stream(want);
-    if (!this.el) return;
-    const near = inside ? 1 : Math.max(0, 1 - d / HEAR) ** 1.6 * 0.85;
-    const v = g.hud.muted || g.paused?.() ? 0 : this.vol * near;
-    if (this.web) {
-      const t = this.web.ac.currentTime;
-      this.web.gain.gain.setTargetAtTime(v, t, 0.15);
-      this.web.lp.frequency.setTargetAtTime(inside ? 20000 : 1400, t, 0.2);   // through the truck's walls
-    } else this.el.volume = Math.max(0, Math.min(1, v));
+    if (want !== this.mine.playing) this.mine.stream(want);
+    this.mine.level(d, inside, v);
+
+    // everyone else's: riding along in their truck = in the cab; otherwise heard from wherever their truck is
+    const near = [];
+    for (const r of g.net?.remotes?.values() || []) {
+      const at = r.radioAt?.();
+      if (!at || r.radio < 0 || r.radio >= STATIONS.length) continue;
+      const ins = !!g.passenger && g.passenger.id === r.id && !r.radioParked;
+      const dd = ins ? 0 : dist(at);
+      if (dd < PAUSE && !g.room) near.push({ id: r.id, ch: r.radio, d: dd, inside: ins });
+    }
+    near.sort((a, b) => a.d - b.d).length = Math.min(near.length, MAX_OTHERS);
+    for (const [id, sp] of this.others) if (!near.some((n) => n.id === id)) { sp.stop(); this.others.delete(id); }
+    for (const n of near) {
+      let sp = this.others.get(n.id);
+      if (!sp) this.others.set(n.id, (sp = new Speaker(this)));
+      if (sp.playing !== n.ch) sp.stream(n.ch, true);
+      sp.level(n.d, n.inside, v);
+    }
   }
 }

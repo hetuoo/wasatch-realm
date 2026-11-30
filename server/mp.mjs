@@ -49,8 +49,8 @@ const nickname = (seed) => {
 };
 
 const MAX_PLAYERS = 60;
-const TICK_MS = 100;                     // world snapshots 10 times a second
-const MAX_SPEED = 120;                   // units/s (the Tacoma flat out), anything faster is a teleport
+const TICK_MS = 50;                      // world snapshots 20 times a second (smooth rides for passengers)
+const MAX_SPEED = 130;                   // units/s (the Tacoma boosting is ~85), anything faster is a teleport
 const DAY_SECONDS = 24 * 60;            // same as the game's sky.dayLength: one in-game day = 24 real minutes
 const FIRE_LIFE = 120;                   // seconds a campfire burns (game/crafting.js)
 const LOOK_KEYS = ['skin', 'hair', 'hairStyle', 'tunic', 'pants', 'hat', 'hatColor', 'top', 'cape', 'beard', 'eyes', 'mouth', 'build', 'height', 'boots', 'scarf'];
@@ -125,7 +125,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
     raceSend(r, { t: 'race', e: 'left', c: r.c, id: me.id });
     if (!r.riders.size) { clearTimeout(r.timer); r.state = 'done'; }
   };
-  const pub = (p, to) => ({ id: p.id, name: p.name, look: p.look, x: p.x, y: p.y, z: p.z, yaw: p.yaw, anim: p.anim, ride: p.ride, seat: p.seat, tag: p.tag, grown: p.grown, voice: to?.grown && p.grown ? p.voice : false });
+  const pub = (p, to) => ({ id: p.id, name: p.name, look: p.look, x: p.x, y: p.y, z: p.z, yaw: p.yaw, anim: p.anim, ride: p.ride, seat: p.seat, radio: p.radio ?? null, pk: p.pk ?? null, rdp: p.rdp || 0, rc: p.rc ?? null, tag: p.tag, grown: p.grown, voice: to?.grown && p.grown ? p.voice : false });
 
   wss.on('connection', (ws) => {
     let me = null;
@@ -149,7 +149,12 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
       }
       switch (m.t) {
         case 's': {                                   // state
-          const now = Date.now(), dt = Math.max(0.05, (now - me.last) / 1000);
+          // time since their last update: by their clock (messages can arrive bunched up through the tunnel, which
+          // made a fast truck look 'too fast' and get held back = stutter for passengers), but never more than 1 s
+          const now = Date.now(), ts = +m.ts, sdt = (now - me.last) / 1000;
+          const cdt = Number.isFinite(ts) && Number.isFinite(me.ts) ? (ts - me.ts) : 0;
+          const dt = Math.min(1, Math.max(0.05, sdt, cdt));
+          me.ts = Number.isFinite(ts) ? ts : null;
           const nx = +m.x, ny = +m.y, nz = +m.z;
           if (![nx, ny, nz].every(Number.isFinite)) return;
           // big jumps are fine when announced (fast travel / waystones); otherwise clamp to a plausible speed
@@ -161,6 +166,14 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           me.ride = /^[a-z]{1,12}$/.test(m.ride || '') ? m.ride : null;
           me.radio = Number.isInteger(m.rd) && m.rd >= 0 && m.rd < 64 ? m.rd : null;
           me.seat = Number.isInteger(m.seat) && m.seat >= 8 && m.seat < 8e6 ? m.seat : null;   // riding along: driverId * 8 + seat
+          // rdp = their radio is in the parked ride (not the one they're on)
+          // their parked ride (stays in everyone's world when they get out): [id, x, y, z, yaw, paint]
+          const pk = Array.isArray(m.pk) && (m.pk.length === 5 || m.pk.length === 6) && /^[a-z]{1,12}$/.test(m.pk[0]) && m.pk.slice(1, 5).every((v) => Number.isFinite(+v)) ? m.pk : null;
+          const pc = pk && Number.isInteger(pk[5]) && pk[5] >= 0 && pk[5] <= 0xffffff ? pk[5] : null;
+          me.pk = pk ? [pk[0], ...pk.slice(1, 5).map((v, i) => +(+v).toFixed(i === 3 ? 3 : 2)), pc] : null;
+          me.rdp = me.radio != null && pk && m.rdp ? 1 : 0;
+          me.rc = Number.isInteger(m.rc) && m.rc >= 0 && m.rc <= 0xffffff ? m.rc : null;   // paint of the ride they're on
+          me.st = Number.isFinite(+m.st) ? Math.max(-1, Math.min(1, +m.st)) : 0;          // steering
           me.last = now;
           break;
         }
@@ -263,10 +276,11 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
   // keep everyone's clock in step (their own game runs the sky in between)
   setInterval(() => { if (players.size) broadcast({ t: 'time', hour: hourNow() }); }, 5000);
 
-  // snapshots: everyone's position, 10x a second
+  // snapshots: everyone's state, 20x a second. ts = the sender's own clock (seconds) when they sent it, so everyone can
+  // play their motion back with the original spacing however bumpy the trip here was
   setInterval(() => {
     if (players.size >= 2) {
-      const snap = JSON.stringify({ t: 'snap', p: [...players.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim, p.ride, p.seat ?? null, p.radio ?? null]) });
+      const snap = JSON.stringify({ t: 'snap', p: [...players.values()].map((p) => [p.id, +p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2), +p.yaw.toFixed(3), p.anim, p.ride, p.seat ?? null, p.radio ?? null, p.ts ?? null, p.pk ?? null, p.rdp || 0, p.rc ?? null, +(p.st || 0).toFixed(2)]) });
       for (const p of players.values()) if (p.ws.readyState === 1) p.ws.send(snap);
     }
     // drop silent connections (no state for 30 s)

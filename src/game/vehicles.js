@@ -627,7 +627,8 @@ const FESTIVE = [0xd81e2c, 0x1e7a3a, 0xe8c24a, 0xf4f8ff];   // Winter Festival r
 const PAINTS = [0x3f7fd0, 0xc8463a, 0x3f8f5a, 0xe0a020, 0x8a5ad8, 0xe06aa0, 0x3aa8a8, 0xe06a2a, 0x2a2e3a, 0xf2efe6];
 const GRAVITY = 30;
 
-class Ride {
+// one vehicle. Other players' rides online are Rides too (net/mp.js, opts.remote): same model, springs and tilt.
+export class Ride {
   constructor(g, id, opts = {}) {
     this.g = g; this.id = id; this.up = opts.up || 0; this.spec = tuned(SPECS[id], this.up);
     this.K = this.spec.K(opts.size || 1);
@@ -639,7 +640,7 @@ class Ride {
     this.susp = { y: 0, vy: 0, p: 0, vp: 0, r: 0, vr: 0 }; this._airPitch = 0; this._airRoll = 0;
     this.boost = 1; this.drift = 0; this.drifting = false; this.driftCharge = 0; this.lastSkid = [null, null]; this.dustT = 0;
     this.crank = 0; this.kick = 0; this.spin = 0;
-    if (this.spec.kind === 'truck') {
+    if (this.spec.kind === 'truck' && !opts.remote) {   // (a new light recompiles every shader, so remote cars go without)
       this.headLight = new THREE.SpotLight(0xfff2d6, 0, 70, 0.55, 0.5, 1.2);
       const [lx, ly, lz] = this.spec.light || [0, 1.3, 2.6];
       this.headLight.position.set(lx, ly, lz); this.headLight.target.position.set(0, 0, lz + 16);

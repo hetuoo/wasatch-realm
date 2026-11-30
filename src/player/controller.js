@@ -122,7 +122,22 @@ export class Controller {
     hold('tb-jump', 'Space'); hold('tb-act', 'KeyE'); hold('tb-map', 'KeyM'); hold('tb-atk', 'KeyF'); hold('tb-dodge', 'KeyX'); hold('tb-pack', 'KeyI'); hold('tb-study', 'KeyQ');
   }
 
+  // sit down on a seat (a chair, a couch) and stay there until you move or jump. lift: the seat's height
+  sitAt(x, z, yaw, lift = 0, y) {
+    this.teleport(x, z);
+    this.seat = { x, z, y: y ?? this.pos.y, yaw };
+    this.facing = yaw; this.vel.set(0, 0, 0);
+    this.char.emote('sit', { hold: true, lift });
+  }
+  standUp() {
+    if (!this.seat) return;
+    this.seat = null;
+    this.char.emoteHold = false; this.char.emoteT = Math.min(this.char.emoteT, 0.25);
+    this.onStand?.();
+  }
+
   teleport(x, z) {
+    this.seat = null;
     if (this.room && !this.room.contains(x, z)) this.room.leave();   // fast travel etc. from inside a house
     this.pos.set(x, this.groundAt(x, z), z);
     this.facing = this.yaw;
@@ -152,6 +167,18 @@ export class Controller {
     if (this.padMove && this.enabled) { ix = this.padMove.x; iz = -this.padMove.y; analog = Math.min(this.padMove.mag, 1); }   // controller stick
     const moving = ix !== 0 || iz !== 0;
     this.wantsMove = moving;
+    // seated: stay put (no sliding off, no pushing out of the couch) until you move or jump
+    if (this.seat) {
+      if ((moving || k.has('Space')) && this.enabled) this.standUp();
+      else {
+        const S = this.seat;
+        this.pos.set(S.x, S.y, S.z); this.vel.set(0, 0, 0); this.facing = S.yaw; this.grounded = true;
+        this.char.root.position.copy(this.pos); this.char.root.rotation.y = this.facing;
+        this.char.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, sprint: false });
+        this.updateCamera(dt, 0);
+        return;
+      }
+    }
     // camera-relative direction
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     const rx = -fz, rz = fx; // screen-right vector

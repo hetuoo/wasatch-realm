@@ -48,6 +48,11 @@ export const ITEMS = {
   cooked_meat: { name: 'Cooked meat', icon: '🍖', value: 6, heal: 5 },
   venison: { name: 'Venison steak', icon: '🍖', value: 24, heal: 12 },
   trail_stew: { name: 'Trail stew', icon: '🍲', value: 45, heal: 18 },
+  // made in the family kitchen (learn/do/kitchen.js)
+  scrambled_eggs: { name: 'Scrambled eggs', icon: '🍳', value: 10, heal: 12 },
+  pancakes: { name: 'Pancakes', icon: '🥞', value: 12, heal: 14 },
+  grilled_cheese: { name: 'Grilled cheese', icon: '🥪', value: 12, heal: 14 },
+  hot_cocoa: { name: 'Hot cocoa', icon: '☕', value: 8, heal: 10 },
 
   // ---------- creature drops & crafting ----------
   hide: { name: 'Hide', icon: '🟤', value: 10 },

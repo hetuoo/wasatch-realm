@@ -19,6 +19,8 @@ const serveIdx = process.argv.indexOf('--serve');
 const STATIC_DIR = serveIdx > 0 ? path.resolve(process.argv[serveIdx + 1] || 'dist') : null;
 
 // Public mode: strangers' kids play here, so nothing they type or say leaves the server, and no third party hears names.
+const TV_GUIDE = process.env.TV_GUIDE || 'https://hetuu.net/api/tv';
+let tvCache = null;
 const PUBLIC = process.argv.includes('--public') || process.env.PUBLIC === '1';
 // ElevenLabs (Skye's natural voice) for live lines such as the player's name; recorded lines don't need it.
 const EL_KEY = (() => {
@@ -362,6 +364,24 @@ const server = http.createServer(async (req, res) => {
     } catch (e) {
       console.error('[guide]', e.message);
       res.writeHead(200, { 'content-type': 'application/json' }); return res.end('{"reply":null}');
+    }
+  }
+  // hetu tv's channel guide (hetuu.net/api/tv), for the TVs in the family home. Fetched here because hetuu.net
+  // doesn't allow other sites to read it from the browser; cached a few minutes (it changes only when channels do).
+  // The shows themselves stream straight from archive.org to the viewer, like on the hetu tv page.
+  if (url.pathname === '/api/tv' && req.method === 'GET') {
+    try {
+      if (!tvCache || Date.now() - tvCache.t > 5 * 60 * 1000) {
+        const r = await fetch(TV_GUIDE, { signal: AbortSignal.timeout(25000) });
+        if (!r.ok) throw new Error('guide ' + r.status);
+        const j = await r.json();
+        tvCache = { t: Date.now(), j: { title: j.title, epoch: j.epoch, channels: j.channels.map((c) => ({ slug: c.slug, name: c.name, about: c.about, cycle: c.cycle, segments: c.segments })) } };
+      }
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      return res.end(JSON.stringify({ ...tvCache.j, now: Date.now() / 1000 }));
+    } catch (e) {
+      if (tvCache) { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ...tvCache.j, now: Date.now() / 1000, stale: true })); }
+      res.writeHead(502, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ error: 'hetu tv is off the air right now' }));
     }
   }
   if (url.pathname === '/api/health') {

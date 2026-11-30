@@ -39,6 +39,7 @@ import { Projects } from './game/projects.js';
 import { autoBackup } from './net/backup.js';
 import { Winter, WINTER } from './world/winter.js';
 import { HOLIDAYS_P } from './learn/do/holidays.js';
+import { KITCHEN } from './learn/do/kitchen.js';
 import { planHome, buildHome, waveFlag, homePaved } from './world/home.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
@@ -63,6 +64,7 @@ import { Bosses } from './game/boss.js';
 import { BigfootCountry } from './game/bigfoot-country.js';
 import { Photos } from './ui/photo.js';
 import { Interiors } from './world/interiors.js';
+import { HetuTV } from './world/tv.js';
 import { Radio } from './game/radio.js';
 import { Garage } from './game/vehicles.js';
 import { Net } from './net/mp.js';
@@ -170,6 +172,7 @@ async function boot() {
   g.home = buildHome(builder, scene);
   builder.buildAll(scene, townMats);
   g.interiors = new Interiors(g, builder.houses);
+  g.tv = new HetuTV(g);   // hetu tv on the TVs in the family home
   const smoke = lowGfx ? null : new Smoke(scene, builder.chimneys);
 
   await step(58, 'Planting forests…');
@@ -224,7 +227,7 @@ async function boot() {
   g.SUBJECTS = SUBJECTS;
   g.challenge = new ChallengeUI(g);
   g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
-  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES, garden: GARDEN, weather: WEATHER, museum: MUSEUM, council: COUNCIL, holidays: HOLIDAYS_P });   // ...and the forge, the orchard, the footbridge
+  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES, garden: GARDEN, weather: WEATHER, museum: MUSEUM, council: COUNCIL, holidays: HOLIDAYS_P, kitchen: KITCHEN });   // ...and the forge, the orchard, the footbridge
   g.orchardField = new OrchardField(g);   // the trees you planted for Hal, growing
   g.notes = new Notes(g);   // notes you act on, clue hunts
   g.rescue = new Rescue(g);   // Lost and Found: take a baby animal home (science)
@@ -289,7 +292,7 @@ async function boot() {
   // it. A check every frame lets go of a captured mouse if anything needs it, so two screens racing (the questions
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
-  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.dialogue.wasOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
+  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
     || g.freeMouse || g.notes?.open || g.team?.asking_open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
@@ -702,6 +705,7 @@ async function boot() {
     g.quests.update(dt, t);
     g.crafting.update(dt, t);
     g.interiors.update(dt, t);
+    g.tv.update();
     g.radio.update(dt);
     g.dialogue.update();
     g.world.update(dt, t);

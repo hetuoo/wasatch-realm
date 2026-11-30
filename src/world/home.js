@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mat, chain, prismGeo, BOX } from '../util/geo.js';
 import { BUILD_SCALE } from './towns.js';
 import { ROOM_Y } from './interiors.js';
+import { openKitchen } from '../learn/do/kitchen.js';
 
 // The Highland rambler: a real family home rebuilt on its real lot (no name, no number, no label, on purpose).
 // A tan stucco rambler with a walk-out basement: the front sits at street level, the back yard is a storey lower,
@@ -369,7 +370,7 @@ export function buildHome(B, scene) {
   main.deckOut = { ...out(3.2, Z0 - 1.3), yaw: ry + Math.PI };
   main.spots = [
     { lx: 3.2 * K, lz: (Z0 - 0.9) * K, r: 1.7, minY: deckTop - 0.6, label: 'Go inside', sub: 'the kitchen', run: (I) => I.enter(main, { lx: 3.2, lz: -(Z1 - Z0 - 0.5) / 2 + 1.1, face: 0 }) },
-    { lx: 2.2 * K, lz: (dz1 + 1.4) * K, r: 2.0, minY: deckTop - 0.6, label: 'Sit and relax', sub: 'on the deck', run: (I, g) => relax(I, g, LOUNGE) },
+    { lx: 2.2 * K, lz: (dz1 + 1.4) * K, r: 2.0, minY: deckTop - 0.6, when: (g) => !g.controller.seat, label: 'Sit and relax', sub: 'on the deck', run: (I, g) => relax(I, g, LOUNGE) },
   ];
   B.houses.push(main, basement);
   HOME.flag = flag; HOME.main = main; HOME.basement = basement; HOME.deckTop = deckTop;
@@ -381,22 +382,22 @@ function relax(I, g, chairs) {
   const C0 = g.controller, P = g.player;
   let best = chairs[0], bd = Infinity;
   for (const c of chairs) { const p = hw(c[0], c[1]), d = Math.hypot(p.x - C0.pos.x, p.z - C0.pos.z); if (d < bd) { bd = d; best = c; } }
-  const p = hw(best[0], best[1] + 0.05);
-  C0.teleport(p.x, p.z);
-  C0.facing = C0.yaw = HOME.ry + Math.PI;
-  g.character?.emote?.('sit');
+  const p = hw(best[0], best[1] + 0.12);
+  C0.sitAt(p.x, p.z, HOME.ry + Math.PI, 0.3 * K, HOME.deckTop);
+  C0.yaw = HOME.ry + Math.PI;
   P.heal(P.maxHp);
   const night = g.shared?.uNight?.value > 0.5;
   const lines = night
     ? ['The stars are out over the mountains. The crickets are going. You feel all rested up.', 'A warm porch light, a cool night breeze. Ahh. All rested up.']
     : ['You lean back in the chair. The mountains look amazing from up here. All rested up!', 'You kick your feet up and sip some lemonade. Ahh. All rested up!', 'Birds in the trees, sun on the deck. You feel all rested up.'];
+  setTimeout(() => g.hud.chat('(Move or jump to get up.)', 'dim'), 400);
   g.hud.chat(lines[Math.floor(Math.random() * lines.length)], 'good');
 }
 
 // ---------------------------------------------------------------- the main floor (built by world/interiors.js)
 // The room's frame is the house's: x toward the garage, -z toward the back (deck). Great room: living room with the
 // fireplace and TV on the west wall, dining by the slider, kitchen in the back corner, stairs down on the east wall.
-function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fireplace, shelf, rug, lights, W, D, H, room, g, h }) {
+function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fireplace, shelf, rug, lights, screens, W, D, H, room, g, h }) {
   const L = -W / 2, R = W / 2, BK = -D / 2, FR = D / 2;
   const CAB = C(0xf2efe8), TOPC = C(0x3a3634), STEEL = C(0xb8bcc0), TILE = C(0xd8d2c6), SOFA = C(0x6f7f8c), SOFA_D = C(0x5d6c78), WOODF = C(0x8a6440), WH = C(0xf3f1ea);
   const light = (x, y, z, i = 9, d = 9, c = 0xffe2b8) => { const l = new THREE.PointLight(c, i, d, 1.6); l.position.set(x, y, z); lights.push(l); };
@@ -422,6 +423,9 @@ function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fire
   box(R - 0.2, 2.05, BK + 1.6, 0.38, 0.8, 1.9, CAB);                                                                       // uppers
   box(5.3, 0.965, BK + 0.35, 0.7, 0.012, 0.42, STEEL); box(5.3, 1.12, BK + 0.15, 0.04, 0.3, 0.04, STEEL);                // sink + faucet
   box(7.0, 0.965, BK + 0.35, 0.68, 0.012, 0.52, C(0x141414)); box(7.0, 2.15, BK + 0.3, 0.78, 0.45, 0.55, STEEL);         // range + hood
+  for (const [bx, bz] of [[6.82, BK + 0.24], [7.18, BK + 0.46]]) geo(new THREE.CylinderGeometry(0.11, 0.11, 0.01, 12), mat(bx, 0.975, bz), C(0x3a3a3a));
+  geo(new THREE.CylinderGeometry(0.15, 0.13, 0.05, 12), mat(6.82, 1.0, BK + 0.24), C(0x2a2a2e)); box(6.82, 1.0, BK + 0.43, 0.04, 0.03, 0.26, C(0x2a2a2e));   // a frying pan
+  uses.push({ lx: 6.6, lz: BK + 1.2, r: 1.4, label: 'Cook something', sub: 'eggs, pancakes, grilled cheese, cocoa', run: () => openKitchen(g) });
   box(R - 0.45, 0.97, BK + 3.15, 0.85, 1.94, 0.85, STEEL); box(R - 0.9, 1.3, BK + 2.95, 0.04, 0.8, 0.04, C(0x8a8e92)); box(R - 0.9, 0.35, BK + 2.95, 0.04, 0.4, 0.04, C(0x8a8e92));
   solid(R - 0.45, BK + 3.15, 0.9, 0.9);
   uses.push({ lx: R - 1.3, lz: BK + 3.15, r: 1.3, label: 'Grab a snack', run: () => { g.player.heal(25); g.hud.chat(['🍎 You grab an apple. Crunch!', '🧀 Cheese stick. Excellent choice.', '🥕 Baby carrots. Crunch crunch.', '🍪 One cookie. Okay, two.'][Math.floor(Math.random() * 4)], 'good'); g.hud.sfx?.('blip'); } });
@@ -451,7 +455,9 @@ function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fire
   for (let i = 0; i < 3; i++) box(-3.05, 0.8, -0.65 + i * 0.85, 0.15, 0.45, 0.78, C(0x7f8f9c));
   for (const [pz, c] of [[-0.7, 0xc89a3a], [1.1, 0xb8453a]]) box(-3.15, 0.72, pz, 0.12, 0.32, 0.32, C(c), 0.3);
   solid(-3.3, 0.2, 1.0, 2.9);
-  uses.push({ lx: -3.9, lz: 0.2, r: 1.5, label: 'Kick back on the couch', sub: 'rest and heal', run: () => room.rest('You sink into the couch and watch a little TV. All rested up!') });
+  couch(g, room, h, uses, { lx: -3.15, lz: 0.2, dx: -1, dz: 0, lift: 0.52 * K, r: 1.7 });
+  screens.push({ corners: [[L + 0.66, 2.68, 0.8], [L + 0.66, 2.68, -0.4], [L + 0.66, 2.02, -0.4], [L + 0.66, 2.02, 0.8]] });
+  tvUse(g, uses, L + 1.5, 0.2);
   box(-5.3, 0.36, 0.2, 0.75, 0.06, 1.3, WOODF); for (const sx of [-0.3, 0.3]) for (const sz of [-0.55, 0.55]) box(-5.3 + sx, 0.17, 0.2 + sz, 0.06, 0.34, 0.06, C(0x5a3e28));
   geo(new THREE.CylinderGeometry(0.1, 0.08, 0.12, 8), mat(-5.3, 0.45, 0.4), C(0xe8e4dc)); solid(-5.3, 0.2, 0.75, 1.3);
   rug(-4.6, 0.2, 3.4, 2.8);
@@ -488,7 +494,7 @@ function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fire
 // Frame turned around: +z is the walk-out wall (the door you came in), -z is under the front of the house.
 // Family room: sectional and big TV with the game console, bean bags, a ping-pong table, the kids' corner with a
 // play tent, and the stairs up along the east wall.
-function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lights, W, D, H, room, g, h }) {
+function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lights, screens, W, D, H, room, g, h }) {
   const L = -W / 2, R = W / 2, BK = -D / 2, FR = D / 2;
   const CARPET = C(0xb5aa98), SOFA = C(0x5a5f66), SOFA_L = C(0x6c727a), WOODF = C(0x8a6440), WH = C(0xf3f1ea);
   const light = (x, y, z, i = 9, d = 9) => { const l = new THREE.PointLight(0xfff0d8, i, d, 1.6); l.position.set(x, y, z); lights.push(l); };
@@ -508,7 +514,9 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
   geo(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 10), mat(-3.7, 0.37, -0.65), C(0xd8362a));
   solid(-3.5, -0.7, 1.3, 0.7);
   for (const [bx, bz, c] of [[-1.6, -2.2, 0xd8362a], [-1.4, -0.9, 0x3a8ad8], [-5.6, -3.4, 0xf2c94c]]) geo(new THREE.IcosahedronGeometry(0.42, 1), mat(bx, 0.28, bz, bx, 1.1, 0.65, 1.1), C(c));
-  uses.push({ lx: -3.5, lz: 0.0, r: 1.6, label: 'Kick back on the couch', sub: 'rest and heal', run: () => room.rest('You flop onto the big couch. Ahh. All rested up!') });
+  couch(g, room, h, uses, { lx: -3.5, lz: 0.72, dx: 0, dz: -1, lift: 0.53 * K, r: 1.8 });
+  screens.push({ corners: [[-4.575, 2.14, BK + 0.112], [-2.425, 2.14, BK + 0.112], [-2.425, 0.96, BK + 0.112], [-4.575, 0.96, BK + 0.112]] });
+  tvUse(g, uses, -3.5, BK + 1.3);
   uses.push({ lx: -3.5, lz: -1.6, r: 1.3, label: 'Play a video game', run: () => { g.hud.chat(['🎮 New high score! You do a little victory dance.', '🎮 So close! One more try… okay, maybe two.', '🎮 You beat the boss on the first try. Legendary.'][Math.floor(Math.random() * 3)], 'good'); g.hud.sfx?.('blip'); } });
 
   // ---- ping-pong table
@@ -547,6 +555,22 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
   for (let i = 0; i <= n; i += 2) box(R - 1.25, (i * 0.28) / 2 + 0.5, s1 - i * rz, 0.05, i * 0.28 + 0.9, 0.05, WH);
   solid(sx, s1 - (n * rz) / 2, 1.25, n * rz);
   uses.push({ lx: sx, lz: s1 + 0.6, r: 1.3, label: 'Go upstairs', sub: 'the main floor', run: () => room.switchTo(h.up, { lx: W / 2 - 0.7, lz: 3.0, face: 0 }) });
+}
+
+// a couch you can sit on (until you move): seat point lx/lz in the room, facing local (dx, dz); then the remote
+function couch(g, room, h, uses, { lx, lz, dx, dz, lift, r }) {
+  uses.push({ lx, lz, r, when: () => !g.controller.seat, label: 'Sit on the couch', run: () => {
+    const p = room.dw(h, lx, lz), yaw = h.ry + Math.atan2(dx, dz);
+    g.controller.sitAt(p.x, p.z, yaw, lift);
+    g.controller.yaw = yaw; g.controller.pitch = 0.32;
+    g.player.heal(g.player.maxHp);
+    g.hud.chat(g.tv?.on ? 'You get comfy on the couch. (Move or jump to get up.)' : 'You get comfy on the couch. Press E for the TV remote. (Move or jump to get up.)', 'good');
+  } });
+  uses.push({ lx, lz, r, when: () => !!g.controller.seat, get label() { return g.tv?.on ? 'Use the remote' : 'Turn on the TV'; }, sub: 'hetu tv', run: () => g.tv?.remote() });
+}
+// standing at the TV: turn it on / open the remote
+function tvUse(g, uses, lx, lz) {
+  uses.push({ lx, lz, r: 1.3, when: () => !g.controller.seat, get label() { return g.tv?.on ? 'Use the remote' : 'Turn on the TV'; }, sub: 'hetu tv', run: () => g.tv?.remote() });
 }
 
 // the flag ripples in the wind

@@ -355,7 +355,8 @@ export class Character {
   }
 
   attack() { this.attackT = this.attackDur; }
-  emote(name) { this.emoteName = name; this.emoteDur = this.emoteT = name === 'sit' ? 8 : name === 'dance' ? 4 : 2.6; }
+  // opt.hold: keep the pose until something ends it (sitting in a chair until you move); opt.lift: seat height under you
+  emote(name, opt = {}) { this.emoteName = name; this.emoteDur = this.emoteT = name === 'sit' ? 8 : name === 'dance' ? 4 : 2.6; this.emoteHold = !!opt.hold; this.emoteLift = opt.lift || 0; }
 
   // state: { speed, grounded, swimming, vy, sprint }
   update(dt, s) {
@@ -469,7 +470,8 @@ export class Character {
     }
 
     // emotes (online play): a short whole-body animation layered over standing/walking
-    if (this.emoteT > 0 && (s.speed || 0) > 1.5 && this.emoteName !== 'cheer' && this.emoteName !== 'wave') this.emoteT = Math.min(this.emoteT, 0.2);   // walking off ends it
+    if (this.emoteT > 0 && (s.speed || 0) > 1.5 && this.emoteName !== 'cheer' && this.emoteName !== 'wave') { this.emoteHold = false; this.emoteT = Math.min(this.emoteT, 0.2); }   // walking off ends it
+    if (this.emoteHold && this.emoteT > 0) this.emoteT = Math.max(this.emoteT, 1);
     if (this.emoteT > 0 && this.ko <= 0 && !s.ride && !s.swimming) {
       this.emoteT -= dt;
       const e = this.emoteName, w = this.t * 9, in_ = Math.min(1, (this.emoteDur - this.emoteT) * 4) * Math.min(1, this.emoteT * 4);
@@ -477,7 +479,7 @@ export class Character {
       if (e === 'wave') Object.assign(T, { ra: 2.7, raz: -0.25 + Math.sin(w) * 0.35, re: -0.5 });
       else if (e === 'cheer') { Object.assign(T, { ra: 2.9, la: 2.9, raz: -0.35, laz: 0.35, re: -0.2, le: -0.2, headX: -0.25 }); bodyY = Math.abs(Math.sin(w * 0.6)) * 0.28 * in_; }
       else if (e === 'dance') { const d = Math.sin(w * 0.55); Object.assign(T, { torsoY: d * 0.45, ra: 1.6 + d * 0.8, la: 1.6 - d * 0.8, re: -1.2, le: -1.2, lh: d * 0.35, rh: -d * 0.35, lk: 0.4, rk: 0.4, headY: -d * 0.25 }); bodyY = Math.abs(d) * 0.12 * in_; }
-      else if (e === 'sit') { Object.assign(T, { lh: 1.5, rh: 1.5, lk: 1.55, rk: 1.55, la: 0.5, ra: 0.5, le: -0.9, re: -0.9 }); bodyY = -0.62 * in_; }
+      else if (e === 'sit') { Object.assign(T, { lh: 1.5, rh: 1.5, lk: 1.55, rk: 1.55, la: 0.5, ra: 0.5, le: -0.9, re: -0.9 }); bodyY = (-0.62 + (this.emoteLift || 0)) * in_; }
       else if (e === 'point') Object.assign(T, { ra: 1.6, re: -0.05, raz: 0.05, headY: 0.1 });
       else if (e === 'laugh') { Object.assign(T, { torsoX: 0.25 + Math.sin(w * 1.4) * 0.12, la: 0.6, ra: 0.6, le: -1.5, re: -1.5, headX: -0.2 }); }
       else if (e === 'heart' || e === 'thumbs') Object.assign(T, { ra: 1.25, la: e === 'heart' ? 1.25 : 0.1, re: -1.25, le: e === 'heart' ? -1.25 : -0.15, raz: e === 'heart' ? 0.35 : 0, laz: e === 'heart' ? -0.35 : -0.1, headX: -0.1 });

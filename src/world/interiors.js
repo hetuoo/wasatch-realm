@@ -44,6 +44,7 @@ export class Interiors {
       const R = this.cur, l = this.dl(R.h, px, pz);
       if (l.lz > R.D / 2 - 1.7 && Math.abs(l.lx) < 1.4) out.push({ d: 0.2, label: 'Go outside', run: () => this.exit() });
       for (const it of R.uses) {
+        if (it.when && !it.when()) continue;
         const d = Math.hypot(l.lx - it.lx, l.lz - it.lz);
         if (d < it.r) out.push({ d: d - it.r + 0.5, label: it.label, sub: it.sub, run: it.run });
       }
@@ -55,6 +56,7 @@ export class Interiors {
       if (Math.abs(h.x - px) > 30 || Math.abs(h.z - pz) > 30) continue;
       // extra spots around a house (house-local world units): a back door onto a deck, a chair to sit in
       for (const s of h.spots || []) {
+        if (s.when && !s.when(g)) continue;
         if (s.minY !== undefined && py < s.minY) continue;
         if (s.maxY !== undefined && py > s.maxY) continue;
         const sp = this.toWorld(h, s.lx, s.lz), d = Math.hypot(sp.x - px, sp.z - pz);
@@ -138,6 +140,7 @@ export class Interiors {
   teardown() {
     const R = this.cur;
     if (!R) return;
+    this.g.tv?.leaveRoom?.();
     this.g.scene.remove(R.group);
     R.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     if (R.keeper) this.g.scene.remove(R.keeper.root);
@@ -151,6 +154,7 @@ export class Interiors {
     const b = new GeoBuilder(), gl = new GeoBuilder();
     const solids = [];                                      // furniture you bump into: local boxes
     const uses = [];                                        // things you can press E on
+    const screens = [];                                     // TV screens: { corners: [[x,y,z] x4: top-left, top-right, bottom-right, bottom-left] }
     const box = (x, y, z, w, hh, d, c, ry = 0, rx = 0, rz = 0) => b.add(BOX, mat(x, y, z, ry, w, hh, d, rx, rz), c);
     const geo = (G, m, c) => b.add(G, m, c);
     const solid = (x, z, w, d) => solids.push({ x, z, hw: w / 2, hd: d / 2 });
@@ -291,7 +295,7 @@ export class Interiors {
       pl(0xffd6a8, 10, 12, 0, H - 1.2, -D / 4); pl(0xffd6a8, 10, 12, 0, H - 1.2, D / 4);
     } else if (h.custom) {
       // ---- a one-off room laid out by its own builder (the family home: world/home.js)
-      h.custom({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fireplace, table, shelf, rug, counter, lights, W, D, H, rng, room: this, g, h });
+      h.custom({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fireplace, table, shelf, rug, counter, lights, screens, W, D, H, rng, room: this, g, h });
     } else if (!K) {
       // ---- a home: bed, fireplace, table and stools, shelf, chest, rug; sometimes a cat by the fire
       const bx = -W / 2 + 1.0, bz = -D / 2 + 1.15, blanket = CLOTHS[Math.floor(rng() * CLOTHS.length)];
@@ -411,7 +415,9 @@ export class Interiors {
       const stock = stockFor(K, h.town);
       uses.push({ lx: keeperAt.x, lz: keeperAt.z + 1.5, r: 2.3, label: `Trade with ${keeperName}`, sub: SHOP_KINDS[K].name, run: () => g.ui.openShop(h.town, keeperName, stock) });
     }
-    this.cur = { h, W, D, group, solids, uses, fire, keeper, keeperName, lights, walls };
+    group.updateMatrixWorld(true);
+    for (const s of screens) s.world = s.corners.map((c) => new THREE.Vector3(...c).applyMatrix4(group.matrixWorld));
+    this.cur = { h, W, D, group, solids, uses, fire, keeper, keeperName, lights, walls, screens };
     // what the player controller needs while indoors
     const self = this;
     g.controller.room = g.room = {

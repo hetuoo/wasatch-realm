@@ -62,10 +62,11 @@ def synth(text, voice, speed):
     v = VOICES.get(voice) or VOICES['cb_skye']
     key = hashlib.sha1(f'{KIND}|{voice}|{v}|{speed:.2f}|{text}'.encode()).hexdigest()
     path = os.path.join(CACHE, key + '.wav')
-    if os.path.exists(path):
+    ok = lambda: os.path.exists(path) and os.path.getsize(path) > 44   # (an empty file left by a crash isn't a line)
+    if ok():
         return open(path, 'rb').read()
     with LOCK:
-        if os.path.exists(path):
+        if ok():
             return open(path, 'rb').read()
         t = time.time()
         kw = {'audio_prompt_path': v['ref']}
@@ -76,7 +77,9 @@ def synth(text, voice, speed):
         buf = io.BytesIO()
         torchaudio.save(buf, wav.cpu(), MODEL.sr, format='wav')
         data = tempo(buf.getvalue(), speed)
-        open(path, 'wb').write(data)
+        tmp = path + '.part'                       # write, then rename: a crash can't leave a half-written line
+        with open(tmp, 'wb') as f: f.write(data)
+        os.replace(tmp, path)
         print(f'[chatterbox] {voice} {time.time() - t:.2f}s  {text[:60]!r}', flush=True)
         return data
 

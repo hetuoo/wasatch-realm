@@ -346,7 +346,7 @@ export class Terrain {
       else g = (1 - smooth(0.45, 0.75, slope)) * (1 - smooth(2900, 3150, m));
       data[k * 4] = this.h[k];
       data[k * 4 + 1] = g;
-      data[k * 4 + 2] = this.field[k] || (this.lawn[k] ? 5 : 0);   // 5: mowed town lawn (short blades)
+      data[k * 4 + 2] = this.field[k] || (this.lawn[k] === 2 ? 6 : this.lawn[k] ? 5 : 0);   // 5: mowed town lawn, 6: a home's lawn (shorter)
       if (this.lawn[k] && !this.field[k]) g *= 0.75;
       data[k * 4 + 3] = 1;
     }

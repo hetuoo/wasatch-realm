@@ -14,10 +14,44 @@ const LOT = { x0: -17, x1: 22, z0: -28, z1: 31 };      // the levelled lot (to t
 const C = (h) => new THREE.Color(h);
 const STUCCO = C(0xd8c6a2), STUCCO_D = C(0xc4b08c), BRICK = C(0x94604c), BRICK_D = C(0x7a4c3c), ROOF = C(0x6c635a), ROOF_D = C(0x56504a);
 const TRIM = C(0xf3f1ea), DOOR = C(0x5a4032), GLASS = C(0x6f8ea6), CONCRETE = C(0xcbc7be), ASPHALT = C(0x4a4a4c), DECK = C(0x8c6446), DECK_D = C(0x6e4c34);
-const VINYL = C(0xf0eee6), RAIL = C(0x9a7a56), ROCK = C(0x9a948a), ROCK_D = C(0x7e786e), LEAF = C(0x4f8a34), LEAF_D = C(0x3f7429), BARK = C(0x5a4632);
+const VINYL = C(0xf0eee6), RAIL = C(0x9a7a56), ROCK = C(0xb8ae9e), ROCK_D = C(0x9c9284), LEAF = C(0x4f8a34), LEAF_D = C(0x3f7429), BARK = C(0x5a4632);
 
 const toW = (x, z, lx, lz) => { const c = Math.cos(HOME.ry), s = Math.sin(HOME.ry); return { x: x + lx * c + lz * s, z: z - lx * s + lz * c }; };
 const toL = (x, z, wx, wz) => { const dx = wx - x, dz = wz - z, c = Math.cos(HOME.ry), s = Math.sin(HOME.ry); return { lx: dx * c - dz * s, lz: dx * s + dz * c }; };
+
+// the street out front: it runs past the driveway, then bends north along the west side (a corner lot)
+const STREET = [[60, 27.5], [22, 27.5], [-15, 27.5], [-21, 26.3], [-26.5, 23], [-31, 17.5], [-40, 6], [-56, -14], [-76, -39]];
+const ROAD_HALF = 3.5, WALK_OFF = 4.6, WALK_HALF = 1.0;      // design units
+function streetWorld(step = 1.5) {   // densified world points along the street
+  const P = STREET.map(([lx, lz]) => toW(HOME.x, HOME.z, lx * K, lz * K)), out = [];
+  for (let i = 0; i < P.length - 1; i++) { const a = P[i], b = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / step)); for (let k = 0; k < n; k++) out.push({ x: a.x + ((b.x - a.x) * k) / n, z: a.z + ((b.z - a.z) * k) / n }); }
+  out.push(P[P.length - 1]);
+  return out;
+}
+// sideways offset of a densified path: the side toward the house is +
+function offsetPath(pts, off) {
+  return pts.map((p, i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+    let nx = -dz / l, nz = dx / l;
+    if ((HOME.x - p.x) * nx + (HOME.z - p.z) * nz < 0) { nx = -nx; nz = -nz; }
+    return { x: p.x + nx * off, z: p.z + nz * off, nx, nz };
+  });
+}
+// a flat strip that follows the ground (world space), from the path's offsets lo..hi
+function ribbon(G, t, pts, lo, hi, color, lift, from = 0, to = pts.length - 1) {
+  const A = offsetPath(pts, lo), Bp = offsetPath(pts, hi), v = [];
+  const y = (p) => t.heightAt(p.x, p.z) + lift;
+  for (let i = from; i < to; i++) {
+    const L0 = A[i], R0 = Bp[i], L1 = A[i + 1], R1 = Bp[i + 1];
+    const q = [[L0.x, y(L0), L0.z], [R0.x, y(R0), R0.z], [L1.x, y(L1), L1.z], [R1.x, y(R1), R1.z]];
+    // keep the faces pointing up whichever way the path runs
+    const up = (a, b, c) => ((b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2])) > 0;
+    const tri = (a, b, c) => v.push(...(up(a, b, c) ? [...a, ...b, ...c] : [...a, ...c, ...b]));
+    tri(q[0], q[1], q[2]); tri(q[1], q[3], q[2]);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  G.add(g, new THREE.Matrix4(), color);
+}
 
 // ---------------------------------------------------------------- level the lot (before the ground mesh is built)
 export function planHome(t) {
@@ -40,14 +74,18 @@ export function planHome(t) {
     const target = back + (front - back) * f;
     const k = t.idx(i, j), w = 1 - out / R, ww = w * w * (3 - 2 * w);
     t.h[k] = t.h[k] + (target - t.h[k]) * ww;
-    if (out === 0) { t.noTree[k] = 1; t.lawn[k] = 1; }
+    if (out === 0) { t.noTree[k] = 1; t.lawn[k] = 2; }
+  }
+  for (const p of streetWorld(3)) for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) {
+    const i = Math.round(t.gx(p.x)) + di, j = Math.round(t.gz(p.z)) + dj;
+    if (i >= 0 && j >= 0 && i < t.N && j < t.N) t.noTree[t.idx(i, j)] = 1;
   }
 }
 
 // the paved bits (driveway + RV pad, front walk, sidewalk, street) as road-map strips, so no grass grows through
 export function homePaved() {
   if (HOME.x === undefined) return [];
-  const rects = [[4.7, 19, 7.5, 22], [13.5, 19, -4.5, 7.5], [-1.6, 1.6, 8, 8.8], [-13.6, 1.6, 8.8, 10.2], [-13.6, -12.2, 10.2, 22], [-17, 22, 22, 31], [-2.7, 0.3, -9, -7]];
+  const rects = [[4.7, 19, 7.5, 24], [13.5, 19, -0.4, 7.5], [-1.6, 1.6, 8, 8.8], [-13.6, 1.6, 8.8, 10.2], [-13.6, -12.2, 10.2, 24], [-2.7, 0.3, -9, -7]];
   const out = [], HALF = 1.9 / K;   // a road strip is 1.9 world units either side of its line
   for (const [x0, x1, z0, z1] of rects) {
     const alongX = x1 - x0 >= z1 - z0, a0 = alongX ? z0 : x0, a1 = alongX ? z1 : x1;
@@ -56,6 +94,11 @@ export function homePaved() {
       out.push({ pts: [toW(HOME.x, HOME.z, p[0] * K, p[1] * K), toW(HOME.x, HOME.z, q[0] * K, q[1] * K)] });
       if (a1 - a0 <= 2 * HALF) break;
     }
+  }
+  const S = streetWorld(4);
+  for (const off of [-ROAD_HALF * K + 1.9, 0, ROAD_HALF * K - 1.9, WALK_OFF * K]) {
+    const P = offsetPath(S, off);
+    for (let i = 0; i < P.length - 1; i++) out.push({ pts: [P[i], P[i + 1]] });
   }
   return out;
 }
@@ -122,8 +165,8 @@ export function buildHome(B, scene) {
   box(0, F + 1.05, Z1 + 0.03, 1.0, 2.1, 0.1, DOOR); box(0.32, F + 1.0, Z1 + 0.1, 0.07, 0.07, 0.05, C(0xc9a24a));
   for (const k of [-1, 1]) box(k * 0.58, F + 1.08, Z1 + 0.08, 0.14, 2.25, 0.12, TRIM);
   box(0, F + 2.24, Z1 + 0.08, 1.3, 0.14, 0.14, TRIM);
-  box(1.9, F / 2, Z1 + 1.1, 6.2, F, 2.2, CONCRETE, 0, st);                                                                 // porch slab
-  box(0, F / 4, Z1 + 2.45, 1.6, F / 2, 0.5, CONCRETE, 0, st);                                                              // step
+  box(1.9, F / 2, Z1 + 1.1, 6.2, F, 2.2, CONCRETE);                                                                         // porch slab
+  box(0, F / 4, Z1 + 2.45, 1.6, F / 2, 0.5, CONCRETE);                                                              // step
   box(2.85, F + 0.95, Z1 + 2.15, 4.2, 0.08, 0.08, TRIM); box(2.85, F + 0.15, Z1 + 2.15, 4.2, 0.08, 0.08, TRIM);              // white railing
   for (let px = 0.85; px <= 4.9; px += 0.22) box(px, F + 0.55, Z1 + 2.15, 0.05, 0.8, 0.05, TRIM);
   for (const px of [0.8, 4.9]) box(px, F + 1.35, Z1 + 2.15, 0.16, 2.7, 0.16, TRIM);                                         // porch posts
@@ -169,22 +212,27 @@ export function buildHome(B, scene) {
   box((dx0 + dx1) / 2, F + 0.95, dz1, dx1 - dx0, 0.1, 0.1, DECK_D); box(dx0, F + 0.95, (dz0 + dz1) / 2, 0.1, 0.1, dz0 - dz1, DECK_D);
   for (let px = dx0; px <= dx1 - 1.2; px += 0.25) box(px, F + 0.5, dz1, 0.05, 0.9, 0.05, DECK_D);
   for (let pz = dz1; pz <= dz0; pz += 0.25) box(dx0, F + 0.5, pz, 0.05, 0.9, 0.05, DECK_D);
-  for (let i = 0; i < 8; i++) box(dx1 - 0.6 + 0.02, F - 0.2 - i * (F - lo) / 8, dz1 + 0.4 + i * 0.38 - 3.4, 1.1, 0.08, 0.36, DECK);    // stairs down the side
-  box(dx1 + 0.0, (F + lo) / 2 + 0.5, dz1 - 1.6, 0.08, 1.0, 3.2, DECK_D, -0.55);
+  const NS = 9, rise = (F - lo) / NS, run = 0.34, sz0 = dz1 + 0.75;                                                       // stairs: off the end, down to the lawn
+  for (let i = 0; i < NS; i++) box(dx1 + 0.17 + i * run, F - (i + 1) * rise + 0.04, sz0, run + 0.02, 0.08, 1.1, DECK);
+  const sl = Math.hypot(NS * run, F - lo), sa = Math.atan2(F - lo, NS * run);
+  for (const e of [-0.58, 0.58]) b.add(BOX, at(mat(dx1 + (NS * run) / 2, (F + lo) / 2 - 0.1, sz0 + e, 0, sl, 0.22, 0.08, 0, -sa)), DECK_D);
+  b.add(BOX, at(mat(dx1 + (NS * run) / 2, (F + lo) / 2 + 0.85, sz0 + 0.6, 0, sl, 0.08, 0.08, 0, -sa)), DECK_D);
   box(4.2, F + 1.1, dz1 + 1.6, 0.06, 2.2, 0.06, C(0xdddddd));
   b.add(new THREE.ConeGeometry(1.5, 0.6, 8), at(mat(4.2, F + 2.3, dz1 + 1.6)), C(0xd8362a));
   box(4.2, F + 0.38, dz1 + 1.6, 1.0, 0.06, 1.0, C(0xf0eee6));                                                             // table
 
   // ---- driveway (with the RV pad), walk, sidewalk, street
-  const slab = (x0, x1, z0, z1, c, yy = 0.03) => box((x0 + x1) / 2, yy, (z0 + z1) / 2, x1 - x0, 0.1, z1 - z0, c, 0, st);
-  slab(G0 - 0.3, 19, GZ1, 22, CONCRETE); slab(13.5, 19, -4.5, GZ1, CONCRETE);
-  slab(-1.6, 1.6, Z1 + 2.4, 8.8, CONCRETE); slab(-13.6, 1.6, 8.8, 10.2, CONCRETE); slab(-13.6, -12.2, 10.2, 22, CONCRETE);   // front walk
-  slab(-17, 22, 22, 24, CONCRETE, 0.06);
-  slab(-17, 22, 24, 31, ASPHALT, 0.01);
-  for (let px = -16; px < 22; px += 4) box(px, 0.07, 27.5, 1.8, 0.02, 0.15, C(0xe8d860));                                  // centre line
+  const slab = (x0, x1, z0, z1, c, yy = 0.04) => box((x0 + x1) / 2, yy, (z0 + z1) / 2, x1 - x0, 0.1, z1 - z0, c);
+  slab(G0 - 0.3, 19, GZ1, 23.6, CONCRETE); slab(13.5, 19, -0.4, GZ1, CONCRETE);
+  slab(-1.6, 1.6, Z1 + 2.4, 8.8, CONCRETE); slab(-13.6, 1.6, 8.8, 10.2, CONCRETE); slab(-13.6, -12.2, 10.2, 23.6, CONCRETE);   // front walk
+  { const T = B.t, S = streetWorld(1.5);
+    ribbon(b, T, S, -ROAD_HALF * K, ROAD_HALF * K, ASPHALT, 0.07);
+    ribbon(b, T, S, (WALK_OFF - WALK_HALF) * K, (WALK_OFF + WALK_HALF) * K, CONCRETE, 0.12);
+    for (let i = 0; i + 2 < S.length; i += 5) ribbon(b, T, S, -0.12 * K, 0.12 * K, C(0xe8d860), 0.1, i, i + 2);   // dashed centre line
+  }
   for (let pz = 11; pz < 22; pz += 2) box(-11.6, 0.45, pz, 0.24, 0.9, 0.24, VINYL);                                         // the white posts along the walk
   // mailbox
-  box(-14.6, 0.6, 23, 0.12, 1.2, 0.12, VINYL); box(-14.6, 1.25, 23, 0.4, 0.32, 0.6, VINYL);
+  box(-14.6, 0.6, 21.3, 0.12, 1.2, 0.12, VINYL); box(-14.6, 1.25, 21.3, 0.4, 0.32, 0.6, VINYL);
 
   // ---- fences: white vinyl down the side, split rail across the back
   const vinyl = (x0, z0, x1, z1) => { const len = Math.hypot(x1 - x0, z1 - z0), r = Math.atan2(x1 - x0, z1 - z0);
@@ -204,22 +252,25 @@ export function buildHome(B, scene) {
   b.add(new THREE.TorusGeometry(2.3, 0.04, 3, 20).rotateX(Math.PI / 2), at(mat(tx, ty + 2.8, tz)), C(0x2a2a2e));
   for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; box(tx + Math.cos(a) * 1.9, ty + 0.4, tz + Math.sin(a) * 1.9, 0.08, 0.8, 0.08, C(0x6a6a70)); }
   const sx = 3, sz = -19;
-  for (const e of [-1.8, 1.8]) for (const s of [-1, 1]) b.add(BOX, at(mat(sx + e, ty + 1.2, sz + s * 0.55, 0, 0.14, 2.5, 0.14, s * 0.22)), C(0x8a6a44));
+  for (const e of [-1.8, 1.8]) for (const s of [-1, 1]) b.add(BOX, at(mat(sx + e, ty + 1.2, sz + s * 0.55, 0, 0.14, 2.5, 0.14, -s * 0.22)), C(0x8a6a44));
   box(sx, ty + 2.4, sz, 3.9, 0.16, 0.16, C(0x8a6a44));
   for (const e of [-0.9, 0.4]) { box(sx + e, ty + 0.45, sz, 0.5, 0.06, 0.24, C(0x2a7a3a)); for (const k of [-0.2, 0.2]) box(sx + e + k, ty + 1.45, sz, 0.02, 1.9, 0.02, C(0x555555)); }
   b.add(prismGeo(1.6, 0.8, 1.6), at(mat(sx - 2.6, ty + 2.2, sz)), C(0x2a8a4a));                                             // canopy fort
   box(sx - 2.6, ty + 1.0, sz, 1.4, 0.1, 1.4, C(0x8a6a44)); for (const a of [-0.6, 0.6]) for (const c of [-0.6, 0.6]) box(sx - 2.6 + a, ty + 1.05, sz + c, 0.12, 2.1, 0.12, C(0x8a6a44));
   b.add(BOX, at(mat(sx - 2.6, ty + 0.55, sz + 1.6, 0, 0.6, 0.06, 2.0, -0.5)), C(0x2a8a4a));                                   // slide
-  for (let i = 0; i < 26; i++) { const a = -0.4 + i * 0.09, r = 15 + (i % 3) * 1.1; const rx = 7 + Math.cos(a) * r * 0.6, rz = -14 - Math.sin(a) * r * 0.55;
-    b.add(new THREE.IcosahedronGeometry(0.5 + ((i * 37) % 5) * 0.12, 0), at(mat(rx, ty + 0.25, rz, i)), i % 2 ? ROCK : ROCK_D); }
+  for (let row = 0; row < 2; row++) for (let i = 0; i < 18; i++) {   // two curving rows of landscape rock along the east side
+    const t = i / 17, rx = 19.5 - row * 2.4 - Math.sin(t * Math.PI) * 2.2, rz = -9.5 - t * 16;
+    b.add(new THREE.IcosahedronGeometry(0.34 + ((i * 37 + row * 11) % 5) * 0.07, 0), at(mat(rx, ty + 0.18 + row * 0.12, rz, i * 1.7, 1, 0.7, 1)), (i + row) % 3 ? ROCK : ROCK_D);
+  }
+  for (let i = 0; i < 7; i++) b.add(new THREE.IcosahedronGeometry(0.45, 0), at(mat(17.6 - Math.sin((i / 6) * Math.PI) * 2, ty + 0.5, -10.5 - i * 2.4)), LEAF_D);   // plantings between the rows
   for (let i = 0; i < 9; i++) { const a = (i / 9) * Math.PI * 2; b.add(new THREE.IcosahedronGeometry(0.3, 0), at(mat(10 + Math.cos(a) * 0.9, ty + 0.2, -17 + Math.sin(a) * 0.9, i)), ROCK_D); }
 
   // ---- shed and the travel trailer on the RV pad, a white SUV in the drive
-  box(16.5, 1.3, -8.5, 3.6, 2.6, 3.0, STUCCO); b.add(prismGeo(3.6, 0.9, 3.0), at(mat(16.5, 2.6, -8.5)), ROOF);
-  box(16.5, 1.0, -6.98, 1.2, 2.0, 0.06, C(0xcab894));
-  box(16.3, 1.9, 1.2, 2.5, 2.9, 10.5, C(0xf2f0ea)); box(16.3, 1.6, 1.2, 2.52, 0.3, 10.52, C(0x5a6a7a)); box(16.3, 1.15, 1.2, 2.52, 0.12, 10.52, C(0xb04a3a));
-  box(16.3, 3.4, 1.2, 2.3, 0.12, 10.3, C(0xdedcd6));
-  for (const k of [-1, 1]) b.add(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 10).rotateZ(Math.PI / 2), at(mat(16.3 + k * 1.2, 0.4, 0.2)), C(0x1d1d20));
+  box(16.5, lo + 1.3, -8.5, 3.6, 2.6, 3.0, STUCCO); b.add(prismGeo(3.6, 0.9, 3.0), at(mat(16.5, lo + 2.6, -8.5)), ROOF);
+  box(16.5, lo + 1.0, -6.98, 1.2, 2.0, 0.06, C(0xcab894));
+  box(16.3, 1.9, 5.6, 2.5, 2.9, 10.5, C(0xf2f0ea)); box(16.3, 1.6, 5.6, 2.52, 0.3, 10.52, C(0x5a6a7a)); box(16.3, 1.15, 5.6, 2.52, 0.12, 10.52, C(0xb04a3a));
+  box(16.3, 3.4, 5.6, 2.3, 0.12, 10.3, C(0xdedcd6));
+  for (const k of [-1, 1]) b.add(new THREE.CylinderGeometry(0.38, 0.38, 0.26, 10).rotateZ(Math.PI / 2), at(mat(16.3 + k * 1.2, 0.4, 4.6)), C(0x1d1d20));
   const car = at(mat(8.8, 0, 13.5, 0.02));
   const cb = (q, c) => b.add(BOX, chain(car, q), c);
   cb(mat(0, 0.85, 0, 0, 1.9, 0.9, 4.6), C(0xf4f4f2)); cb(mat(0, 1.65, -0.35, 0, 1.75, 0.75, 3.0), C(0xf4f4f2)); cb(mat(0, 1.65, -0.35, 0, 1.78, 0.55, 2.9), C(0x2a323a));
@@ -240,7 +291,7 @@ export function buildHome(B, scene) {
   col((W0 + W1) / 2, (Z0 + Z1) / 2, W1 - W0 + 0.3, Z1 - Z0 + 0.3, top + rh - lo, 0, backY);
   col((G0 + G1) / 2, (Z0 + GZ1) / 2, G1 - G0 + 0.3, GZ1 - Z0 + 0.3, top + 2.2 - lo, 0, backY);
   col((dx0 + dx1) / 2, (dz0 + dz1) / 2, dx1 - dx0, dz0 - dz1, F - lo + 1, 0, backY);
-  col(16.5, -8.5, 3.6, 3.0, 3.5, 0, backY); col(16.3, 1.2, 2.6, 10.6, 3.5); col(8.8, 13.5, 2, 4.7, 2.0);
+  col(16.5, -8.5, 3.6, 3.0, 3.5, 0, backY); col(16.3, 5.6, 2.6, 10.6, 3.5); col(8.8, 13.5, 2, 4.7, 2.0);
   col(-16.5, 7, 0.3, 27, 1.9); col(tx, tz, 4.8, 4.8, 3, 0, backY); col(sx, sz, 4.2, 1.6, 2.5, 0, backY);
   { const p = toW(x, z, -12.5 * K, 13 * K); B.colliders.addCircle(p.x, p.z, 0.5 * K, null, y, y + 8 * K); }
   // you can walk in the front door (world/interiors.js)

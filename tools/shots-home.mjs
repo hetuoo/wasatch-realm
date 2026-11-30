@@ -10,16 +10,16 @@ await page.goto('http://localhost:5199/?auto=1&fresh=1&town=lehi&age=30&grade=4&
 await page.waitForFunction(() => window.game?.started, null, { timeout: 180000 });
 await page.evaluate(() => { try { game.net.ws?.close(); game.net.online = false; } catch {} setInterval(() => { game.sky.hour = 14; }, 100); });
 await page.waitForFunction(() => window.game?.started, null, { timeout: 180000 });
-const views = { street: [3, 30, 0.08, 16], streetL: [-14, 26, 0.12, 14], back: [2, -34, 0.18, 14], high: [-22, 26, 0.55, 30] };
-for (const [name, [lx, lz, pitch, dist]] of Object.entries(views)) {
-  await page.evaluate(async ([lx, lz, pitch, dist]) => {
+const views = process.argv[3] ? JSON.parse(process.argv[3]) : { street: [3, 30, 0.08, 16], streetL: [-14, 26, 0.12, 14], back: [2, -34, 0.18, 14], high: [-22, 26, 0.55, 30] };
+for (const name of Object.keys(views)) {
+  await page.evaluate(async ([lx, lz, pitch, dist, ax0, az0]) => {
     const g = game, HOME = g.home, K = 1.4, c = Math.cos(HOME.ry), s = Math.sin(HOME.ry);
     const wx = HOME.x + lx * K * c + lz * K * s, wz = HOME.z - lx * K * s + lz * K * c;
     g.controller.teleport(wx, wz);
-    const tx = HOME.x + 1 * K * c, tz = HOME.z - 1 * K * s;
+    const ax = ax0 ?? 1, az = az0 ?? 0, tx = HOME.x + ax * K * c + az * K * s, tz = HOME.z - ax * K * s + az * K * c;
     const C = g.controller; C.yaw = Math.atan2(tx - wx, tz - wz); if (g.sky.setHour) g.sky.setHour(14); else g.sky.hour = 14; C.pitch = pitch; C.distTarget = dist; C.dist = dist;
     document.querySelectorAll('#hud, #touch, #rcol, .skye-say, .guide-bubble, #skye').forEach((e) => (e.style.visibility = 'hidden'));
-  }, [lx, lz, pitch, dist]);
+  }, views[name]);
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${out}/home-${name}.png` });
 }

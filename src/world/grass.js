@@ -60,6 +60,7 @@ function makeMaterial(uniforms, isFlower) {
         ${isFlower ? '' : `
         if (field > 0.5 && field < 1.5) tall = 2.6;   // wheat
         else if (field > 1.5 && field < 2.5) tall = 1.7;   // crops
+        else if (field > 5.5) tall = 0.17;   // a home's lawn, freshly mowed
         else if (field > 4.5) tall = 0.34;   // mowed town lawn
         else if (field > 3.5) tall = 0.8;`}
         float s = fade * keep * (0.7 + offset.w * 0.6) * (0.45 + 0.55 * verge);

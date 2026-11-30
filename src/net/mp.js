@@ -196,7 +196,7 @@ export class Net {
         this.grown = !!m.grown; this.voiceAllowed = !!m.voice; this.textAllowed = !!m.text; this.voiceOn = this.voiceAllowed && this.wantVoice !== false;
         for (const p of m.players) { const r = new Remote(this, p); r.push(now, [p.x, p.y, p.z, p.yaw, p.anim, p.ride, p.seat]); r.tag.classList.toggle('mic', r.voice); this.remotes.set(p.id, r); }
         if (m.hour != null) this.g.sky.hour = m.hour;
-        if (m.records) this.g.trails?.setRecords(m.records);
+        if (m.records) this.g.trails?.setRecords(m.records, m.weekRecords);
         for (const f of m.fires || []) this.g.crafting.spawnFire(f.x, f.z, f.left, true);
         this.setStatus('online');
         this.syncPeers();

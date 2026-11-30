@@ -252,6 +252,7 @@ async function boot() {
   g.spark = new Spark(g);
   g.net = new Net(g);
   g.trails = new Trails(g);
+  for (const ev of ['keydown', 'pointerdown', 'touchstart', 'mousemove']) addEventListener(ev, () => (g._lastInput = performance.now()), { passive: true });
   g.projects = new Projects(g);
   g.team = new Team(g);   // co-op teams (game/team.js)
   g.sparkUI = new SparkUI(g);
@@ -675,6 +676,11 @@ async function boot() {
     else if (g.passenger) { g.net.rideAlong(dt); g.garage.update(dt); }   // riding along in someone's truck (online)
     else { g.controller.update(dt); g.garage.update(dt); }
     g.trails.update(dt);
+    // play time for the parents' weekly report: counted only while someone's actually playing (input in the last minute)
+    if (g.learner && !document.hidden && performance.now() - (g._lastInput || -1e9) < 60000) {
+      const d = new Date(), k = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, P = (g.learner.s.play ||= {});
+      P[k] = (P[k] || 0) + Math.min(dt, 0.25) * 1000;
+    }
     waveFlag(performance.now() / 1000);
     g.bigfootCountry.update(dt);   // after the camera is placed: the boss entrance may take it over
     const view = g.title.update(dt) || g.controller.pos;   // title screen: a slow flight over the valley

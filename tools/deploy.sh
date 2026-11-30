@@ -11,5 +11,6 @@ rsync -a --delete "$OUT"/ "$LIVE"/
 # gzipped twins of the map files (the server sends them to browsers that take gzip)
 find "$LIVE" -maxdepth 2 \( -name "*.bin" -o -name "*.d16" \) -path "*/data*" -exec gzip -9kf {} \;
 rm -rf "$OUT"
+systemctl --user daemon-reload 2>/dev/null || true   # pick up any change to the service (sandbox paths)
 systemctl --user restart wasatch-realm 2>/dev/null || true
 echo "deployed $(git rev-parse --short HEAD)$(git diff --quiet || echo '+changes') to $LIVE"

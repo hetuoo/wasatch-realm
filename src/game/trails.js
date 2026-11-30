@@ -19,7 +19,7 @@ const fmt = (t) => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')
 
 export class Trails {
   constructor(g) {
-    this.g = g; this.courses = []; this.run = null; this.built = false; this.lobby = null; this.records = {};
+    this.g = g; this.courses = []; this.run = null; this.built = false; this.lobby = null; this.records = {}; this.week = {};
     const el = document.createElement('div'); el.id = 'trailrun'; document.getElementById('hud').appendChild(el); this.el = el;
   }
   // ---------- lay out every course (once the terrain is up)
@@ -53,9 +53,9 @@ export class Trails {
     for (const c of this.courses) {
       const s = c.pts[0], n = c.pts[1], yaw = Math.atan2(n.x - s.x, n.z - s.z), grp = new THREE.Group();
       for (const side of [-1, 1]) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 7, 0.5), wood); post.position.set(side * 6, 3.5, 0); post.castShadow = true; grp.add(post); }
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(13, 2.3, 0.4), flag); beam.position.y = 7.4; grp.add(beam);
-      const sign = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.1), new THREE.MeshBasicMaterial({ map: this.label(c), transparent: true }));
-      sign.position.set(0, 7.4, 0.22); grp.add(sign); const back = sign.clone(); back.rotation.y = Math.PI; back.position.z = -0.22; grp.add(back);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(13, 2.9, 0.4), flag); beam.position.y = 7.6; grp.add(beam);
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(11, 2.7), new THREE.MeshBasicMaterial({ map: this.label(c), transparent: true }));
+      sign.position.set(0, 7.6, 0.22); grp.add(sign); const back = sign.clone(); back.rotation.y = Math.PI; back.position.z = -0.22; grp.add(back);
       c.sign = sign.material;
       grp.position.set(s.x, T.heightAt(s.x, s.z), s.z); grp.rotation.y = yaw;
       g.scene.add(grp); c.arch = grp;
@@ -64,18 +64,20 @@ export class Trails {
     this.built = true;
   }
   label(c) {
-    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 196; const x = cv.getContext('2d'), rec = this.records[c.id];
-    x.fillStyle = '#e0463a'; x.fillRect(0, 0, 1024, 196); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.font = 'bold 60px Figtree, sans-serif'; x.fillText(`🏁 ${c.name}`, 512, 58);
-    x.font = 'bold 44px Figtree, sans-serif'; x.fillStyle = '#ffe08a'; x.fillText(rec ? `Record: ${rec.name} · ${fmt(rec.ms / 1000)}` : 'No record yet: set one!', 512, 142);
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 252; const x = cv.getContext('2d'), rec = this.records[c.id], wk = this.week[c.id];
+    x.fillStyle = '#e0463a'; x.fillRect(0, 0, 1024, 252); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = 'bold 60px Figtree, sans-serif'; x.fillText(`🏁 ${c.name}`, 512, 56);
+    x.font = 'bold 42px Figtree, sans-serif'; x.fillStyle = '#ffe08a'; x.fillText(rec ? `🏆 Record: ${rec.name} · ${fmt(rec.ms / 1000)}` : '🏆 No record yet: set one!', 512, 136);
+    x.fillStyle = '#ffffff'; x.fillText(wk ? `This week: ${wk.name} · ${fmt(wk.ms / 1000)}` : 'This week: nobody yet!', 512, 206);
     const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return t;
   }
-  setRecords(recs) { this.records = { ...this.records, ...(recs || {}) }; for (const c of this.courses) if (c.sign) { c.sign.map?.dispose(); c.sign.map = this.label(c); c.sign.needsUpdate = true; } }
+  setRecords(recs, week) { this.records = { ...this.records, ...(recs || {}) }; if (week) this.week = { ...week }; for (const c of this.courses) if (c.sign) { c.sign.map?.dispose(); c.sign.map = this.label(c); c.sign.needsUpdate = true; } }
   online() { return !!(this.g.net?.online && this.g.net.me); }
   // messages from the server (net/mp.js)
   onNet(m) {
     const g = this.g, c = this.courses.find((x) => x.id === m.c);
     if (m.e === 'record') { this.records[m.c] = { name: m.name, ms: m.ms }; this.setRecords({}); return; }
+    if (m.e === 'week') { this.week[m.c] = { name: m.name, ms: m.ms }; this.setRecords({}); return; }
     if (!c) return;
     if (m.e === 'busy') { const r = g.garage.cur; if (this.lobby?.c === c && r) { this.lobby = null; this.start(c, r); } return; }
     if (m.e === 'lobby') { this.lobby = { c, goAt: performance.now() + m.in, riders: m.riders }; if (m.riders.length > 1) g.hud.sfx('blip'); return; }
@@ -182,7 +184,8 @@ export class Trails {
     if (!this.courses.length) return '';
     return `<h4 class="gr-h">🏁 Trail runs <small>ride through a start arch to race the clock: medals pay rider XP</small></h4>` + this.courses.map((c) => {
       const b = this.best(c.id);
-      return `<div class="gr-trail"><b>${c.name}</b><small>near ${c.town} · ${c.pts.length - 1} checkpoints</small><span>${b ? `${b.medal || '🏁'} ${fmt(b.t)}` : 'not run yet'}</span><button data-trail="${c.id}">📍 Show me</button></div>`;
+      const rec = this.records[c.id], wk = this.week[c.id];
+      return `<div class="gr-trail"><b>${c.name}</b><small>near ${c.town} · ${c.pts.length - 1} checkpoints${rec ? `<br>🏆 ${esc(rec.name)} ${fmt(rec.ms / 1000)}` : ''}${wk ? ` · this week ${esc(wk.name)} ${fmt(wk.ms / 1000)}` : ''}</small><span>${b ? `you: ${b.medal || '🏁'} ${fmt(b.t)}` : 'not run yet'}</span><button data-trail="${c.id}">📍 Show me</button></div>`;
     }).join('');
   }
   showMe(id) {

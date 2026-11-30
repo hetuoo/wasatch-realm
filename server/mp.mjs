@@ -13,6 +13,24 @@
 // (at school today / free adventure, Scholar level) that shows on their name tag.
 import { WebSocketServer } from 'ws';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
+
+// race records survive restarts: one small JSON file in a writable state folder (the live service gets exactly this
+// folder writable; WASATCH_STATE overrides it). all = all-time best per course, week = this week's best per course.
+const STATE = process.env.WASATCH_STATE || (process.argv.includes('--public') ? path.join(os.homedir(), '.local/share/wasatch/state') : path.join(process.cwd(), '.state'));   // dev keeps its own
+const RECFILE = path.join(STATE, 'race-records.json');
+const weekKey = () => Math.floor((Date.now() - 4 * 864e5) / (7 * 864e5));   // weeks start Monday 00:00 UTC
+function loadRecords() {
+  try { const r = JSON.parse(fs.readFileSync(RECFILE, 'utf8')); return { all: r.all || {}, week: r.week?.key === weekKey() ? r.week : { key: weekKey(), recs: {} } }; }
+  catch { return { all: {}, week: { key: weekKey(), recs: {} } }; }
+}
+let saveT = null;
+function saveRecords(R) {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { try { fs.mkdirSync(STATE, { recursive: true }); fs.writeFileSync(RECFILE + '.tmp', JSON.stringify(R)); fs.renameSync(RECFILE + '.tmp', RECFILE); } catch (e) { console.log('[mp] could not save race records:', e.message); } }, 1500);
+}
 
 export const EMOTES = ['wave', 'cheer', 'dance', 'sit', 'point', 'laugh', 'heart', 'thumbs'];
 // preset phrases: index -> text (the client shows the same list). Kept friendly and useless for sharing personal info.
@@ -85,7 +103,8 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
   // trail races: one lobby per course. The first rider through the arch opens it; anyone who rides through in the next
   // few seconds joins; everyone gets the same countdown. Checkpoints and finishes go to the racers; each course keeps
   // its record (name + time) for everyone. Names here are the same public names everyone already sees on tags.
-  const races = new Map(), records = {}, LOBBY_MS = 6000;
+  const races = new Map(), REC = loadRecords(), LOBBY_MS = 6000;
+  const weekly = () => { if (REC.week.key !== weekKey()) REC.week = { key: weekKey(), recs: {} }; return REC.week.recs; };
   const okCourse = (c) => typeof c === 'string' && /^[a-z]{1,16}$/.test(c);
   const raceSend = (r, m) => { for (const id of r.riders) { const p = players.get(id); if (p) send(p.ws, m); } };
   const raceJoin = (me, c) => {
@@ -123,7 +142,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, yaw: 0, anim: 'idle', ride: null, seat: null, voice: grown && m.voice !== false, last: Date.now() };
         players.set(me.id, me);
         send(ws, { t: 'welcome', id: me.id, name: me.name, grown, players: [...players.values()].filter((p) => p !== me).map((p) => pub(p, me)),
-          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires(), records });
+          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires(), records: REC.all, weekRecords: weekly() });
         for (const p of players.values()) if (p !== me) send(p.ws, { t: 'join', p: pub(me, p) });
         log(`[mp] +${me.name}${grown ? ' (16+)' : ''} (${players.size})`);
         return;
@@ -183,7 +202,10 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
               raceSend(r, { t: 'race', e: 'fin', c: m.c, id: me.id, name: me.name, ms, place: r.done.length });
               if (r.done.length >= r.riders.size) { r.state = 'done'; for (const id of r.riders) { const p = players.get(id); if (p) p.race = null; } }
             }
-            if (!records[m.c] || ms < records[m.c].ms) { records[m.c] = { name: me.name, ms }; broadcast({ t: 'race', e: 'record', c: m.c, name: me.name, ms }); }
+            const all = REC.all, wk = weekly(); let changed = false;
+            if (!all[m.c] || ms < all[m.c].ms) { all[m.c] = { name: me.name, ms }; changed = true; broadcast({ t: 'race', e: 'record', c: m.c, name: me.name, ms }); }
+            if (!wk[m.c] || ms < wk[m.c].ms) { wk[m.c] = { name: me.name, ms }; changed = true; broadcast({ t: 'race', e: 'week', c: m.c, name: me.name, ms }); }
+            if (changed) saveRecords(REC);
           }
           break;
         }

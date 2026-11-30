@@ -1,4 +1,5 @@
 import { levelOf } from '../game/rider.js';
+import { reportHTML, reportText } from './report.js';
 import { Learner } from '../learn/learner.js';
 import { SUBJECTS, SUBJECT_IDS, SKILLS, skillsOf } from '../learn/curriculum.js';
 import { rankOf } from '../learn/world.js';
@@ -147,7 +148,7 @@ export function doingHTML(L) {
 }
 
 export function renderDashboard(el, profiles, { onClose, onChanged }) {
-  let sel = profiles.list[0]?.id;
+  let sel = profiles.list[0]?.id, wk = 0;
   const draw = () => {
     const p = profiles.get(sel);
     if (!p) { el.innerHTML = `<div class="dash"><div class="dhead"><h2>Parent dashboard</h2><button class="x">✕</button></div><p>No players yet. Create one on the title screen.</p></div>`; el.querySelector('.x').onclick = onClose; return; }
@@ -174,6 +175,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         <div class="dtabs">${profiles.list.map((x) => `<button data-id="${x.id}" class="${x.id === sel ? 'on' : ''}">${x.role === 'parent' ? '👪 ' : ''}${esc(x.name)}</button>`).join('')}<button id="ds-addparent" title="Make a character for yourself">＋ 👪 Parent player</button></div>
         <button class="x">✕</button></div>
       <div class="dbody">
+        ${reportHTML(p, L, wk)}
         ${ridesHTML(p)}
         <div class="dnote"><b>Summary.</b> ${esc(plainSummary(p, L))}</div>
         <div class="dsubs">${subjCards}</div>
@@ -230,7 +232,9 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         <p class="dfoot">Everything is stored on this device only. Standards: Utah Core (Math 2016 file, ELA May 2023, SEEd June 2023, Social Studies Dec 2022). Grade bars count the skill levels tagged to that grade that have been mastered (3 right in a row, no hints).</p>
       </div></div>`;
     el.querySelector('.x').onclick = onClose;
-    el.querySelectorAll('.dtabs button[data-id]').forEach((b) => (b.onclick = () => { sel = b.dataset.id; draw(); }));
+    el.querySelectorAll('.dtabs button[data-id]').forEach((b) => (b.onclick = () => { sel = b.dataset.id; wk = 0; draw(); }));
+    el.querySelectorAll('[data-week]').forEach((b) => (b.onclick = () => { wk = +b.dataset.week; draw(); }));
+    el.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => { navigator.clipboard?.writeText(reportText(p, L, wk)).then(() => (b.textContent = '✔ Copied'), () => (b.textContent = 'Copy failed')); }));
     el.querySelector('#ds-addparent').onclick = () => {
       openCreator({ parent: true, onCancel: draw, onDone: (data) => { const np = profiles.create(data); sel = np.id; draw(); onChanged?.(np); } });
     };

@@ -188,6 +188,16 @@ what you can do, from the profile (`learn/stage.js` `grownUp(p)`: parent player 
   boulders never spawn inside a building, well or post (vegetation place(): veg.cleared counts them); night window
   glow 0.85 (was 1.5). Town screenshots: tools/shots-town.mjs <dir> <Town> [hour] [views].
 
+- Home life (2026-11-30): controller.sitAt(x, z, yaw, lift) = sit until you move or jump (character emote 'sit'
+  with hold + lift = seat height); deck chairs, both couches. hetu tv (world/tv.js, g.tv): both TVs play the
+  hetuu.net/tv channels live; guide via our server GET /api/tv (hetuu.net has no CORS; cached 5 min), shows stream
+  from archive.org into a <video> warped onto the room's screen corners with a CSS matrix3d (rooms register
+  `screens` in their custom builder); remote = #tvremote (↑↓ channel, M mute, Esc); leaving the room turns it off.
+  Kitchen (learn/do/kitchen.js, workshop kind 'kitchen', stove "Cook something"): eggs/pancakes/grilled cheese/cocoa,
+  4 steps gather/mix/cook/serve, each from the child's skills (k.count, k.addsub, k.compare, m.multdiv,
+  m.fractions, m.measure, s.matter) or ungraded practice (grown-ups); dish (items.js) goes in the pack.
+  Test: tools/flow41-home-life.mjs (needs the API server on :8787 for /api/tv).
+
 ## Skye leading (2026-11-28)
 - N is on/off: while she leads or counts down, N stops her (guide.dismiss()); otherwise N leads (Shift+N: something else).
 - Walking/driving clearly elsewhere (30 units further from the target than the closest you got) stops her too.

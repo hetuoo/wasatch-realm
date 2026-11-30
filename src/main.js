@@ -35,6 +35,7 @@ import { GARDEN, GardenBeds } from './learn/do/garden.js';
 import { WEATHER, buildStation } from './learn/do/weather.js';
 import { MUSEUM, COUNCIL } from './learn/do/civics.js';
 import { Trails } from './game/trails.js';
+import { planHome, buildHome, waveFlag, homePaved } from './world/home.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -128,9 +129,10 @@ async function boot() {
 
   await step(15, 'Founding towns…');
   planTowns(terrain);
+  planHome(terrain);   // the Highland rambler's lot, levelled into front + walk-out terraces
   await step(25, 'Surveying roads through the canyons…');
   const roads = planRoads(terrain);
-  buildRoadMap(terrain, roads);   // roads + squares as a distance-field texture the ground and grass shaders read
+  buildRoadMap(terrain, [...roads, ...homePaved()]);   // roads + squares as a distance-field texture the ground and grass shaders read
   planFields(terrain);
   await step(38, 'Raising mountains…');
   terrain.buildMeshes(scene);
@@ -158,6 +160,7 @@ async function boot() {
   } else addDetail(terrain.material, { mode: 'none', roofs: false, plaster: false, grain: 0, roads: { tex: terrain.roadTex, W: terrain.W, D: terrain.D } });
   const builder = new TownBuilder(terrain, colliders);
   builder.low = lowGfx;          // phones: no yard props
+  g.home = buildHome(builder, scene);
   builder.buildAll(scene, townMats);
   g.interiors = new Interiors(g, builder.houses);
   const smoke = lowGfx ? null : new Smoke(scene, builder.chimneys);
@@ -670,6 +673,7 @@ async function boot() {
     else if (g.passenger) { g.net.rideAlong(dt); g.garage.update(dt); }   // riding along in someone's truck (online)
     else { g.controller.update(dt); g.garage.update(dt); }
     g.trails.update(dt);
+    waveFlag(performance.now() / 1000);
     g.bigfootCountry.update(dt);   // after the camera is placed: the boss entrance may take it over
     const view = g.title.update(dt) || g.controller.pos;   // title screen: a slow flight over the valley
     g.title.diveUpdate(dt);                                  // ...and the dive down to the player when play starts

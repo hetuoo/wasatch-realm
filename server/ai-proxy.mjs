@@ -6,6 +6,7 @@
 //   node server/ai-proxy.mjs --public --voices --serve dist   (public site: NO AI chat, NO microphone, voices only)
 //
 import http from 'node:http';
+import { handleBackup } from './backup.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
@@ -294,6 +295,7 @@ const clientIp = (req) => String(req.headers['cf-connecting-ip'] || req.socket.r
 const server = http.createServer(async (req, res) => {
   let url;
   try { url = new URL(req.url, 'http://x'); } catch { res.writeHead(400); return res.end(); }
+  if (url.pathname === '/api/backup' || url.pathname === '/api/restore') { if ((await handleBackup(req, res, url, clientIp(req))) !== false) return; }
   if (url.pathname === '/api/tts' && req.method === 'POST') {
     if (PUBLIC) {
       const ip = clientIp(req), n = (ttsUse.get(ip) || 0) + 1;

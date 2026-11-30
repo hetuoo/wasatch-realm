@@ -19,7 +19,7 @@ import os from 'os';
 
 // race records survive restarts: one small JSON file in a writable state folder (the live service gets exactly this
 // folder writable; WASATCH_STATE overrides it). all = all-time best per course, week = this week's best per course.
-const STATE = process.env.WASATCH_STATE || (process.argv.includes('--public') ? path.join(os.homedir(), '.local/share/wasatch/state') : path.join(process.cwd(), '.state'));   // dev keeps its own
+import { STATE } from './backup.mjs';   // same state folder (dev keeps its own ./.state)
 const RECFILE = path.join(STATE, 'race-records.json');
 const weekKey = () => Math.floor((Date.now() - 4 * 864e5) / (7 * 864e5));   // weeks start Monday 00:00 UTC
 function loadRecords() {

@@ -36,6 +36,7 @@ import { WEATHER, buildStation } from './learn/do/weather.js';
 import { MUSEUM, COUNCIL } from './learn/do/civics.js';
 import { Trails } from './game/trails.js';
 import { Projects } from './game/projects.js';
+import { autoBackup } from './net/backup.js';
 import { planHome, buildHome, waveFlag, homePaved } from './world/home.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
@@ -290,6 +291,7 @@ async function boot() {
 
   // ---- profiles: each child has their own adventure and learning record ----
   const profiles = new Profiles();
+  autoBackup(profiles);   // every player's saves -> the family backup on the game server (net/backup.js)
   g.profiles = profiles;
   g.controller.yaw = Math.atan2(provo.x - spawn.x, provo.z - spawn.z);
   g.controller.teleport(spawn.x, spawn.z);

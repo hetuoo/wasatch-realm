@@ -1,5 +1,6 @@
 import { levelOf } from '../game/rider.js';
 import { reportHTML, reportText } from './report.js';
+import { familyCode, lastBackup, backupNow, restore } from '../net/backup.js';
 import { Learner } from '../learn/learner.js';
 import { SUBJECTS, SUBJECT_IDS, SKILLS, skillsOf } from '../learn/curriculum.js';
 import { rankOf } from '../learn/world.js';
@@ -71,7 +72,7 @@ export class Profiles {
   update(p) { const i = this.list.findIndex((x) => x.id === p.id); if (i >= 0) { this.list[i] = p; this.persist(); } }
   remove(id) { this.list = this.list.filter((p) => p.id !== id); this.persist(); ls.del(SAVE_PREFIX + id); }
   readSave(id) { return ls.get(SAVE_PREFIX + id); }
-  writeSave(id, data) { ls.set(SAVE_PREFIX + id, data); }
+  writeSave(id, data, restoring = false) { ls.set(SAVE_PREFIX + id, restoring ? data : { ...data, savedAt: Date.now() }); }   // savedAt: newest wins in backups
   learnerFor(p) { const L = new Learner(p); L.load(this.readSave(p.id)?.learner); return L; }
 
   // --- parent PIN (stored as a SHA-256 hash; it keeps kids out, it is not real security)
@@ -176,6 +177,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         <button class="x">✕</button></div>
       <div class="dbody">
         ${reportHTML(p, L, wk)}
+        ${backupHTML()}
         ${ridesHTML(p)}
         <div class="dnote"><b>Summary.</b> ${esc(plainSummary(p, L))}</div>
         <div class="dsubs">${subjCards}</div>
@@ -233,6 +235,16 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       </div></div>`;
     el.querySelector('.x').onclick = onClose;
     el.querySelectorAll('.dtabs button[data-id]').forEach((b) => (b.onclick = () => { sel = b.dataset.id; wk = 0; draw(); }));
+    el.querySelector('#bk-now')?.addEventListener('click', async (e) => { e.target.textContent = 'Backing up…'; const r = await backupNow(profiles); e.target.textContent = r.ok ? '✔ Backed up' : 'Failed: ' + (r.why || 'try again'); setTimeout(draw, 1500); });
+    el.querySelector('#bk-show')?.addEventListener('click', (e) => { el.querySelector('#bk-code').textContent = familyCode(); e.target.remove(); });
+    el.querySelector('#bk-restore')?.addEventListener('click', async () => {
+      const code = el.querySelector('#bk-in').value.trim(), msg = el.querySelector('#bk-msg');
+      if (!code) { msg.textContent = 'Type the family code from the other computer.'; return; }
+      msg.textContent = 'Restoring…';
+      const r = await restore(profiles, code);
+      msg.textContent = r.ok ? `Restored. ${r.added.length ? `Added: ${r.added.join(', ')}. ` : ''}${r.updated.length ? `Brought up to date: ${r.updated.join(', ')}.` : ''}${!r.added.length && !r.updated.length ? 'Everything here was already up to date.' : ''}` : r.why || 'That didn’t work.';
+      if (r.ok) { onChanged?.(); setTimeout(draw, 2500); }
+    });
     el.querySelectorAll('[data-week]').forEach((b) => (b.onclick = () => { wk = +b.dataset.week; draw(); }));
     el.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = () => { navigator.clipboard?.writeText(reportText(p, L, wk)).then(() => (b.textContent = '✔ Copied'), () => (b.textContent = 'Copy failed')); }));
     el.querySelector('#ds-addparent').onclick = () => {
@@ -294,6 +306,14 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
     };
   };
   draw();
+}
+
+function backupHTML() {
+  const at = lastBackup();
+  return `<h3>☁️ Backups</h3><div class="rp">
+    <p>Every player's progress on this computer is backed up to the game server automatically, every few minutes. ${at ? `Last backup: <b>${new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</b>.` : 'No backup yet.'} <button id="bk-now">Back up now</button></p>
+    <p><b>Family code:</b> <code id="bk-code">••••-••••-••••</code> <button class="ghost" id="bk-show">Show</button><br><small>Write it down somewhere safe. On another computer (or after clearing this browser), enter it below to bring every player back. Anyone with the code can load your family's saves, so keep it private.</small></p>
+    <p><b>Restore onto this computer:</b> <input id="bk-in" placeholder="XXXX-XXXX-XXXX" maxlength="16" autocomplete="off" style="text-transform:uppercase"> <button id="bk-restore">Restore</button> <span id="bk-msg"></span></p></div>`;
 }
 
 function ridesHTML(p) {

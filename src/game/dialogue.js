@@ -115,6 +115,7 @@ export class Dialogue {
     if (def.id === 'brann' && g.quests.isDone('rk2') && !g.adventure) opts.push({ label: '⚒️ Help at the forge', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'forge', npc, count: 4, ctx: 'forge' }); } });
     if (def.id === 'ingrid' && g.quests.isDone('lo_runes') && !g.adventure) opts.push({ label: '🔮 Open more rune doors', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'runes', npc, count: 4, ctx: 'runes' }); } });
     if (def.id === 'ingrid' && g.quests.isDone('mu1') && !g.adventure) opts.push({ label: '🏛️ Hang a museum exhibit', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'museum', npc, count: 3, ctx: 'museum' }); } });
+    g.projects?.dialogueOptions(def, opts, () => this.close());
     if (def.id === 'ostrander' && g.quests.isDone('civ1') && !g.adventure) opts.push({ label: '🗳️ Sit on the town council', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'council', npc, count: 3, ctx: 'council' }); } });
     if (def.id === 'hal' && g.quests.isDone('weather1') && !g.adventure) opts.push({ label: '📈 Check the weather station', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'weather', npc, count: 4, ctx: 'weather' }); } });
     if (def.id === 'hal' && g.quests.isDone('orchard') && !g.adventure) opts.push({ label: '🌳 Plant trees with Hal', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'orchard', npc, count: 3, ctx: 'orchard' }); } });

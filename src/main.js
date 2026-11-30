@@ -35,6 +35,7 @@ import { GARDEN, GardenBeds } from './learn/do/garden.js';
 import { WEATHER, buildStation } from './learn/do/weather.js';
 import { MUSEUM, COUNCIL } from './learn/do/civics.js';
 import { Trails } from './game/trails.js';
+import { Projects } from './game/projects.js';
 import { planHome, buildHome, waveFlag, homePaved } from './world/home.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
@@ -251,6 +252,7 @@ async function boot() {
   g.spark = new Spark(g);
   g.net = new Net(g);
   g.trails = new Trails(g);
+  g.projects = new Projects(g);
   g.team = new Team(g);   // co-op teams (game/team.js)
   g.sparkUI = new SparkUI(g);
   g.pad = new Gamepad(g);
@@ -700,6 +702,7 @@ async function boot() {
     g.notes.update();
     g.gardenBeds.update();
     if (g.started && !g._wxStation) buildStation(g);   // Hal's weather station
+    g.projects.update();
     const p = view;
     veg.update(p.x, p.z);
     terrain.updateLOD(p.x, p.z);

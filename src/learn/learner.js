@@ -127,6 +127,7 @@ export class Learner {
   // ---------------------------------------------------------------- record
   // res: { firstTry: bool, attempts, hints, ms, ctx }
   record(item, res) {
+    try { globalThis.game?.projects?.work(res); } catch {}   // town projects: right-first-try answers are days of work
     const st = this.sk(item.skill);
     const clean = res.firstTry && !res.hints && !res.rushed;   // a rushed (guessed) answer doesn't build mastery
     const now = Date.now();

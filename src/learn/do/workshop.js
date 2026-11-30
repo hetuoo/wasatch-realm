@@ -11,6 +11,7 @@
 // slate, so nothing is ever skipped.
 import { emit } from '../../game/events.js';
 import { T } from '../data/skye-talk.js';
+import { stageId } from '../stage.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -33,6 +34,9 @@ export class Workshop {
     this.total = opts.count || 3; this.done = 0; this.combo = 0;
     this.results = { correct: 0, total: this.total, xp: 0, firstTry: 0, proofs: 0, proofable: 0, rushed: 0 };
     this.active = true;
+    // young children (Age Rules: kindergarten / 1st grade): no Hint button to find (Skye hints by herself when
+    // nothing happens for a while), bigger buttons
+    this.young = !g.adventure && ['pre', 'early'].includes(stageId(g.profile));
     g.challenge.ext = (g.challenge.ext || 0) + 1;
     g.spark?.lessonStart({ items: Array(this.total).fill({}), ctx: opts.ctx });
     g.controller.enabled = false;
@@ -42,7 +46,7 @@ export class Workshop {
     document.body.classList.add('counter-on');
     if (opts.npc) g.controller.faceToward?.(opts.npc.pos.x, opts.npc.pos.z);
     this.el.style.display = 'flex';
-    this.el.innerHTML = `<div class="ws-panel ws-${P.id}">
+    this.el.innerHTML = `<div class="ws-panel ws-${P.id}${this.young ? ' ws-young' : ''}">
       <div class="ws-head"><span class="ws-title">${P.icon} ${esc(P.title(opts.npc))}</span><span class="ws-count"></span><span class="ws-combo"></span><button class="ws-close" title="Stop for now (Esc)">✕</button></div>
       <div class="ws-say"></div><div class="ws-body"></div></div>`;
     this.el.querySelector('.ws-close').onclick = () => this.finish(false);
@@ -82,11 +86,13 @@ export class Workshop {
     body.innerHTML = `<div class="ws-work"></div><div class="ws-side">
       ${t.keypad ? `<div class="ws-slate"><small>${esc(t.slateLabel || 'Your answer')}</small><div class="ws-disp"><span class="v">&nbsp;</span>${t.unit ? `<em>${esc(t.unit)}</em>` : ''}</div>
         <div class="ws-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9, '⌫', 0].map((k) => `<button data-k="${k}">${k}</button>`).join('')}</div></div>` : ''}
-      <div class="ws-btns"><button class="ws-hint">💡 Hint</button><button class="ws-go">${esc(t.go || '✔ Done')}</button></div></div>`;
+      <div class="ws-btns">${this.young ? '' : '<button class="ws-hint">💡 Hint</button>'}${t.auto ? '' : `<button class="ws-go">${esc(t.go || '✔ Done')}</button>`}</div></div>`;
     c.ui = t.mount(body.querySelector('.ws-work'), { g: this.g, sfx: (k) => this.g.hud.sfx(k), changed: () => {} }) || {};
     body.querySelectorAll('.ws-pad button').forEach((b) => (b.onclick = () => this.key(b.dataset.k)));
-    body.querySelector('.ws-hint').onclick = () => this.hint();
-    body.querySelector('.ws-go').onclick = () => this.submit();
+    body.querySelector('.ws-hint')?.addEventListener('click', () => this.hint());
+    clearTimeout(this.idleT);
+    if (this.young) { const c = this.cur; this.idleT = setTimeout(() => { if (this.active && this.cur === c && !c.attempts && !c.busy) this.hint(); }, 20000); }
+    body.querySelector('.ws-go')?.addEventListener('click', () => this.submit());   // (a step that finishes by itself has none)
     this.drawEntry();
   }
   speak(text, quiet = false) {

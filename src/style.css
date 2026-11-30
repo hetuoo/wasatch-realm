@@ -1703,3 +1703,11 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 #overlay .tag.it .nm, .tag.it .nm { color: #ff6a5a !important; }
 body.tag-flash::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 9; background: radial-gradient(transparent 40%, #ff2a1a88); animation: tgflash 1.2s ease-out forwards; }
 @keyframes tgflash { to { opacity: 0; } }
+/* young players (Age Rules: kindergarten / 1st grade) in the workshop: bigger, fewer buttons */
+.ws-young .ws-go { font-size: 22px; padding: 16px 18px; }
+.ws-young .ws-say { font-size: 22px; }
+.ws-young .kt-act button { font-size: 20px; padding: 14px 20px; }
+.ws-young .kt-act .kt-bigbtn { font-size: 26px; padding: 18px 30px; }
+.kt-stars { display: flex; gap: 6px; align-self: center; font-size: 40px; color: #c9a35a; margin-left: 70px; }
+.kt-stars i { font-style: normal; transition: transform .2s; }
+.kt-stars i.on { color: #f2b81a; transform: scale(1.2); }

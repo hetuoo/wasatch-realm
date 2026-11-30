@@ -14,6 +14,22 @@ export const STAGES = {
   teen: { readAloud: false, readMode: 'self', label: 'Teen (6th grade and up)', reader: 'fluent', listen: false, maxChoices: 4, proof: true, passages: 'self', autoNext: false, skyeTalk: 'quiet', hook: false, countdown: 0, guide: 'gentle', dailyPerSubject: 5, hints: 'brief' },
 };
 
+// The age rules (Claude Doc "Wasatch Realm: Age Rules"): what every part of the game must fit for each stage.
+//   lineWords   most words in one line of dialogue      lines    most lines before the player gets to act
+//   steps       most steps in one quest                  choices  most answers to pick from
+//   buttons     most buttons on an activity screen       collect  most things to gather in one step
+//   craft       crafting allowed in quests (false / 'simple' / true)        combat  fighting quests allowed
+//   read        false = nothing to read (all spoken), 'follow' = short words shown and spoken, true = reads
+export const RULES = {
+  pre: { lineWords: 8, lines: 2, steps: 3, choices: 3, buttons: 3, collect: 5, craft: false, combat: false, read: false },
+  early: { lineWords: 12, lines: 3, steps: 4, choices: 3, buttons: 4, collect: 10, craft: 'simple', combat: false, read: 'follow' },
+  kid: { lineWords: 18, lines: 4, steps: 5, choices: 4, buttons: 6, collect: 20, craft: true, combat: true, read: 'along' },
+  tween: { lineWords: 30, lines: 6, steps: 8, choices: 4, buttons: 8, collect: 99, craft: true, combat: true, read: true },
+  teen: { lineWords: 40, lines: 8, steps: 10, choices: 4, buttons: 10, collect: 99, craft: true, combat: true, read: true },
+  adult: { lineWords: 40, lines: 8, steps: 10, choices: 4, buttons: 10, collect: 99, craft: true, combat: true, read: true },
+};
+export function rules(p) { return RULES[stageId(p)]; }
+
 // Everyone plays in one world. Under 16 you're a student: a little school each day with Skye (the Daily Trail), then the
 // whole realm is free. 16 and up (and the parent player) you're an adventurer: no school layer, your own name online,
 // typed chat and push-to-talk voice with other 16+ players.

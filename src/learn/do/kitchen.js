@@ -10,6 +10,10 @@
 //             deal a stack out fairly (division)
 // A step nobody's skills cover (grown-ups, or a skill out of reach) is the same work as practice, not graded.
 // The dish goes in your pack. Skye reads every instruction aloud, so pre-readers cook too.
+import { stageId } from '../stage.js';
+// Y: a young cook (kindergarten / 1st grade, the Age Rules doc): every instruction 8 words or fewer and spoken,
+// one big button at a time, no heat bar (the stove is turn on, stir, done), Skye nudges if nothing happens.
+let Y = false;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const int = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -98,7 +102,7 @@ export const KITCHEN = {
       if (s === 'm.measure') return beaker(R);
       return whisk(R, 1, true);
     }
-    if (st === 'cook') return pan(R, s === 's.matter' ? lv : null);
+    if (st === 'cook') return Y ? kidPan(R) : pan(R, s === 's.matter' ? lv : null);
     if (st === 'serve') {
       if (s === 'k.count') return plates(R, lv);
       if (s === 'k.compare') return compare(R, lv);
@@ -131,6 +135,7 @@ export function openKitchen(g) {
     ui.closeModal();
     KITCHEN.recipe = RECIPES[b.dataset.r];
     KITCHEN.adult = !!g.adventure;
+    Y = !g.adventure && ['pre', 'early'].includes(stageId(g.profile));
     g.workshop.start({ kind: 'kitchen', count: 4, ctx: 'kitchen' });
   }));
 }
@@ -156,8 +161,8 @@ function crack(R, lv, practice = false) {
   const extra = Math.max(3, Math.ceil(n * 0.4));
   return speakTask({
     key: `kt:crack:${n}`, answer: n, practice, go: '🥣 That’s enough',
-    say: `${I.verb} ${plural(n, I.one, I.many)} into the bowl!`,
-    hints: [`Count out loud as you go: one, two, three… Stop at ${n}.`, `Look in the bowl and count them. Is it ${n}?`, `${n} ${I.many}. Let’s count them together.`],
+    say: Y ? `${I.verb} ${n} ${n === 1 ? I.one : I.many}!` : `${I.verb} ${plural(n, I.one, I.many)} into the bowl!`,
+    hints: Y ? ['Tap one at a time. Count out loud!', `Stop when you say ${n}.`, `${n}! Let’s count together.`] : [`Count out loud as you go: one, two, three… Stop at ${n}.`, `Look in the bowl and count them. Is it ${n}?`, `${n} ${I.many}. Let’s count them together.`],
     react: (v) => (v < n ? `We need more! The recipe says ${n}.` : `Oops, that’s too many! Take some out.`),
     thanks: pick(['Perfect amount!', 'Just right for the recipe!']),
     mount(el) { return bowlUI(el, I, n + extra, 0, n); },
@@ -189,7 +194,7 @@ function matchCount(R) {
   const I = R.ing, n = int(5, 15);
   return speakTask({
     key: `kt:match:${n}`, answer: n,
-    say: `How many ${I.many} are in the bowl? Count them, then tap the number!`,
+    say: Y ? `How many ${I.many}? Tap the number!` : `How many ${I.many} are in the bowl? Count them, then tap the number!`,
     hints: ['Touch each one as you count it, so you don’t count one twice.', `Count again slowly. Then find that number.`, `There are ${n}.`],
     react: () => 'Hmm, count them again carefully.',
     mount(el) {
@@ -204,7 +209,7 @@ function together(R) {
   const I = R.ing, a = int(1, 3), b = int(1, 5 - a);
   return speakTask({
     key: `kt:plus:${a}+${b}`, answer: a + b,
-    say: `There ${a === 1 ? 'is' : 'are'} ${plural(a, I.one, I.many)} in the bowl. ${I.verb} ${b} more. How many are in the bowl now? Tap the number!`,
+    say: Y ? `${a} in the bowl. ${I.verb} ${b} more! How many now?` : `There ${a === 1 ? 'is' : 'are'} ${plural(a, I.one, I.many)} in the bowl. ${I.verb} ${b} more. How many are in the bowl now? Tap the number!`,
     hints: [`${I.verb} the ${b} into the bowl, then count everything in the bowl.`, `${a} and ${b} more. Count on from ${a}: ${Array.from({ length: b }, (_, i) => a + i + 1).join(', ')}.`, `${a} and ${b} make ${a + b}.`],
     react: () => 'Count everything in the bowl again.',
     mount(el) {
@@ -219,7 +224,7 @@ function takeAway(R) {
   const I = R.ing, n = int(3, 5), k = int(1, n - 1);
   return speakTask({
     key: `kt:minus:${n}-${k}`, answer: n - k,
-    say: `We have ${plural(n, I.one, I.many)}. ${I.verb} ${k} into the bowl. How many are left over? Tap the number!`,
+    say: Y ? `We have ${n}. ${I.verb} ${k}. How many left?` : `We have ${plural(n, I.one, I.many)}. ${I.verb} ${k} into the bowl. How many are left over? Tap the number!`,
     hints: [`${I.verb} ${k} into the bowl. Then count the ones that are left.`, `${n} take away ${k}. Count what’s still on the counter.`, `${n} take away ${k} is ${n - k}.`],
     react: () => 'Count the ones still on the counter.',
     mount(el) {
@@ -252,7 +257,7 @@ function whisk(R, lv, practice = false) {
   const M = R.mix, n = practice ? 5 : lv === 0 ? int(3, 5) : lv === 1 ? int(6, 10) : int(11, 15);
   return speakTask({
     key: `kt:whisk:${n}`, answer: n, practice, go: '✔ All mixed',
-    say: `${M.verb} ${n} times! Count each one out loud.`,
+    say: Y ? `${M.verb.split(' ')[0]} ${n} times! Count out loud!` : `${M.verb} ${n} times! Count each one out loud.`,
     hints: ['Say a number every time you tap.', `Keep going until you say ${n}.`, `${n} times. Let’s count together.`],
     react: (v) => (v < n ? `Keep going! ${M.verb} ${n} times.` : `Whoa, that’s more than ${n}!`),
     mount(el) {
@@ -376,6 +381,38 @@ function pan(R, lv) {
     },
   };
 }
+// the young cook's stove: one big button at a time. Turn it on, stir until the stars fill up, and it's done
+// (finishes by itself: no extra Done button to find)
+function kidPan(R) {
+  const K = R.cook, need = 5;
+  return {
+    key: `kt:cookk:${R.id}`, practice: true, answer: 1, auto: true,
+    say: 'Turn on the stove!', speak: 'Turn on the stove!',
+    hints: ['Tap the big fire button!', 'Now tap Stir!', 'Keep stirring!'],
+    thanks: pick(['Yum! It looks perfect!', 'You cooked it! Great job!']),
+    mount(el, { g }) {
+      let st = 0, stirs = 0;
+      el.innerHTML = `<div class="kt-row"><div class="kt-stove"><div class="kt-pan ${K.liquid ? 'pot' : ''}"><div class="kt-food">${K.icon}</div><div class="kt-steam"><i></i><i></i><i></i></div></div><div class="kt-flame"></div></div>
+        <div class="kt-stars">${Array.from({ length: need }, () => '<i>☆</i>').join('')}</div></div><div class="ws-act kt-act"><button class="kt-bigbtn kt-k">🔥 Turn on the stove</button></div>`;
+      const q = (s) => el.querySelector(s), btn = q('.kt-k'), pann = q('.kt-pan'), food = q('.kt-food'), flame = q('.kt-flame');
+      const say = (t) => g.guide?.say?.(t, { hold: 3000, now: true });
+      const tap = () => {
+        if (st === 0) { st = 1; flame.dataset.h = 2; pann.classList.add('hot'); btn.textContent = '🥄 Stir!'; g.hud.sfx?.('blip'); say('Stir, stir, stir!'); return; }
+        if (st !== 1) return;
+        stirs++; food.classList.remove('stir'); void food.offsetWidth; food.classList.add('stir'); g.hud.sfx?.('blip');
+        q('.kt-stars').innerHTML = Array.from({ length: need }, (_, i) => `<i class="${i < stirs ? 'on' : ''}">${i < stirs ? '★' : '☆'}</i>`).join('');
+        pann.style.setProperty('--food', mix(K.c0, K.c1, stirs / need));
+        if (stirs >= need) {
+          st = 2; flame.dataset.h = 0; pann.classList.remove('hot'); pann.classList.add('done', 'yum'); btn.textContent = '🍽 It’s ready!'; btn.disabled = true;
+          say('It’s ready! Yum!');
+          setTimeout(() => { if (el.isConnected) g.workshop?.submit?.(); }, 1200);
+        }
+      };
+      btn.onclick = tap;
+      return { value: () => (st === 2 ? 1 : null), solve: (done) => { const run = setInterval(() => { if (!el.isConnected || st === 2) { clearInterval(run); done(); return; } tap(); }, 350); } };
+    },
+  };
+}
 const MATERIAL = [
   { q: 'The pan is really hot. Which spoon should we stir with?', a: 'A wooden spoon', w: ['A chocolate spoon', 'A paper spoon'] },          // 2.3.2 right material for the job
   { q: 'Which of these is soft and squishy?', a: 'A marshmallow', w: ['The frying pan', 'A metal spoon'] },                                  // 2.3.1 sort by properties
@@ -392,7 +429,7 @@ function plates(R, lv, practice = false) {
   let state = [];
   return speakTask({
     key: `kt:plates:${n}`, answer: n, practice, go: '🍽 Dinner’s ready!',
-    say: `Put one ${S.one} on each plate!`,
+    say: Y ? `One ${S.one} on each plate!` : `Put one ${S.one} on each plate!`,
     hints: ['Look at each plate. Does it have exactly one?', 'Tap a plate that’s still empty.', 'One for each plate, no more, no less.'],
     check: () => state.every((x) => x === 1),
     react: () => (state.some((x) => x > 1) ? 'Some plates have too many!' : 'Some plates are still empty!'),
@@ -414,7 +451,7 @@ function compare(R, lv) {
   const bits = '🫐';
   return speakTask({
     key: `kt:cmp:${a}v${b}:${word}`, answer: ans,
-    say: `Here’s a snack with the ${S.many}! Which plate has ${word.toLowerCase()} blueberries? Tap that plate.`,
+    say: Y ? `Which plate has ${word.toLowerCase()} blueberries?` : `Here’s a snack with the ${S.many}! Which plate has ${word.toLowerCase()} blueberries? Tap that plate.`,
     hints: ['Count the blueberries on each plate.', 'Match them up one by one. Which plate runs out first?', `This plate has ${word.toLowerCase()}.`],
     react: () => 'Count them again!',
     mount(el) {

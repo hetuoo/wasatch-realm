@@ -3,13 +3,13 @@ import { Character } from '../player/character.js';
 import { toCharacter } from '../player/looks.js';
 import { SPECS, TRUCK } from '../game/vehicles.js';
 
-// seats you can ride along in, in a Tacoma (body units): front passenger, then the back bench
-const SEATS = [[-0.43, 0.18], [-0.45, -0.42], [0.45, -0.42], [0, -0.42]];
-// put a character in seat `idx` of a truck body (same seating maths as game/vehicles.js enter())
-function seatIn(ch, body, K, idx) {
-  const [x, z] = SEATS[idx] || SEATS[0];
+// seats you can ride along in (body units), per ride: SPECS[id].seats (Tacoma, ATV, side-by-side, rock crawler)
+const seatsOf = (S) => S?.seats || [];
+// put a character in seat `idx` of a ride's body (same seating maths as game/vehicles.js enter())
+function seatIn(ch, body, K, idx, S = SPECS.tacoma) {
+  const SE = seatsOf(S), [x, z] = SE[idx] || SE[0];
   body.add(ch.root);
-  ch.root.position.set(x, TRUCK.seat.y - (0.98 * (ch.size || 1)) / K + 0.04, z);
+  ch.root.position.set(x, S.seat.y - (0.98 * (ch.size || 1)) / K + 0.04, z);
   ch.root.rotation.set(0, 0, 0); ch.root.scale.setScalar(1 / K);
   ch.seated = true; ch.ride = 'truck';
 }
@@ -123,15 +123,15 @@ class Remote {
   // riding along in someone's truck: seat code = driverId * 8 + seat. Returns true while seated in a truck we can see.
   ridingAlong(code) {
     const net = this.net, g = net.g, ch = this.char;
-    let body = null, K = TRUCK.K;
+    let body = null, K = TRUCK.K, S = null;
     if (code != null && !this.rideId) {
       const hostId = Math.floor(code / 8);
-      const host = hostId === net.me?.id ? (g.garage.cur?.spec.kind === 'truck' ? g.garage.cur : null) : null;
-      if (host) { body = host.m.body; K = host.K; }
-      else { const r = net.remotes.get(hostId); if (r?.ride?.S.kind === 'truck') { body = r.ride.m.body; K = r.ride.K; } }
+      const host = hostId === net.me?.id ? (seatsOf(g.garage.cur?.spec).length ? g.garage.cur : null) : null;
+      if (host) { body = host.m.body; K = host.K; S = host.spec; }
+      else { const r = net.remotes.get(hostId); if (seatsOf(r?.ride?.S).length) { body = r.ride.m.body; K = r.ride.K; S = r.ride.S; } }
       if (body && ch.root.parent !== body) {
-        seatIn(ch, body, K, code % 8);
-        if (hostId === net.me?.id) g.hud?.chat(`${this.name} hopped in! 🛻`, 'good');
+        seatIn(ch, body, K, code % 8, S);
+        if (hostId === net.me?.id) g.hud?.chat(`${this.name} hopped on with you! 🏁`, 'good');
       }
     }
     if (!body && ch.root.parent !== g.scene && !this.rideId) {   // got out (or the truck went away): back on their feet
@@ -275,23 +275,24 @@ export class Net {
   candidates(px, pz, out) {
     if (!this.online || this.g.passenger) return;
     for (const r of this.remotes.values()) {
-      if (r.ride?.S.kind !== 'truck' || r.hidden) continue;
+      const SE = seatsOf(r.ride?.S);
+      if (!SE.length || r.hidden) continue;
       const d = Math.hypot(r.pos.x - px, r.pos.z - pz);
       if (d > 5 || r.speed > 4) continue;
       const taken = new Set([...this.remotes.values()].filter((o) => o.seat != null && Math.floor(o.seat / 8) === r.id).map((o) => o.seat % 8));
-      const idx = SEATS.findIndex((_, i) => !taken.has(i));
-      if (idx < 0) { out.push({ d: d - 2, label: `${r.name}’s truck is full`, run: () => {} }); continue; }
-      out.push({ d: d - 2.5, label: `Ride with ${r.name}`, sub: idx ? 'hop in the back' : 'front seat', run: () => this.board(r, idx) });
+      const idx = SE.findIndex((_, i) => !taken.has(i));
+      if (idx < 0) { out.push({ d: d - 2, label: `${r.name}’s ${r.ride.S.name} is full`, run: () => {} }); continue; }
+      out.push({ d: d - 2.5, label: `Ride with ${r.name}`, sub: `${r.ride.S.name} · seat ${idx + 2}`, run: () => this.board(r, idx) });
     }
   }
   board(r, idx) {
     const g = this.g, c = g.controller;
     this.seatCode = r.id * 8 + idx;
     g.passenger = { id: r.id, idx };
-    seatIn(g.character, r.ride.m.body, r.ride.K, idx);
+    seatIn(g.character, r.ride.m.body, r.ride.K, idx, r.ride.S);
     if (g.character.blob) g.character.blob.visible = false;
-    this.savedDist = c.distTarget; c.distTarget = 13.5; c.focusH = 2.3;
-    g.hud?.chat(`You hopped in ${r.name}’s Tacoma. E to get out.`, 'good');
+    this.savedDist = c.distTarget; c.distTarget = r.ride.S.cam.dist; c.focusH = r.ride.S.cam.focus;
+    g.hud?.chat(`You hopped on ${r.name}’s ${r.ride.S.name}. E to get out.`, 'good');
     g.hud?.sfx?.('blip');
   }
   unboard(why) {
@@ -311,8 +312,10 @@ export class Net {
   rideAlong(dt) {
     const g = this.g, c = g.controller, P = g.passenger;
     const r = this.remotes.get(P.id);
-    if (!this.online || !r || r.ride?.S.kind !== 'truck') return this.unboard(r ? `${r.name} got out of the truck.` : 'The driver left.');
-    if (g.character.root.parent !== r.ride.m.body) seatIn(g.character, r.ride.m.body, r.ride.K, P.idx);   // the truck model was rebuilt
+    if (!this.online || !r || !seatsOf(r.ride?.S).length) return this.unboard(r ? `${r.name} got off.` : 'The driver left.');
+    if (g.character.root.parent !== r.ride.m.body) seatIn(g.character, r.ride.m.body, r.ride.K, P.idx, r.ride.S);   // the ride model was rebuilt
+    // passengers earn rider XP too (riding together)
+    if (r.speed > 2) { this._pxp = (this._pxp || 0) + dt; if (this._pxp >= 1) { this._pxp -= 1; g.garage._group = true; g.garage.addXP(1, false); } }
     c.pos.copy(r.pos); c.facing = r.yaw; c.vel.set(0, 0, 0);
     g.character.update(dt, { speed: 0, grounded: true, swimming: false, vy: 0, seated: true, ride: 'truck', steer: 0 });
     c.updateCamera(dt, 0);

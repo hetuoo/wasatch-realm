@@ -1514,3 +1514,22 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .co-key, .co-total { display: block; text-align: center; margin-top: 8px; font: 700 14px Figtree; color: #4a5a6a; } .co-total b.over { color: #e0463a; }
 .co-budget button.on, .co-votes button.on { border-color: #4a90d9; background: #eef6ff; } .co-votes button.right { border-color: #4caf50; background: #e8ffe8; }
 .co-votes b { font-size: 9px; line-height: 1; letter-spacing: -2px; max-width: 120px; word-break: break-all; } .co-votes em { font: 900 18px Figtree; font-style: normal; }
+
+/* ---- ride ladder (game/rider.js + vehicles.js) ---- */
+.gr-lv { background: #fff8e8; border: 2px solid #e8d5a8; border-radius: 12px; padding: 8px 12px; margin-bottom: 8px; }
+.gr-lv b { font: 900 16px Figtree; } .gr-lv small { display: block; color: #7a6248; font-weight: 700; }
+.gr-bar { height: 10px; border-radius: 6px; background: #e8dcc0; overflow: hidden; margin: 5px 0 3px; } .gr-bar i { display: block; height: 100%; background: linear-gradient(90deg, #f0a040, #e0463a); }
+.gr-tier { font: 800 11px Figtree; color: #fff; background: #8a6a44; border-radius: 6px; padding: 1px 6px; }
+.gr-row.ready { border-color: #f0a040; background: #fff4e0; }
+.gr-up { margin-top: 4px; border: 2px solid #4a90d9; background: #eef6ff; color: #2a5a90; border-radius: 8px; padding: 3px 10px; font: 800 12px Figtree; cursor: pointer; }
+.gr-up:disabled, .gr-row .buy:disabled { opacity: .45; cursor: default; }
+.gr-uplock { display: block; margin-top: 3px; color: #8a7a6a; font-weight: 700; }
+.dr-xp { position: absolute; right: 0; bottom: -22px; display: flex; align-items: center; gap: 6px; font: 900 12px Figtree; color: #fff; text-shadow: 0 1px 2px #000; }
+.dr-xp span { width: 90px; height: 7px; border-radius: 4px; background: rgba(0,0,0,.4); overflow: hidden; } .dr-xp i { display: block; height: 100%; background: #f0c040; }
+
+/* ---- trail runs (game/trails.js) ---- */
+#trailrun { position: absolute; top: 70px; left: 50%; transform: translateX(-50%); display: none; gap: 12px; align-items: baseline; background: rgba(20,14,8,.72); color: #fff; border-radius: 12px; padding: 6px 16px; font: 800 14px Figtree; }
+#trailrun.on { display: flex; } #trailrun em { font: 900 22px Figtree; font-style: normal; color: #ffd84a; } #trailrun small { color: #c8b89a; }
+.gr-h { margin: 10px 0 4px; font: 900 15px Figtree; } .gr-h small { font-weight: 700; color: #8a7a6a; }
+.gr-trail { display: flex; align-items: center; gap: 10px; padding: 5px 8px; border: 2px solid #e8d5a8; border-radius: 10px; margin-bottom: 4px; background: #fffdf6; }
+.gr-trail b { flex: 0 0 auto; } .gr-trail small { flex: 1; color: #8a7a6a; } .gr-trail span { font-weight: 800; } .gr-trail button { border: 2px solid #4a90d9; background: #eef6ff; border-radius: 8px; font: 800 12px Figtree; padding: 3px 8px; cursor: pointer; }

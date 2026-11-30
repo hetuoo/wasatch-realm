@@ -34,6 +34,7 @@ import { Rescue } from './learn/do/rescue.js';
 import { GARDEN, GardenBeds } from './learn/do/garden.js';
 import { WEATHER, buildStation } from './learn/do/weather.js';
 import { MUSEUM, COUNCIL } from './learn/do/civics.js';
+import { Trails } from './game/trails.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
@@ -246,6 +247,7 @@ async function boot() {
   g.guide = new Guide(g);
   g.spark = new Spark(g);
   g.net = new Net(g);
+  g.trails = new Trails(g);
   g.team = new Team(g);   // co-op teams (game/team.js)
   g.sparkUI = new SparkUI(g);
   g.pad = new Gamepad(g);
@@ -667,6 +669,7 @@ async function boot() {
     if (g.garage.driving) g.garage.update(dt);       // the ride drives the camera and the player position
     else if (g.passenger) { g.net.rideAlong(dt); g.garage.update(dt); }   // riding along in someone's truck (online)
     else { g.controller.update(dt); g.garage.update(dt); }
+    g.trails.update(dt);
     g.bigfootCountry.update(dt);   // after the camera is placed: the boss entrance may take it over
     const view = g.title.update(dt) || g.controller.pos;   // title screen: a slow flight over the valley
     g.title.diveUpdate(dt);                                  // ...and the dive down to the player when play starts

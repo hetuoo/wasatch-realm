@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GeoBuilder, mat } from '../util/geo.js';
 import { clamp } from '../util/noise.js';
+import { rider, levelOf, tuned, upCost, UP_TIME, UP_NAME, LEVELS } from './rider.js';
 
 // ============================================================================================
 // RIDES: the transportation ladder. Every ride is unlocked by something that happened in REAL
@@ -8,12 +9,16 @@ import { clamp } from '../util/noise.js';
 // Parents start with the truck. Add a ride: an entry here + a spec in SPECS (model, handling, camera).
 //   built: false = shows in the garage and can be confirmed, the ride itself comes in a later update.
 // ============================================================================================
+// The ride ladder: earned by riding (see game/rider.js). lvl = rider level needed, coins = price once you get there.
 export const RIDES = [
-  { id: 'scooter', icon: '🛴', name: 'Scooter', milestone: 'Rides a scooter or balance bike all the way around the block', speed: 'faster than running', built: true },
-  { id: 'bike', icon: '🚲', name: 'Bike', milestone: 'Rides a bike with no training wheels', speed: 'twice as fast as running', built: true },
-  { id: 'trail', icon: '🚵', name: 'Trail bike', milestone: 'Rides a real dirt trail, or up a big hill without stopping', speed: 'fast, and climbs mountains', built: true },
-  { id: 'canoe', icon: '🛶', name: 'Canoe', milestone: 'Swims the length of a pool on their own', speed: 'crosses Utah Lake', built: false },
-  { id: 'tacoma', icon: '🛻', name: '2025 Tacoma', milestone: 'Has a real driver’s license (grown-ups start with it)', speed: 'the fastest thing in the Realm', built: true, color: 'Underground grey' },
+  { id: 'scooter', icon: '🛴', name: 'Scooter', tier: 1, lvl: 1, coins: 0, speed: 'faster than running', built: true },
+  { id: 'bike', icon: '🚲', name: 'Bike', tier: 2, lvl: 2, coins: 0, speed: 'twice as fast as running', built: true },
+  { id: 'trail', icon: '🚵', name: 'Trail bike', tier: 3, lvl: 4, coins: 150, speed: 'climbs mountains, big hops', built: true },
+  { id: 'dirtbike', icon: '🏍️', name: 'Dirt bike', tier: 4, lvl: 6, coins: 400, speed: 'a motor! jumps and off-road', built: true },
+  { id: 'atv', icon: '🛞', name: 'ATV quad', tier: 5, lvl: 8, coins: 800, speed: 'four-wheel off-road, a buddy on the back', built: true, seats: 2 },
+  { id: 'utv', icon: '🏎️', name: 'Side-by-side', tier: 6, lvl: 11, coins: 1500, speed: 'fast off-road, roll cage, 2 seats', built: true, seats: 2 },
+  { id: 'crawler', icon: '🚙', name: 'Rock crawler', tier: 7, lvl: 14, coins: 2500, speed: 'climbs anything, 4 seats', built: true, seats: 4 },
+  { id: 'tacoma', icon: '🛻', name: '2025 Tacoma', tier: 8, lvl: 18, coins: 4000, speed: 'the fastest thing in the Realm, 5 seats', built: true, color: 'Underground grey', seats: 5 },
 ];
 export const ride = (id) => RIDES.find((r) => r.id === id);
 
@@ -369,6 +374,127 @@ function buildScooter(color = 0xe06aa0) {
   return M;
 }
 
+// ------------------------------------------------------------------ more rides: dirt bike, ATV, side-by-side, rock crawler
+// Same body units as the Tacoma (origin = ground under the middle, +z forward), so the same physics and seating work.
+function knobbyWheel(R, w, rim) {
+  const WB = new GeoBuilder();
+  WB.add(new THREE.CylinderGeometry(R, R, w, 12).rotateZ(Math.PI / 2), I, new THREE.Color(0x19191a));
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; WB.add(new THREE.BoxGeometry(w + 0.02, 0.08, 0.12), mat(0, Math.cos(a) * R, Math.sin(a) * R, 0, 1, 1, 1, -a), new THREE.Color(0x111112)); }
+  WB.add(new THREE.CylinderGeometry(R * 0.6, R * 0.6, 0.03, 10).rotateZ(Math.PI / 2), mat(w / 2 + 0.005), new THREE.Color(rim));
+  WB.add(new THREE.CylinderGeometry(R * 0.18, R * 0.18, 0.04, 8).rotateZ(Math.PI / 2), mat(w / 2 + 0.02), new THREE.Color(0x9aa0a6));
+  return WB.build();
+}
+export const FOUR = {
+  atv: { R: 0.36, w: 0.3, track: 0.58, axle: 0.64, K: 1.35, rim: 0x2a2a2e },
+  utv: { R: 0.42, w: 0.34, track: 0.78, axle: 1.08, K: 1.35, rim: 0x2a2a2e },
+  crawler: { R: 0.56, w: 0.42, track: 0.9, axle: 1.3, K: 1.35, rim: 0x8c9094 },
+};
+function buildFour(style, color) {
+  const P = FOUR[style], root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const B = new GeoBuilder(), add = (geo, c, m = I) => B.add(geo, m, new THREE.Color(c));
+  const dark = new THREE.Color(color).multiplyScalar(0.62).getHex(), BL = 0x1d1e20, CAGE = 0x2a2c30;
+  const t = (a, b, r = 0.035, c = CAGE) => tube(B, a, b, r, c);
+  const head = new THREE.MeshLambertMaterial({ color: 0xe8eef2, emissive: 0xfff6dd, emissiveIntensity: 0.35, flatShading: true });
+  const tail = new THREE.MeshLambertMaterial({ color: 0x8a1410, emissive: 0xff2010, emissiveIntensity: 0.15, flatShading: true });
+  const lights = new THREE.Group(); body.add(lights);
+  const L = (geo, m, x, y, z) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); lights.add(o); };
+  if (style === 'atv') {
+    add(box(-0.3, 0.3, 0.36, 0.52, -0.85, 0.85), 0x3a3c3f);                                                    // frame
+    add(box(-0.26, 0.26, 0.45, 0.72, -0.35, 0.3), 0x4a4c50);                                                   // engine
+    add(shape((sx, sy, sz) => [sx * (sy > 0 ? 0.6 : 0.66), sy < 0 ? 0.62 : 0.8, sz < 0 ? 0.28 : sy > 0 ? 0.98 : 1.06]), color);   // front fenders
+    add(shape((sx, sy, sz) => [sx * (sy > 0 ? 0.6 : 0.66), sy < 0 ? 0.62 : 0.8, sz > 0 ? -0.3 : sy > 0 ? -0.98 : -1.06]), color);  // rear fenders
+    add(shape((sx, sy, sz) => [sx * (sy > 0 ? 0.17 : 0.24), sy < 0 ? 0.72 : 0.96, sz < 0 ? 0.0 : 0.45]), color);  // tank
+    add(box(-0.2, 0.2, 0.8, 0.94, -0.78, 0.02), BL);                                                           // seat
+    for (const z of [0.72, -0.72]) { t([-0.5, 0.86, z - 0.22], [-0.5, 0.86, z + 0.22], 0.02); t([0.5, 0.86, z - 0.22], [0.5, 0.86, z + 0.22], 0.02); t([-0.5, 0.86, z], [0.5, 0.86, z], 0.02); }  // racks
+    t([0, 0.9, 0.42], [0, 1.12, 0.36], 0.03, BL); t([-0.42, 1.14, 0.34], [0.42, 1.14, 0.34], 0.025, BL);         // bars
+    for (const s of [-1, 1]) { t([s * 0.36, 1.14, 0.34], [s * 0.46, 1.14, 0.34], 0.035, dark); add(box(s * 0.6 - 0.04, s * 0.6 + 0.04, 0.4, 0.46, -0.6, 0.6), 0x2a2c30); }  // grips, footrests
+    add(box(-0.32, 0.32, 0.3, 0.36, 0.9, 1.12), 0x2a2c30);                                                     // bumper
+    for (const s of [-1, 1]) L(new THREE.BoxGeometry(0.14, 0.08, 0.04), head, s * 0.26, 0.76, 1.03);
+    L(new THREE.BoxGeometry(0.16, 0.06, 0.03), tail, 0, 0.72, -1.05);
+  } else if (style === 'utv') {
+    add(box(-0.76, 0.76, 0.42, 0.56, -1.4, 1.45), 0x2a2c30);                                                   // floor
+    add(shape((sx, sy, sz) => [sx * (sy > 0 ? 0.66 : 0.74), sy < 0 ? 0.56 : sz > 0 ? 0.88 : 1.0, sz < 0 ? 0.75 : sy > 0 ? 1.45 : 1.62]), color);   // hood
+    add(box(-0.74, 0.74, 0.56, 0.92, -1.55, -0.78), color);                                                    // bed sides
+    add(box(-0.66, 0.66, 0.84, 0.88, -1.5, -0.82), BL);                                                        // bed floor
+    for (const s of [-1, 1]) {
+      add(box(s * 0.72, s * 0.78, 0.56, 0.86, -0.75, 0.75), dark);                                             // half doors
+      add(box(s * 0.32 - 0.22, s * 0.32 + 0.22, 0.56, 0.68, -0.5, 0.15), BL);                                  // seat base
+      add(box(s * 0.32 - 0.22, s * 0.32 + 0.22, 0.68, 1.32, -0.56, -0.46), BL);                                // seat back
+      t([s * 0.7, 0.9, 0.72], [s * 0.62, 1.96, 0.3]); t([s * 0.62, 1.96, 0.3], [s * 0.62, 1.96, -0.68]); t([s * 0.62, 1.96, -0.68], [s * 0.72, 0.9, -0.8]);
+    }
+    t([-0.62, 1.96, 0.3], [0.62, 1.96, 0.3]); t([-0.62, 1.96, -0.68], [0.62, 1.96, -0.68]); t([-0.7, 1.2, -0.75], [0.7, 1.2, -0.75]);
+    add(box(-0.66, 0.66, 1.98, 2.02, -0.7, 0.32), dark);                                                       // roof
+    t([0.32, 0.86, 0.75], [0.32, 1.12, 0.45], 0.025, BL);
+    B.add(new THREE.TorusGeometry(0.17, 0.025, 4, 12), mat(0.32, 1.14, 0.42, 0, 1, 1, 1, -0.9), new THREE.Color(BL));   // wheel
+    add(box(-0.72, 0.72, 0.42, 0.62, 1.55, 1.7), 0x2a2c30);                                                    // bumper
+    L(new THREE.BoxGeometry(1.0, 0.08, 0.06), head, 0, 2.06, 0.3);                                             // light bar
+    for (const s of [-1, 1]) { L(new THREE.BoxGeometry(0.2, 0.08, 0.04), head, s * 0.48, 0.86, 1.6); L(new THREE.BoxGeometry(0.1, 0.12, 0.03), tail, s * 0.62, 0.82, -1.56); }
+  } else {   // rock crawler: open-top 4x4, big tyres, roll bars, 4 seats
+    add(box(-0.86, 0.86, 0.8, 1.46, -1.6, 0.98), color);                                                       // tub
+    add(box(-0.87, 0.87, 0.8, 0.95, -1.6, 0.98), dark);
+    add(box(-0.82, 0.82, 0.8, 1.42, 0.98, 2.05), color);                                                       // hood
+    add(box(-0.66, 0.66, 0.86, 1.36, 2.05, 2.09), BL);                                                         // grille
+    for (let i = 0; i < 7; i++) add(box(-0.5 + i * 0.165 - 0.04, -0.5 + i * 0.165 + 0.04, 0.92, 1.3, 2.09, 2.11), 0x3a3c3f);   // slots
+    add(box(-0.95, 0.95, 0.6, 0.82, 2.0, 2.25), BL); add(box(-0.3, 0.3, 0.7, 0.88, 2.25, 2.4), 0x3a3c3f);   // bumper + winch
+    add(box(-0.95, 0.95, 0.6, 0.82, -1.75, -1.55), BL);
+    for (const s of [-1, 1]) for (const az of [P.axle, -P.axle]) add(box(s * 0.86 - (s > 0 ? 0 : 0.2), s * 0.86 + (s > 0 ? 0.2 : 0), 1.3, 1.38, az - 0.6, az + 0.6), BL);   // flat flares
+    for (const s of [-1, 1]) {
+      t([s * 0.82, 1.42, 0.95], [s * 0.8, 2.15, 0.9], 0.04, BL);                                               // windshield frame
+      t([s * 0.8, 1.46, -0.25], [s * 0.8, 2.2, -0.25], 0.045); t([s * 0.8, 2.2, -0.25], [s * 0.8, 2.15, 0.9], 0.045); t([s * 0.8, 2.2, -0.25], [s * 0.8, 1.46, -1.5], 0.045);
+      for (const z of [0.05, -0.85]) { add(box(s * 0.4 - 0.25, s * 0.4 + 0.25, 0.9, 1.02, z - 0.32, z + 0.26), BL); add(box(s * 0.4 - 0.25, s * 0.4 + 0.25, 1.02, 1.6, z - 0.36, z - 0.28), BL); }
+    }
+    t([-0.8, 2.15, 0.9], [0.8, 2.15, 0.9], 0.04, BL); t([-0.8, 2.2, -0.25], [0.8, 2.2, -0.25], 0.045);
+    B.add(new THREE.BoxGeometry(1.56, 0.68, 0.02), mat(0, 1.8, 0.93), new THREE.Color(0x1b2630));               // windshield
+    B.add(new THREE.CylinderGeometry(0.5, 0.5, 0.3, 12).rotateX(Math.PI / 2), mat(0, 1.3, -1.78), new THREE.Color(0x19191a));   // spare
+    t([0.4, 1.3, 0.75], [0.4, 1.5, 0.5], 0.025, BL);
+    B.add(new THREE.TorusGeometry(0.18, 0.025, 4, 12), mat(0.4, 1.52, 0.47, 0, 1, 1, 1, -0.9), new THREE.Color(BL));
+    for (const s of [-1, 1]) { L(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 10).rotateX(Math.PI / 2), head, s * 0.62, 1.16, 2.1); L(new THREE.BoxGeometry(0.1, 0.18, 0.03), tail, s * 0.8, 1.2, -1.62); }
+    L(new THREE.BoxGeometry(1.2, 0.08, 0.06), head, 0, 2.27, -0.2);
+  }
+  const mesh = new THREE.Mesh(B.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); mesh.castShadow = true; body.add(mesh);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.5, 7), new THREE.MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.85 }));
+  flame.rotation.x = -Math.PI / 2; flame.position.set(0.3, 0.55, style === 'atv' ? -1.15 : style === 'utv' ? -1.7 : -1.95); flame.visible = false; body.add(flame);
+  const wgeo = knobbyWheel(P.R, P.w, P.rim), wmat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), wheels = [];
+  for (const [x, z] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+    const steer = new THREE.Group(); steer.position.set(x * P.track, P.R, z * P.axle);
+    const spin = new THREE.Mesh(wgeo, wmat); spin.castShadow = true; if (x < 0) spin.scale.x = -1;
+    steer.add(spin); root.add(steer);
+    wheels.push({ steer, spin, x: x * P.track, z: z * P.axle, front: z > 0, comp: 0 });
+  }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(P.track * 2 + 0.5, P.axle * 2 + P.R * 2 + 0.4), new THREE.MeshBasicMaterial({ color: 0, transparent: true, opacity: 0.28, depthWrite: false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.set(0, 0.06, 0); root.add(shadow);
+  return { root, body, wheels, head, tail, flame, shadow, R: P.R };
+}
+function buildDirtBike(color = 0xe04a2a) {
+  const R = 0.4, wb = 0.7, B = new GeoBuilder(), dark = 0x2a2a2e;
+  const add = (geo, c, m = I) => B.add(geo, m, new THREE.Color(c));
+  tube(B, [0, 0.5, -0.05], [0, 0.98, 0.42], 0.04, 0x3a3c3f); tube(B, [0, 0.5, -0.05], [0, 0.9, -0.3], 0.035, 0x3a3c3f);   // frame
+  for (const sx of [-1, 1]) tube(B, [sx * 0.06, 0.5, -0.1], [sx * 0.07, R, -wb], 0.03, 0x9aa0a6);                          // swingarm
+  add(box(-0.13, 0.13, 0.34, 0.64, -0.2, 0.22), 0x4a4c50);                                                                // engine
+  add(shape((sx, sy, sz) => [sx * (sy > 0 ? 0.12 : 0.16), sy < 0 ? 0.82 : 1.02, sz < 0 ? -0.05 : 0.42]), color);          // tank
+  add(box(-0.1, 0.1, 0.96, 1.04, -0.62, 0.02), 0x1d1d20);                                                                 // seat
+  add(shape((sx, sy, sz) => [sx * 0.12, sy < 0 ? 0.88 : 0.98, sz < 0 ? -0.92 : -0.55]), color);                           // rear fender
+  for (const sx of [-1, 1]) add(box(sx * 0.12, sx * 0.17, 0.6, 0.92, -0.2, 0.28), color);                                  // side plastics
+  tube(B, [0.14, 0.4, 0.15], [0.16, 0.62, -0.55], 0.04, 0x8a8e94); tube(B, [0.16, 0.62, -0.55], [0.16, 0.72, -0.8], 0.05, 0x6a6d70);   // pipe
+  add(box(-0.05, 0.05, 0.62, 0.78, -0.25, -0.12), 0xf0c33c);                                                              // shock spring
+  const M = finishModel(B);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.35, 7), new THREE.MeshBasicMaterial({ color: 0xffa23a, transparent: true, opacity: 0.85 }));
+  flame.rotation.x = -Math.PI / 2; flame.position.set(0.16, 0.72, -0.98); flame.visible = false; M.body.add(flame); M.flame = flame;
+  const steer = new THREE.Group(); steer.position.set(0, 0.98, 0.46);
+  const F = new GeoBuilder();
+  for (const sx of [-1, 1]) tube(F, [sx * 0.07, 0.05, 0], [sx * 0.07, R - 0.98, wb - 0.46], 0.035, 0xd8d8dc);               // forks
+  tube(F, [-0.38, 0.2, -0.04], [0.38, 0.2, -0.04], 0.022, 0x1d1d20); for (const sx of [-1, 1]) tube(F, [sx * 0.28, 0.2, -0.04], [sx * 0.4, 0.2, -0.04], 0.032, color);
+  F.add(new THREE.BoxGeometry(0.26, 0.2, 0.03), mat(0, 0.0, 0.06), new THREE.Color(0xf2efe6));                            // number plate
+  F.add(shape((sx, sy, sz) => [sx * 0.1, sy < 0 ? R - 0.98 + R + 0.04 : R - 0.98 + R + 0.1, wb - 0.46 + (sz < 0 ? -0.15 : 0.3)]), I, new THREE.Color(color));   // front fender
+  steer.add(new THREE.Mesh(F.build(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })));
+  M.body.add(steer);
+  const fw = bikeWheel(R, true, dark); fw.position.set(0, R - 0.98, wb - 0.46); steer.add(fw);
+  const rw = bikeWheel(R, true, dark); rw.position.set(0, R, -wb); M.body.add(rw);
+  M.wheels = [{ steer, spin: fw, x: 0, z: wb, front: true, onBody: true }, { steer: null, spin: rw, x: 0, z: -wb, front: false, onBody: true }];
+  M.R = R; M.shadow.scale.set(0.8, 2.4, 1);
+  return M;
+}
+
 // ------------------------------------------------------------------ bike sounds: tyre hum, freewheel clicks, bell
 class BikeAudio {
   constructor(hud) { this.hud = hud; this.on = false; this.clickT = 0; }
@@ -465,13 +591,44 @@ export const SPECS = {
     keys: [['W', 'S', 'kick · brake'], ['A', 'D', 'steer'], ['Space', 'hop'], ['Shift', 'kick hard'], ['F', 'bell'], ['E', 'hop off']], touch: { jump: '⤒', atk: '🔔', boost: '⚡' }, meter: 'KICK',
   },
 };
+const motorKeys = [['W', 'S', 'gas · brake'], ['A', 'D', 'steer'], ['Space', 'drift'], ['Shift', 'boost'], ['F', 'horn'], ['E', 'get out']];
+Object.assign(SPECS, {
+  dirtbike: {
+    kind: 'bike', motor: true, climbH: 0.95, name: 'dirt bike', K: (size) => clamp(size / 0.93, 0.85, 1.35) * 1.25, build: (o) => buildDirtBike(o.color), wheelbase: 0.7, track: 0, R: 0.4,
+    tune: { accel: 22, brake: 34, reverse: 3, top: 30, topDirt: 30, topBoost: 40, boostAccel: 16, grip: 12, gripDirt: 12.5, turn: 2.7, climb: 0.45, mph: 1.6, hop: 11 },
+    seat: { x: 0, y: 1.0, z: -0.25 }, cam: { dist: 9.5, focus: 1.4 }, collide: { offs: [0.6, -0.6], r: [0.34, 0.34] }, door: 0.8, getOut: 99,
+    prompt: 'Hop on your dirt bike', sub: 'Space jumps · A/D in the air spins', arrive: 'Your dirt bike roars up! BRAAAP!',
+    keys: [['W', 'S', 'gas · brake'], ['A', 'D', 'steer'], ['Space', 'jump'], ['Shift', 'boost'], ['F', 'horn'], ['E', 'hop off']], touch: { jump: '⤒', atk: '📯', boost: '🔥' }, meter: 'BOOST',
+  },
+  atv: {
+    kind: 'truck', name: 'ATV', K: () => FOUR.atv.K, build: (o) => buildFour('atv', o.color ?? 0x3f8f5a), wheelbase: FOUR.atv.axle, track: FOUR.atv.track, R: FOUR.atv.R, climbH: 1.7,
+    tune: { accel: 26, brake: 40, reverse: 8, top: 36, topDirt: 35, topBoost: 46, boostAccel: 22, grip: 10, gripDirt: 9, gripDrift: 1.6, turn: 2.6, climb: 0.5, mph: 1.6 },
+    seat: { x: 0, y: 0.94, z: -0.28 }, seats: [[0, -0.72]], light: [0, 0.8, 1.05], cam: { dist: 9.5, focus: 1.7 }, collide: { offs: [0.7, -0.7], r: [0.62, 0.62] }, door: 0.95, getOut: 8,
+    prompt: 'Hop on your ATV', sub: 'four-wheel off-road', arrive: 'Your ATV rumbles up.', keys: motorKeys, touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
+  },
+  utv: {
+    kind: 'truck', name: 'side-by-side', K: () => FOUR.utv.K, build: (o) => buildFour('utv', o.color ?? 0xe0a020), wheelbase: FOUR.utv.axle, track: FOUR.utv.track, R: FOUR.utv.R, climbH: 1.8,
+    tune: { accel: 30, brake: 46, reverse: 12, top: 46, topDirt: 46, topBoost: 60, boostAccel: 28, grip: 9.5, gripDirt: 9.5, gripDrift: 1.4, turn: 2.4, climb: 0.42, mph: 1.7 },
+    seat: { x: 0.32, y: 0.7, z: -0.18 }, seats: [[-0.32, -0.18]], light: [0, 2.0, 0.4], cam: { dist: 11, focus: 2.0 }, collide: { offs: [1.0, -1.0, 0], r: [0.82, 0.82, 0.8] }, door: 1.3, getOut: 6, fells: true,
+    prompt: 'Get in your side-by-side', sub: 'roll cage · 2 seats', arrive: 'Your side-by-side slides up.', keys: motorKeys, touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
+  },
+  crawler: {
+    kind: 'truck', name: 'rock crawler', K: () => FOUR.crawler.K, build: (o) => buildFour('crawler', o.color ?? 0x3aa8a8), wheelbase: FOUR.crawler.axle, track: FOUR.crawler.track, R: FOUR.crawler.R, climbH: 2.4,
+    tune: { accel: 28, brake: 50, reverse: 14, top: 44, topDirt: 44, topBoost: 56, boostAccel: 24, grip: 10, gripDirt: 11, gripDrift: 1.5, turn: 2.2, climb: 0.25, mph: 1.6 },
+    seat: { x: 0.4, y: 1.02, z: 0.0 }, seats: [[-0.4, 0.0], [0.4, -0.88], [-0.4, -0.88]], light: [0, 1.4, 2.1], cam: { dist: 12.5, focus: 2.3 }, collide: { offs: [1.3, -1.3, 0], r: [1.0, 1.0, 0.98] }, door: 1.45, getOut: 6, fells: true,
+    prompt: 'Get in your rock crawler', sub: 'climbs anything · 4 seats', arrive: 'Your rock crawler crunches up.', keys: motorKeys, touch: { jump: '↯', atk: '📯', boost: '🔥' }, meter: 'BOOST',
+  },
+});
+SPECS.tacoma.seats = [[-0.43, 0.18], [-0.45, -0.42], [0.45, -0.42], [0, -0.42]];
+SPECS.tacoma.light = [0, 1.3, 2.6];
+
 const GEARS = [0, 13, 25, 37, 50, 64, 999];
 const PAINTS = [0x3f7fd0, 0xc8463a, 0x3f8f5a, 0xe0a020, 0x8a5ad8, 0xe06aa0, 0x3aa8a8, 0xe06a2a, 0x2a2e3a, 0xf2efe6];
 const GRAVITY = 30;
 
 class Ride {
   constructor(g, id, opts = {}) {
-    this.g = g; this.id = id; this.spec = SPECS[id];
+    this.g = g; this.id = id; this.up = opts.up || 0; this.spec = tuned(SPECS[id], this.up);
     this.K = this.spec.K(opts.size || 1);
     this.m = this.spec.build(opts);
     this.m.root.scale.setScalar(this.K);
@@ -483,23 +640,25 @@ class Ride {
     this.crank = 0; this.kick = 0; this.spin = 0;
     if (this.spec.kind === 'truck') {
       this.headLight = new THREE.SpotLight(0xfff2d6, 0, 70, 0.55, 0.5, 1.2);
-      this.headLight.position.set(0, 1.3, 2.6); this.headLight.target.position.set(0, 0, 18);
+      const [lx, ly, lz] = this.spec.light || [0, 1.3, 2.6];
+      this.headLight.position.set(lx, ly, lz); this.headLight.target.position.set(0, 0, lz + 16);
       this.m.body.add(this.headLight, this.headLight.target);
     }
   }
   get two() { return this.spec.kind !== 'truck'; }
+  get pedal() { return this.two && !this.spec.motor; }   // legs, not a motor: sprints use your stamina
   // ground under a wheel: terrain, docks, and the tops of things you're above (roofs, rocks) or small enough to
   // roll over (a Tacoma climbs knee-high rocks; bikes only hop little ones)
-  get climb() { return this.spec.kind === 'truck' ? 0.85 : 0.3; }
-  groundAt(x, z) { const col = this.g.colliders; return Math.max(this.g.terrain.heightAt(x, z), col.platformHeight(x, z), col.surfaceAt(x, z, this.pos.y, this.climb)); }
+  get climb() { return this.spec.climbH ?? (this.spec.kind === 'truck' ? 1.6 : this.spec.motor ? 0.6 : 0.35); }
+  groundAt(x, z, land = false) { const col = this.g.colliders, h = Math.max(this.g.terrain.heightAt(x, z), col.platformHeight(x, z)); return land ? h : Math.max(h, col.surfaceAt(x, z, this.pos.y, this.climb)); }
   wheelPts() {
     const S = this.spec, K = this.K;
     return S.kind === 'truck' ? [[1, 1], [-1, 1], [1, -1], [-1, -1]].map(([sx, sz]) => [sx * S.track * K, sz * S.wheelbase * K]) : [[0, S.wheelbase * K], [0, -S.wheelbase * K]];
   }
-  smoothGround() {
+  smoothGround(land = false) {
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw), lx = fz, lz = -fx;
-    let h = this.groundAt(this.pos.x, this.pos.z), n = 1;
-    for (const [x, z] of this.wheelPts()) { h += this.groundAt(this.pos.x + lx * x + fx * z, this.pos.z + lz * x + fz * z); n++; }
+    let h = this.groundAt(this.pos.x, this.pos.z, land), n = 1;
+    for (const [x, z] of this.wheelPts()) { h += this.groundAt(this.pos.x + lx * x + fx * z, this.pos.z + lz * x + fz * z, land); n++; }
     return h / n;
   }
   place(x, z, yaw) {
@@ -507,7 +666,7 @@ class Ride {
     this.g.colliders.resolve(p, (this.two ? 0.5 : 1.4) * this.K);
     this.pos.set(p.x, 0, p.z);
     this.yaw = yaw; this.v.set(0, 0, 0); this.vy = 0; this.yawRate = 0; this.steer = 0;
-    this.pos.y = this.smoothGround(); this._sgPrev = this.pos.y; this.grounded = true;
+    this.pos.y = this.smoothGround(); this._sgPrev = this.smoothGround(true); this.grounded = true;
     Object.assign(this.susp, { y: this.two ? 0.15 : 0.4, vy: 0, p: 0, vp: 0, r: 0, vr: 0 });
     this.pose(0.016, null, true, true);
   }
@@ -532,7 +691,7 @@ class Ride {
     // boost (truck) / sprint (bikes, uses the walking stamina so it shows on the same bar)
     const c = g.controller;
     let boosting = false;
-    if (two) {
+    if (this.pedal) {
       if (c.exhausted && c.stamina > 0.3) c.exhausted = false;
       boosting = inp.boost && inp.thr > 0 && !c.exhausted && c.stamina > 0 && this.grounded;
       if (boosting) c.stamina = Math.max(0, c.stamina - dt / 6); else c.stamina = Math.min(1, c.stamina + dt / 5);
@@ -577,7 +736,7 @@ class Ride {
     }
     // truck boost meter / drift scoring
     this.drift = !two && Math.abs(vR) > 3.2 && this.grounded ? Math.min(1, this.drift + dt * 3) : Math.max(0, this.drift - dt * 4);
-    if (!two) {
+    if (!this.pedal) {
       if (boosting) this.boost = Math.max(0, this.boost - dt / 3.2);
       else this.boost = Math.min(1, this.boost + dt / 14 + this.drift * dt * 0.28);
       if (this.drift > 0.5) this.driftCharge += dt; else if (this.driftCharge > 0) { if (this.driftCharge > 1.4) G.pop(this.driftCharge > 3 ? 'MEGA DRIFT!' : 'DRIFT!'); this.driftCharge = 0; }
@@ -595,27 +754,34 @@ class Ride {
       if (!this._deepT || performance.now() - this._deepT > 4000) { this._deepT = performance.now(); G.pop(two ? 'Too deep! (A canoe could do it…)' : 'Too deep for the truck!'); }
     }
     // vertical: ballistic over the ground averaged under the wheels, with extra "downforce" while the tyres touch
-    const gy = this.groundAt(this.pos.x, this.pos.z), sg = this.smoothGround(), speed = Math.hypot(this.v.x, this.v.z);
+    const gy = this.groundAt(this.pos.x, this.pos.z), sg = this.smoothGround(), lsg = this.smoothGround(true), speed = Math.hypot(this.v.x, this.v.z);
     const wasAir = !this.grounded;
     this.vy -= (GRAVITY + (this.grounded ? 34 : 0)) * dt;
     this.pos.y += this.vy * dt;
     let impact = Math.max(0, -this.vy);
     if (this.pos.y <= sg) {
-      const groundRate = (sg - this._sgPrev) / Math.max(dt, 1e-3);
+      // launch speed comes from the LAND only (ramps, hill crests): a rock or a kerb under the wheels lifts the
+      // body smoothly instead of flinging it into the air
+      const groundRate = (lsg - this._sgPrev) / Math.max(dt, 1e-3), bump = sg - lsg > 0.05;
       impact = Math.max(0, groundRate - this.vy);
-      this.pos.y = sg;
-      this.vy = clamp(groundRate, -40, 40);
+      if (bump && wasAir === false && sg - this.pos.y > 0.05) this.pos.y = Math.min(sg, this.pos.y + Math.max(6, speed * 0.55) * dt + 0.02);
+      else this.pos.y = sg;
+      this.vy = bump ? clamp(groundRate, -40, 40) * 0.5 : clamp(groundRate, -40, 40);
+    } else if (this._bump && !wasAir && this.pos.y - sg < (two ? 0.7 : 1.8)) {
+      // rolling down off the back of a rock: the suspension carries you down, you don't get "air"
+      this.pos.y = Math.max(sg, this.pos.y - Math.max(7, speed * 0.6) * dt); this.vy = Math.min(this.vy, 0) * 0.3;
     }
-    this._sgPrev = sg;
+    this._bump = sg - lsg > 0.05 || (this._bump && this.pos.y - sg > 0.05 && !wasAir);
+    this._sgPrev = lsg;
     if (this._hop && this.vy <= 0) this._hop = false;    // past the top of the hop (rolling uphill must not count as still hopping)
-    this.grounded = this.pos.y - sg < (two ? 0.12 : 0.35) && !(this._hop && this.pos.y > sg + 0.01);
+    this.grounded = (this.pos.y - sg < (two ? 0.12 : 0.3) || (this._bump && this.pos.y - sg < (two ? 0.7 : 1.8))) && !(this._hop && this.pos.y > sg + 0.01);
     // touching down (even if we only settled within a hair of the ground) always counts as a landing
     if (wasAir && this.grounded) this.land(impact, G);
     if (this.grounded) { this._hop = false; this.airT = 0; } else this.airT += dt;
     if (this.pos.y < gy - 0.2) this.pos.y = gy - 0.2;
 
     // pedals / kicks follow the wheels
-    if (this.spec.kind === 'bike' && inp.thr > 0) this.crank += Math.max((vF / (0.36 * this.K)) * 0.55, 3) * dt;   // pedals turn while you pedal; still while coasting
+    if (this.pedal && this.spec.kind === 'bike' && inp.thr > 0) this.crank += Math.max((vF / (0.36 * this.K)) * 0.55, 3) * dt;   // pedals turn while you pedal; still while coasting
     if (this.spec.kind === 'scooter') this.kick = inp.thr > 0 && this.grounded ? this.kick + dt * (boosting ? 7 : 5) : 0;
     this.pose(dt, inp, onRoad);
     G.fx(this, dt, inp, speed, onRoad, depth, boosting);
@@ -632,13 +798,13 @@ class Ride {
       const along = sp > 0.5 ? (this.v.x * fx + this.v.z * fz) / sp : 1;
       if (turns > 0.82 && along > 0.5) { G.pop(turns > 1.8 ? '720!!' : '360!'); G.trick(turns > 1.8 ? 2 : 1); }
       else if (turns > 0.38 && along < -0.3) { G.pop('FAKIE 180!'); G.trick(0.5); }
-      else if (this.airT > 0.9) G.pop(this.airT > 1.6 ? `HUGE AIR! ${this.airT.toFixed(1)}s` : `AIR ${this.airT.toFixed(1)}s`);
+      else if (this.airT > 0.9) G.addXP(Math.round(this.airT * 8)), G.pop(this.airT > 1.6 ? `HUGE AIR! ${this.airT.toFixed(1)}s` : `AIR ${this.airT.toFixed(1)}s`);
       if (along < 0.2 && sp > 4 && turns < 0.38) G.pop('Whoa!');
       // a bike rolls where it points
       const keep = Math.max(0, this.v.x * fx + this.v.z * fz) * (along > 0.5 ? 0.95 : 0.5);
       this.v.set(fx * keep, 0, fz * keep);
       this.spin = 0; this.yawRate = 0;
-    } else if (this.airT > 0.7) { G.pop(this.airT > 1.6 ? `HUGE AIR! ${this.airT.toFixed(1)}s` : `AIR ${this.airT.toFixed(1)}s`); this.boost = Math.min(1, this.boost + this.airT * 0.25); }
+    } else if (this.airT > 0.7) { G.addXP(Math.round(this.airT * 8)); G.pop(this.airT > 1.6 ? `HUGE AIR! ${this.airT.toFixed(1)}s` : `AIR ${this.airT.toFixed(1)}s`); this.boost = Math.min(1, this.boost + this.airT * 0.25); }
   }
 
   // nose and tail circles pushed out of buildings/rocks/trees; plants: bushes brush past, the truck knocks trees down
@@ -667,7 +833,8 @@ class Ride {
     const l = Math.hypot(hit.x, hit.z) || 1, nx = hit.x / l, nz = hit.z / l;
     const vn = this.v.x * nx + this.v.z * nz;
     if (vn < 0) {
-      this.v.x -= 1.35 * vn * nx; this.v.z -= 1.35 * vn * nz;
+      const e = 1 + 0.25 * clamp(-vn / 30, 0, 1);   // glance off and slide along it; only a hard hit bounces
+      this.v.x -= e * vn * nx; this.v.z -= e * vn * nz;
       const big = this.two ? 6 : 9;
       if (-vn > big) {
         G.shake = Math.min(1, -vn / (this.two ? 18 : 35));
@@ -675,7 +842,7 @@ class Ride {
         this.g.particles.burst(new THREE.Vector3(this.pos.x - nx, this.pos.y + 0.8, this.pos.z - nz), 0x9a9a9a, 8, 1, 0.5);
         if (-vn > (this.two ? 10 : 22)) G.pop(this.two ? 'Oof!' : 'BONK!');
       }
-      this.yawRate += (Math.random() - 0.5) * Math.min(-vn, 20) * 0.05;
+      this.yawRate += (Math.random() - 0.5) * Math.min(-vn, 20) * 0.015;
     }
   }
 
@@ -696,8 +863,13 @@ class Ride {
     } else {
       const front = (hs[0] + hs[1]) / 2, rear = (hs[2] + hs[3]) / 2, left = (hs[0] + hs[2]) / 2, right = (hs[1] + hs[3]) / 2;
       pitchT = Math.atan2(front - rear, wb * 2); rollT = Math.atan2(left - right, this.spec.track * 2 * K); yT = (front + rear) / 2;
-      if (!this.grounded) { pitchT = clamp(this.vy * 0.012, -0.25, 0.2) + this._airPitch; rollT = this._airRoll; yT = Math.max(yT, 0); }
-      else { this._airPitch = pitchT; this._airRoll = rollT; }
+      if (!this.grounded) {
+        // in the air: start from the takeoff attitude, fade it out over the jump, and as the ground comes up
+        // blend toward the slope you're about to land on, so touchdown is already lined up
+        const above = Math.max(0, -yT), near = clamp(1 - above / 5, 0, 1), fade = Math.exp(-this.airT * 1.6);
+        const airP = clamp(this.vy * 0.008, -0.2, 0.15) + this._airPitch * fade, airR = this._airRoll * fade;
+        pitchT = airP + (pitchT - airP) * near; rollT = airR + (rollT - airR) * near; yT = Math.max(yT, 0);
+      } else { this._airPitch = pitchT; this._airRoll = rollT; }
       if (inp && this.grounded) {
         const vF = this.v.x * fx + this.v.z * fz;
         pitchT += inp.thr * 0.035 - (inp.brk && vF > 2 ? 0.05 : 0);
@@ -750,11 +922,28 @@ export class Garage {
     });
   }
   get driving() { return !!this.cur; }
-  audio() { return this.cur?.two ? this.bikeAudio : this.engine; }
+  audio() { return this.cur?.pedal ? this.bikeAudio : this.engine; }
 
-  // ---------------- who has what
+  // ---------------- who has what: bought (or gifted by a grown-up), or free once your rider level gets there
   unlocks() { return this.g.profile?.unlocks || {}; }
-  has(id) { return !!this.unlocks()[id]; }
+  rider() { return rider(this.g.profile); }
+  level() { return levelOf(this.rider().xp); }
+  has(id) { const r = ride(id); return !!this.unlocks()[id] || (!!r && !r.coins && this.level() >= r.lvl); }
+  stage(id) { return this.rider().up[id] || 0; }
+  // rider XP: riding (off-road double), tricks, air, friends nearby x1.5
+  addXP(n, quiet = true) {
+    const p = this.g.profile; if (!p || !(n > 0)) return;
+    const R = this.rider(), before = levelOf(R.xp);
+    R.xp += n * (this._group ? 1.5 : 1);
+    const after = levelOf(R.xp);
+    if (after > before) {
+      const opens = RIDES.filter((r) => r.lvl > before && r.lvl <= after);
+      this.g.hud.showBanner(`🏁 Rider level ${after}!`, opens.length ? opens.map((r) => `${r.icon} ${r.name} ${r.coins ? `ready to buy (${r.coins} coins)` : 'unlocked!'}`).join(' · ') : 'Keep riding: the next ride is closer');
+      this.g.hud.sfx('fanfare');
+      this.saveRider(true);
+    } else if (!quiet) this.saveRider();
+  }
+  saveRider(now) { if (now || (this._saveT = (this._saveT || 0) + 1) % 10 === 0) this.g.profiles?.update(this.g.profile); }
   usable() { return RIDES.filter((r) => r.built && this.has(r.id)); }
   ride(id) { return this.rides.get(id); }
 
@@ -762,7 +951,7 @@ export class Garage {
     const el = document.createElement('div');
     el.id = 'drive';
     el.innerHTML = `<div class="dr-speed"><b>0</b><span>mph</span></div><div class="dr-gear">P</div>
-      <div class="dr-boost"><i></i><label>BOOST</label></div><div class="dr-radio"></div><div class="dr-keys"></div><div class="dr-pop"></div>`;
+      <div class="dr-boost"><i></i><label>BOOST</label></div><div class="dr-xp"><b>Lv 1</b><span><i></i></span></div><div class="dr-radio"></div><div class="dr-keys"></div><div class="dr-pop"></div>`;
     document.getElementById('hud').appendChild(el);
     const lines = document.createElement('div'); lines.id = 'speedlines'; document.getElementById('hud').appendChild(lines);
     const t = document.getElementById('touch');
@@ -775,34 +964,72 @@ export class Garage {
     };
     hold(boost, 'ShiftLeft');
     car.addEventListener('touchstart', (e) => { e.preventDefault(); if (this.usable().length > 1) this.openGarage(); else dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' })); });
-    return { el, lines, car, speed: el.querySelector('.dr-speed b'), gear: el.querySelector('.dr-gear'), boost: el.querySelector('.dr-boost i'), meter: el.querySelector('.dr-boost label'), keys: el.querySelector('.dr-keys'), pop: el.querySelector('.dr-pop'), radio: el.querySelector('.dr-radio') };
+    return { el, lines, car, speed: el.querySelector('.dr-speed b'), gear: el.querySelector('.dr-gear'), boost: el.querySelector('.dr-boost i'), meter: el.querySelector('.dr-boost label'), keys: el.querySelector('.dr-keys'), pop: el.querySelector('.dr-pop'), radio: el.querySelector('.dr-radio'), xp: el.querySelector('.dr-xp i'), lvl: el.querySelector('.dr-xp b') };
   }
   pop(text) {
     const p = this.hud.pop;
     p.textContent = text; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
   }
   sfx(kind) { if (kind === 'hop') this.g.hud.sfx('blip'); }
-  trick(n) { this.tricks += n; this.g.hud.sfx('coins'); this.g.particles.burst(this.cur.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xffd84a, 14, 1.2, 1); }
+  trick(n) { this.tricks += n; this.addXP(n * 12); this.g.hud.sfx('coins'); this.g.particles.burst(this.cur.pos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xffd84a, 14, 1.2, 1); }
 
   // ---------------- the garage screen (Shift+R, or R when nothing is unlocked yet)
   openGarage() {
-    const g = this.g, first = (g.profile?.name || 'you').split(' ')[0];
+    const g = this.g, R = this.rider(), lv = this.level(), coins = g.player.coins || 0;
+    const lo = LEVELS[lv - 1] || 0, hi = LEVELS[lv] ?? lo, pctTo = hi > lo ? Math.round(((R.xp - lo) / (hi - lo)) * 100) : 100;
+    const mins = (id) => Math.floor((R.t[id] || 0) / 60);
     const rows = RIDES.map((r) => {
-      const got = this.has(r.id), when = got ? new Date(this.unlocks()[r.id]).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '';
-      const btn = got && r.built ? `<button class="go" data-call="${r.id}">${this.cur?.id === r.id ? 'Riding' : 'Ride it'}</button>` : got ? '<em>Unlocked! Being built in the workshop…</em>' : '<em class="lock">🔒 Real-life unlock</em>';
-      const paint = got && r.built && r.id !== 'tacoma' ? `<div class="gr-paint" data-ride="${r.id}">${PAINTS.map((c) => `<button data-c="${c}" style="--c:#${c.toString(16).padStart(6, '0')}" class="${this.colorOf(r.id) === c ? 'on' : ''}" title="Paint it"></button>`).join('')}</div>` : '';
-      return `<div class="gr-row ${got ? 'got' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b> <small>${r.speed}</small><p>${got ? `Unlocked ${when}` : `Unlocks when ${first} ${r.milestone.charAt(0).toLowerCase() + r.milestone.slice(1)}.`}</p>${paint}</div>${btn}</div>`;
+      const got = this.has(r.id), st = this.stage(r.id), ready = lv >= r.lvl;
+      let act;
+      if (got) act = `<button class="go" data-call="${r.id}">${this.cur?.id === r.id ? 'Riding' : 'Ride it'}</button>`;
+      else if (ready) act = `<button class="go buy" data-buy="${r.id}" ${coins < r.coins ? 'disabled' : ''}>🔓 ${r.coins} 🪙</button>`;
+      else act = `<em class="lock">🔒 Rider level ${r.lvl}</em>`;
+      let up = '';
+      if (got && st < 3) {
+        const need = UP_TIME[st + 1], have = R.t[r.id] || 0, cost = upCost(r, st + 1);
+        up = have >= need ? `<button class="gr-up" data-up="${r.id}" ${coins < cost ? 'disabled' : ''}>⬆ ${UP_NAME[st + 1]} upgrade · ${cost} 🪙</button>` : `<small class="gr-uplock">⬆ ${UP_NAME[st + 1]} upgrade after ${Math.ceil((need - have) / 60)} more min on it</small>`;
+      } else if (got) up = '<small class="gr-uplock">⭐ Fully upgraded</small>';
+      const paint = got && r.id !== 'tacoma' ? `<div class="gr-paint" data-ride="${r.id}">${PAINTS.map((c) => `<button data-c="${c}" style="--c:#${c.toString(16).padStart(6, '0')}" class="${this.colorOf(r.id) === c ? 'on' : ''}" title="Paint it"></button>`).join('')}</div>` : '';
+      return `<div class="gr-row ${got ? 'got' : ready ? 'ready' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b> <span class="gr-tier">Tier ${r.tier}${got ? ` · ${UP_NAME[st]}` : ''}</span> <small>${r.speed}</small>
+        <p>${got ? `${mins(r.id)} min ridden${r.seats ? ` · ${r.seats} seats: friends online can ride with you` : ''}` : ready ? (r.coins ? `Ready! ${r.coins} coins to unlock.` : 'Unlocked!') : `Reach rider level ${r.lvl}${r.coins ? `, then ${r.coins} coins` : ''}.`}</p>${up}${paint}</div>${act}</div>`;
     }).join('');
     g.ui.openModal('garage', `<div class="mhead">🏁 Garage<button class="x">✕</button></div><div class="mbody garage">
-      <p class="gr-note">Rides here are unlocked by things you do <b>in real life</b>. When you do one, show a grown-up, and they can unlock it in the 👪 parent area.</p>${rows}
+      <div class="gr-lv"><b>Rider level ${lv}</b><div class="gr-bar"><i style="width:${pctTo}%"></i></div><small>${hi > lo ? `${Math.floor(R.xp - lo)} / ${hi - lo} XP to level ${lv + 1}` : 'Max level!'} · 🪙 ${coins}</small></div>
+      ${g.trails?.html() || ''}
+      <p class="gr-note">Earn rider XP by riding: <b>off-road counts double</b>, tricks and big air count extra, and riding near friends (or with them in your seats) is <b>×1.5</b>. Every level gets you closer to the next ride.</p>${rows}
       ${this.tricks ? `<p class="gr-note">⭐ Tricks landed this trip: <b>${Math.round(this.tricks * 2) / 2}</b></p>` : ''}</div>`);
-    g.ui.modalEl.querySelectorAll('.gr-paint button').forEach((b) => (b.onclick = () => this.paint(b.parentElement.dataset.ride, +b.dataset.c)));
-    g.ui.modalEl.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => {
+    const M = g.ui.modalEl;
+    M.querySelectorAll('.gr-paint button').forEach((b) => (b.onclick = () => this.paint(b.parentElement.dataset.ride, +b.dataset.c)));
+    M.querySelectorAll('[data-buy]').forEach((b) => (b.onclick = () => this.buy(b.dataset.buy)));
+    M.querySelectorAll('[data-up]').forEach((b) => (b.onclick = () => this.upgrade(b.dataset.up)));
+    M.querySelectorAll('[data-trail]').forEach((b) => (b.onclick = () => { g.ui.closeModal(); g.trails.showMe(b.dataset.trail); g.relock?.(); }));
+    M.querySelectorAll('[data-call]').forEach((b) => (b.onclick = () => {
       g.ui.closeModal();
       if (this.cur?.id === b.dataset.call) return g.relock?.();
       if (this.cur && !this.exit(true)) return;
       this.summon(b.dataset.call, true); g.relock?.();
     }));
+  }
+  buy(id) {
+    const g = this.g, r = ride(id), p = g.profile;
+    if (!r || !p || this.has(id) || this.level() < r.lvl || !(r.coins ? g.player.remove('coins', r.coins) : true)) { g.hud.sfx('miss'); return; }
+    (p.unlocks ||= {})[id] = Date.now();
+    g.profiles?.update(p); g.save?.();
+    g.hud.showBanner(`${r.icon} ${r.name} unlocked!`, 'Press R to ride it');
+    g.hud.sfx('fanfare');
+    this.openGarage();
+  }
+  upgrade(id) {
+    const g = this.g, r = ride(id), R = this.rider(), st = this.stage(id);
+    if (!r || st >= 3 || (R.t[id] || 0) < UP_TIME[st + 1] || !g.player.remove('coins', upCost(r, st + 1))) { g.hud.sfx('miss'); return; }
+    R.up[id] = st + 1;
+    this.saveRider(true); g.save?.();
+    const old = this.rides.get(id);
+    if (old && old !== this.cur) { const { x, z } = old.pos, yaw = old.yaw; old.remove(); this.rides.delete(id); this.place(id, x, z, yaw); }
+    else if (old === this.cur) this._repaint = id;
+    g.hud.showBanner(`⬆ ${r.name}: ${UP_NAME[st + 1]}!`, 'Faster, grippier in the dirt, climbs better');
+    g.hud.sfx('fanfare');
+    this.openGarage();
   }
 
   // ---------------- paint (kids pick their bike's colour in the garage)
@@ -825,9 +1052,9 @@ export class Garage {
   ensure(id) {
     let r = this.rides.get(id);
     const size = this.g.character?.size || 1;
-    if (r && Math.abs(r.K - SPECS[id].K(size)) > 0.01) { r.remove(); r = null; this.rides.delete(id); }   // a different rider: resize
+    if (r && (Math.abs(r.K - SPECS[id].K(size)) > 0.01 || r.up !== this.stage(id))) { r.remove(); r = null; this.rides.delete(id); }   // a different rider, or upgraded: rebuild
     if (!r) {
-      r = new Ride(this.g, id, { size, color: this.colorOf(id) });
+      r = new Ride(this.g, id, { size, color: this.colorOf(id), up: this.stage(id) });
       this.rides.set(id, r);
     }
     return r;
@@ -872,7 +1099,7 @@ export class Garage {
     this.hud.meter.textContent = S.meter;
     this.hud.keys.innerHTML = S.keys.map((k) => `<span>${k.slice(0, -1).map((x) => `<b>${x}</b>`).join('')} ${k[k.length - 1]}</span>`).join('');
     this.relabel(S.touch);
-    if (r.two) r.boost = c.stamina;
+    if (r.pedal) r.boost = c.stamina;
     g.hud.sfx('blip');
   }
   exit(quiet = false) {
@@ -962,7 +1189,7 @@ export class Garage {
     // HUD + sound
     const mph = Math.round(Math.abs(vF) * r.spec.tune.mph);
     this.hud.speed.textContent = mph;
-    if (r.two) this.hud.gear.textContent = vF < -0.5 ? 'R' : r.spec.kind === 'scooter' ? '🛴' : '🚲';
+    if (r.pedal) this.hud.gear.textContent = vF < -0.5 ? 'R' : r.spec.kind === 'scooter' ? '🛴' : '🚲';
     else this.hud.gear.textContent = vF < -0.5 ? 'R' : speed < 0.5 && !inp.thr ? 'N' : String(GEARS.findIndex((s, i) => Math.abs(vF) < GEARS[i + 1]) + 1);
     this.hud.boost.style.width = Math.round(r.boost * 100) + '%';
     const st = r.spec.kind === 'truck' ? g.radio?.station : null, rt = st ? `📻 ${st.era} · ${st.name}` : '';
@@ -972,7 +1199,16 @@ export class Garage {
     // speed lines: the truck going flat out, or boosting
     const rush = r.two ? 0 : clamp((speed - 42) / 30, 0, 1) * 0.6 + (boosting ? 0.4 : 0);
     this.hud.lines.style.opacity = rush.toFixed(2);
-    if (r.two) this.bikeAudio.update({ speed, coasting: !inp.thr, rough: onRoad ? 0.2 : 1, dt });
+    // rider XP: a point a second while moving (off-road double); friends riding nearby x1.5
+    if (speed > 2) {
+      const R = this.rider(); R.t[r.id] = (R.t[r.id] || 0) + dt;
+      if ((this._grpT = (this._grpT || 0) - dt) <= 0) { this._grpT = 2; this._group = [...(g.net?.remotes?.values() || [])].some((o) => (o.rideId || o.seat != null) && Math.hypot(o.pos.x - r.pos.x, o.pos.z - r.pos.z) < 60); }
+      this._xpAcc = (this._xpAcc || 0) + dt * (onRoad ? 1 : 2);
+      if (this._xpAcc >= 1) { const n = Math.floor(this._xpAcc); this._xpAcc -= n; this.addXP(n, false); }
+    }
+    this.hud.xp.style.width = ((() => { const R = this.rider(), lv = levelOf(R.xp), lo = LEVELS[lv - 1] || 0, hi = LEVELS[lv] ?? lo + 1; return Math.round(((R.xp - lo) / (hi - lo)) * 100); })()) + '%';
+    this.hud.lvl.textContent = 'Lv ' + this.level();
+    if (r.pedal) this.bikeAudio.update({ speed, coasting: !inp.thr, rough: onRoad ? 0.2 : 1, dt });
     else {
       const gi = Math.max(0, GEARS.findIndex((s, i) => Math.abs(vF) < GEARS[i + 1]));
       const lo = GEARS[gi], hi = Math.min(GEARS[gi + 1], 85);
@@ -1019,7 +1255,7 @@ export class Garage {
     r.dustT -= dt;
     if (r.dustT <= 0 && r.grounded && speed > 6) {
       r.dustT = r.two ? 0.09 : 0.045;
-      const back = new THREE.Vector3(r.pos.x - fx * (r.two ? 0.6 : 2.4) * K + lx * (Math.random() - 0.5) * (r.two ? 0.3 : 1.8), r.pos.y + 0.2, r.pos.z - fz * (r.two ? 0.6 : 2.4) * K + lz * (Math.random() - 0.5) * (r.two ? 0.3 : 1.8));
+      const back = new THREE.Vector3(r.pos.x - fx * (r.two ? 0.6 : r.spec.wheelbase * 1.3) * K + lx * (Math.random() - 0.5) * (r.two ? 0.3 : 1.8), r.pos.y + 0.2, r.pos.z - fz * (r.two ? 0.6 : r.spec.wheelbase * 1.3) * K + lz * (Math.random() - 0.5) * (r.two ? 0.3 : 1.8));
       if (depth > 0.2) g.particles.burst(back, 0xbfe3ff, r.two ? 2 : 3, 0.9, 0.7);
       else if (r.drift > 0.3) g.particles.burst(back, 0xe6e2da, 2, 0.6, 0.35);
       else if (!onRoad && speed > (r.two ? 8 : 14)) g.particles.burst(back, 0xc8b08a, 1, 0.5, 0.3);

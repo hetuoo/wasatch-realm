@@ -1,3 +1,4 @@
+import { levelOf } from '../game/rider.js';
 import { Learner } from '../learn/learner.js';
 import { SUBJECTS, SUBJECT_IDS, SKILLS, skillsOf } from '../learn/curriculum.js';
 import { rankOf } from '../learn/world.js';
@@ -292,14 +293,14 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
 }
 
 function ridesHTML(p) {
-  const U = p.unlocks || {};
+  const U = p.unlocks || {}, R = p.rider || { xp: 0 }, lv = levelOf(R.xp || 0);
   const rows = RIDES.map((r) => {
-    const got = U[r.id];
-    return `<div class="drow ${got ? 'got' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b>${r.built ? '' : ' <small>(the ride itself arrives in a coming update)</small>'}<br><small>${esc(r.milestone)}</small></div>
-      ${got ? `<span class="st done">✔ Unlocked ${new Date(got).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span><button class="ghost" data-relock="${r.id}">Undo</button>` : `<button data-unlock="${r.id}">✔ They did it for real</button>`}</div>`;
+    const got = U[r.id], earned = !got && !r.coins && lv >= r.lvl;
+    return `<div class="drow ${got || earned ? 'got' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b> <small>Tier ${r.tier}</small><br><small>Earned at rider level ${r.lvl}${r.coins ? ` + ${r.coins} coins` : ''}</small></div>
+      ${earned ? '<span class="st done">✔ Earned</span>' : got ? `<span class="st done">✔ Unlocked ${new Date(got).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span><button class="ghost" data-relock="${r.id}">Take back</button>` : `<button data-unlock="${r.id}">🎁 Gift it</button>`}</div>`;
   }).join('');
-  return `<h3 style="margin-top:0">🏁 Rides: unlocked in real life</h3>
-    <p class="dfoot" style="margin-top:0">${p.role === 'parent' ? 'Your own rides. You start with the Tacoma; unlock a bike or scooter too if you ride with the kids.' : `When ${esc(p.name)} does one of these for real, confirm it here and the ride shows up in their garage (R or Shift+R in the game). Nothing can be bought.`}</p>
+  return `<h3 style="margin-top:0">🏁 Rides: earned by riding</h3>
+    <p class="dfoot" style="margin-top:0">${esc(p.name)} is <b>rider level ${lv}</b> (${Math.floor(R.xp || 0)} XP). Rides are earned by riding: off-road, tricks and riding with friends earn faster, and motor rides cost coins too. You can gift one here to skip the grind (a reward for something done in real life, say).</p>
     <div class="drides">${rows}</div>`;
 }
 

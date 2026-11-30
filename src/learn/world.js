@@ -311,7 +311,19 @@ export class LearnWorld {
     }
     let i = 0;
     const stopVoice = () => { if (g.voice.speaking) g.voice.stop(); };
-    const go = (d) => { const n = i + d; stopVoice(); if (n < 0) return; if (n >= pages.length) { ui.closeModal(); return; } i = n; g.hud.sfx?.('page'); render(); };
+    // reading to the end counts, just like the questions do for kids: a Codex page the first time, and quests that
+    // ask you to read a marker move on
+    const finish = () => {
+      ui.closeModal();
+      if (!this.L.s.codex.includes(p.id)) {
+        this.L.s.codex.push(p.id);
+        g.player.add('coins', 20);
+        g.hud.chat(`New page in your Codex: "${p.title}". (+20 coins)`, 'quest');
+        g.hud.showBanner('📜 Codex page found', p.title);
+      }
+      emit('lore', { id: p.id });
+    };
+    const go = (d) => { const n = i + d; stopVoice(); if (n < 0) return; if (n >= pages.length) { finish(); return; } i = n; g.hud.sfx?.('page'); render(); };
     const render = () => {
       const last = i === pages.length - 1, many = pages.length > 1;
       ui.openModal('sign', `<div class="mhead"><span>${icon} ${esc(p.title)} <small class="sign-kind">${kind}${many ? ` · page ${i + 1} of ${pages.length}` : ''}</small></span><button class="x" title="Close (Esc)">✕</button></div>
@@ -385,7 +397,7 @@ export class LearnWorld {
     if (this.g.adventure) {   // grown-up adventurers: read the story itself (no questions, no school)
       for (const s of this.stones) {
         const d = Math.hypot(s.x - px, s.z - pz);
-        if (d < 3.2) out.push({ d: d - 1.2, label: `Read: ${s.passage.title}`, run: () => this.readPlain(s) });
+        if (d < 3.2) out.push({ d: d - 1.2, label: `Read: ${s.passage.title}${this.L.s.codex.includes(s.passage.id) ? ' ✔' : ' ✨'}`, run: () => this.readPlain(s) });
       }
       return;
     }

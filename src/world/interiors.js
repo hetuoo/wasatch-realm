@@ -157,7 +157,8 @@ export class Interiors {
     const wood = h.style === 'cabin' || h.style === 'shack';
     const wallC = wood ? C(0x9a6a42) : h.style === 'stone' ? C(0xb8b0a2) : h.wallC.clone().lerp(CREAM, 0.35);
     // floor: planks across the room
-    for (let z = -D / 2, i = 0; z < D / 2; z += 0.42, i++) box(0, -0.05, z + 0.21, W, 0.1, 0.4, PLANK[(i * 7 + (i >> 1)) % 3]);
+    if (h.floorC) box(0, -0.05, 0, W, 0.1, D, h.floorC);   // one-piece floor (carpet)
+    else for (let z = -D / 2, i = 0; z < D / 2; z += 0.42, i++) box(0, -0.05, z + 0.21, W, 0.1, 0.4, PLANK[(i * 7 + (i >> 1)) % 3]);
     // walls: four separate meshes (back, front, left, right) so the one between the camera and you can fade out,
     // dollhouse style. Each carries its own wainscot, skirting, windows and (front) the door.
     const WB = [0, 1, 2, 3].map(() => new GeoBuilder()), WP = [0, 1, 2, 3].map(() => new GeoBuilder()), WS = [0, 1, 2, 3].map(() => new GeoBuilder());

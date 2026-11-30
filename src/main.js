@@ -152,7 +152,10 @@ async function boot() {
   // so towns look lived-in instead of every pane blazing the same orange
   townMats.glow.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float h = fract(sin(dot(vColor, vec3(127.1, 311.7, 74.7)) * 1000.0) * 43758.5453);
+        // one random value per window: hash its colour rounded to whole 0-255 steps (hashing the raw interpolated
+        // colour gave every pixel a different value, which looked like TV static)
+        vec3 qc = floor(vColor * 255.0 + 0.5);
+        float h = fract(sin(dot(qc, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
         totalEmissiveRadiance *= 0.6 + 0.5 * h;
         totalEmissiveRadiance *= mix(vec3(1.0), vec3(1.0, 0.8, 0.6), step(0.75, h));   // some warmer, firelit`);
   };

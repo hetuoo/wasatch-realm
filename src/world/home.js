@@ -364,7 +364,7 @@ export function buildHome(B, scene) {
   const main = { x, z, ry, w: (W1 - W0) * K, d: (Z1 - Z0) * K, doorZ: Z1 * K, y: y + F * K, K, stories: 1, style: 'plaster', wallC: STUCCO, trim: TRIM, seed: 1847, custom: mainFloor };
   const bc = out(-1.2, 0);
   const basement = { x: bc.x, z: bc.z, ry: ry + Math.PI, w: (W1 - W0) * K, d: (Z1 - Z0) * K, doorZ: -Z0 * K, y: y + lo * K, K, stories: 1, style: 'plaster', wallC: C(0xe6dccb), trim: TRIM, seed: 1848,
-    custom: basementFloor, roomY: ROOM_Y - 80, label: 'Go into the basement', noLights: true, doorMaxY: y + (lo + 1.2) * K };
+    custom: basementFloor, floorC: C(0xb5aa98), roomY: ROOM_Y - 80, label: 'Go into the basement', noLights: true, doorMaxY: y + (lo + 1.2) * K };
   main.down = basement; basement.up = main;
   main.deckOut = { ...out(3.2, Z0 - 1.3), yaw: ry + Math.PI };
   main.spots = [
@@ -444,7 +444,7 @@ function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fire
 
   // ---- living room: fireplace with the TV above, the sofa, an armchair, a coffee table, bookshelf, family photos
   fireplace(L + 0.36, 0.2, Math.PI / 2);
-  box(L + 0.62, 2.35, 0.2, 0.05, 0.75, 1.3, C(0x111214)); box(L + 0.645, 2.35, 0.2, 0.01, 0.66, 1.2, C(0x1e2a36));
+  box(L + 0.62, 2.35, 0.2, 0.05, 0.75, 1.3, C(0x111214)); box(L + 0.655, 2.35, 0.2, 0.01, 0.66, 1.2, C(0x1e2a36));
   box(-3.3, 0.18, 0.2, 0.95, 0.3, 2.7, SOFA_D); box(-3.3, 0.42, 0.2, 0.9, 0.2, 2.5, SOFA);
   box(-2.88, 0.78, 0.2, 0.22, 0.7, 2.6, SOFA);
   for (const s of [-1, 1]) box(-3.3, 0.6, 0.2 + s * 1.33, 0.95, 0.42, 0.2, SOFA_D);
@@ -492,7 +492,6 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
   const L = -W / 2, R = W / 2, BK = -D / 2, FR = D / 2;
   const CARPET = C(0xb5aa98), SOFA = C(0x5a5f66), SOFA_L = C(0x6c727a), WOODF = C(0x8a6440), WH = C(0xf3f1ea);
   const light = (x, y, z, i = 9, d = 9) => { const l = new THREE.PointLight(0xfff0d8, i, d, 1.6); l.position.set(x, y, z); lights.push(l); };
-  box(0, 0.012, 0, W, 0.02, D, CARPET);
   for (const [x, z] of [[-3.5, -1.5], [3.4, -1.5], [-3.5, 3], [3.4, 3]]) { gl.add(BOX, mat(x, H - 0.02, z, 0, 0.5, 0.02, 0.5), C(0xfff4e0)); light(x, H - 0.6, z, 6, 8); }
 
   // ---- family room: sectional facing the TV on the back (buried) wall
@@ -514,8 +513,8 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
 
   // ---- ping-pong table
   const px = 3.3, pz = -1.6;
-  box(px, 0.74, pz, 2.6, 0.05, 1.45, C(0x2f6f4f)); box(px, 0.768, pz, 2.58, 0.005, 0.03, WH);
-  for (const s of [-1, 1]) box(px + s * 1.28, 0.768, pz, 0.03, 0.005, 1.43, WH);
+  box(px, 0.74, pz, 2.6, 0.05, 1.45, C(0x2f6f4f)); box(px, 0.77, pz, 2.58, 0.006, 0.03, WH);
+  for (const s of [-1, 1]) box(px + s * 1.27, 0.77, pz, 0.03, 0.006, 1.43, WH);
   box(px, 0.84, pz, 0.02, 0.14, 1.55, C(0xe8e8e8));
   for (const sx of [-1.1, 1.1]) for (const sz of [-0.6, 0.6]) box(px + sx, 0.36, pz + sz, 0.06, 0.72, 0.06, C(0x2a2a2a));
   geo(new THREE.CylinderGeometry(0.08, 0.08, 0.02, 8), mat(px - 0.8, 0.78, pz + 0.3), C(0xd8362a)); geo(new THREE.SphereGeometry(0.03, 6, 4), mat(px + 0.4, 0.8, pz - 0.2), C(0xffffff));

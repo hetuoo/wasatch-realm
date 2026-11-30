@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WINTER } from './winter.js';
 import { clamp, smooth } from '../util/noise.js';
 import { MAP_SCALE } from './terrain.js';
 // on the bigger map the mountains are further away in game units: let the haze reach a bit further so they still read
@@ -124,6 +125,7 @@ export class Sky {
     this.cloudU.uCover.value = this.weather;
     const over = smooth(0.5, 0.95, this.weather);      // how overcast (dims the sun)
     this.rain = smooth(0.8, 0.93, this.weather);         // 0 dry .. 1 steady rain
+    this.snowfall = WINTER ? Math.max(this.rain, smooth(0.45, 0.75, this.weather) * 0.55) : 0;   // winter: snow instead, and flurries when it clouds over
 
     // sun path: rises east (+x), sets west, tilted south (+z is south)
     // day 6:00-19:15 (Utah summer-ish), night is the other half of the circle
@@ -172,8 +174,8 @@ export class Sky {
       .add(cb.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.36 / (1 - over * 0.6) * (1 - over * 0.55)));
     cu.uRim.value.copy(u.uSunCol.value).multiplyScalar(smooth(-0.2, 0.05, this.sunDir.y) * (1 - over * 0.7));
     // rain: a box of streaks that follows the player, drawn only while it rains
-    this.rainMesh.visible = this.rain > 0.01;
-    this.rainU.uRain.value = this.rain;
+    this.rainMesh.visible = (WINTER ? this.snowfall : this.rain) > 0.01;
+    this.rainU.uRain.value = WINTER ? this.snowfall : this.rain;
     this.rainU.uFocus.value.copy(focus);
     this.rainU.uCol.value.copy(this.hemi.color).multiplyScalar(0.5 + 0.5 * this.hemi.intensity / 1.7);
   }
@@ -268,22 +270,23 @@ export class Sky {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(base, 3));
     g.setAttribute('tip', new THREE.BufferAttribute(tip, 1));
-    this.rainU = { uTime: this.shared.uTime, uFocus: { value: new THREE.Vector3() }, uRain: { value: 0 }, uCol: { value: new THREE.Color() } };
+    this.rainU = { uTime: this.shared.uTime, uFocus: { value: new THREE.Vector3() }, uRain: { value: 0 }, uCol: { value: new THREE.Color() }, uSnow: { value: WINTER ? 1 : 0 } };
     const m = new THREE.LineSegments(g, new THREE.ShaderMaterial({
       uniforms: this.rainU, transparent: true, depthWrite: false, fog: false,
       vertexShader: `
-        uniform float uTime; uniform vec3 uFocus; attribute float tip; varying float vA;
+        uniform float uTime; uniform vec3 uFocus; uniform float uSnow; attribute float tip; varying float vA;
         void main(){
           vec3 p = position;
           vec3 w;
           w.xz = uFocus.xz + mod(p.xz - uFocus.xz + ${B / 2}.0, ${B}.0) - ${B / 2}.0;
-          w.y = uFocus.y - 8.0 + mod(p.y - uTime * 30.0, ${H}.0);
-          w += vec3(0.25, 1.1, 0.08) * tip;              // streak, slanted by the wind
+          w.y = uFocus.y - 8.0 + mod(p.y - uTime * mix(30.0, 2.6, uSnow), ${H}.0);
+          w.x += sin(uTime * 1.1 + p.y * 0.7) * 0.7 * uSnow; w.z += cos(uTime * 0.9 + p.x * 0.5) * 0.5 * uSnow;   // snowflakes drift
+          w += mix(vec3(0.25, 1.1, 0.08), vec3(0.07, 0.07, 0.05), uSnow) * tip;              // rain: a slanted streak; snow: a fleck
           vA = (1.0 - abs(w.y - uFocus.y - 6.0) / ${H}.0 * 1.6) * (0.5 + 0.5 * tip);
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,
-      fragmentShader: `uniform vec3 uCol; uniform float uRain; varying float vA;
-        void main(){ gl_FragColor = vec4(uCol, clamp(vA, 0.0, 1.0) * 0.42 * uRain); }`,
+      fragmentShader: `uniform vec3 uCol; uniform float uRain; uniform float uSnow; varying float vA;
+        void main(){ gl_FragColor = vec4(mix(uCol, vec3(1.0), uSnow * 0.85), clamp(vA, 0.0, 1.0) * mix(0.42, 0.95, uSnow) * uRain); }`,
     }));
     m.frustumCulled = false;
     m.renderOrder = 3;

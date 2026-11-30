@@ -122,6 +122,37 @@ export const QUESTS = [
     ],
     rewards: { coins: 60, items: { scone: 2 } },
   },
+  // ---- Winter in the Wasatch (December 1 to January 6 only)
+  {
+    id: 'win1', title: 'The Winter Festival', giver: 'ingrid', tier: 'Winter in the Wasatch', path: 'social', requires: ['first_steps'], season: 'winter',
+    offer: ['Snow on the benches, lights on the houses: the Winter Festival is here!', 'Every family celebrates something this time of year, and every holiday has a reason. Help me make the festival calendar?'],
+    accept: 'Here are my calendar pages.',
+    steps: [
+      { type: 'do', activity: 'holidays', npc: 'ingrid', count: 4, say: ['A holiday is a day a lot of people remember something together.'], text: 'Make Ingrid’s holiday calendar' },
+      { type: 'talk', npc: 'ingrid', text: 'Talk to Ingrid', say: ['A perfect calendar! Holidays are how people remember what matters to them.', 'Merchant Hollis has been wrapping gifts all week. I bet he needs a fast rider.'] },
+    ],
+    rewards: { coins: 60, items: { scone: 2 } },
+  },
+  {
+    id: 'win2', title: 'Gifts for the Valley', giver: 'hollis', tier: 'Winter in the Wasatch', path: 'social', requires: ['win1'], season: 'winter',
+    offer: ['Four gifts, four friends, four towns, and they all need to be there before the festival tree is lit.', 'Grab your fastest ride! Delphine in Orem, Abel in Lehi, Ezra in American Fork and Ranger Holloway up in Alpine.'],
+    accept: 'Mind the snow on the benches. Off you go!',
+    steps: [
+      { type: 'talk', npc: 'delphine', text: 'Bring Delphine her gift (Orem)', say: ['For me? Oh, Hollis remembered! Happy festival, rider!'] },
+      { type: 'talk', npc: 'abel', text: 'Bring Abel his gift (Lehi)', say: ['A gift! Every train stops for that. Thank you kindly.'] },
+      { type: 'talk', npc: 'ezra', text: 'Bring Ezra his gift (American Fork)', say: ['Well, I’ll be. Nobody’s brought old Ezra a gift in years. Thank you.'] },
+      { type: 'talk', npc: 'holloway', text: 'Bring Ranger Holloway a gift (Alpine)', say: ['Up the snowy road on a ride! Now that’s dedication. Happy festival!'] },
+      { type: 'talk', npc: 'hollis', text: 'Tell Hollis every gift arrived', say: ['All four? Before the tree is lit? You’re the fastest rider in the valley!', 'Go see Marshal Ostrander. He’s waiting for someone to light the festival tree.'] },
+    ],
+    rewards: { coins: 120 },
+  },
+  {
+    id: 'win3', title: 'Light the Tree', giver: 'ostrander', tier: 'Winter in the Wasatch', path: 'social', requires: ['win2'], season: 'winter',
+    offer: ['The council voted: whoever made the calendar AND brought every gift gets to light the festival tree.', 'That’s you. Ready?'],
+    accept: 'Stand back from the switch... and pull!',
+    steps: [ { type: 'talk', npc: 'ostrander', text: 'Light the festival tree', say: ['Look at that! The whole square is glowing.', 'Happy Winter Festival, from all of Provo. Your rides got some festive paint, too.'] } ],
+    rewards: { coins: 100, flags: { festivePaint: true, treeLit: true } },
+  },
   {
     id: 'wf3', title: 'Off the Map', giver: 'wren', tier: 'Path of Wayfinding', path: 'social', requires: ['wf1'],
     offer: ['A real wayfinder doesn’t need a glowing marker. They read the directions and the map, and they GO.', 'I’ll give you directions. No marker, no Skye leading. Just you, the compass and the map.'],

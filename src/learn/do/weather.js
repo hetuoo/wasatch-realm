@@ -7,6 +7,7 @@ import * as THREE from 'three';
 //   K         1 what's the weather like today? (matches the real sky)   2 how many sunny days this week? (picture graph)
 //             3 which day had the most... (picture graph)
 // Learned as m.measure (reading a scale), m.data (bar / picture graphs), k.weather, k.count.
+import { WINTER } from '../../world/winter.js';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SKY = { sun: '☀️', cloud: '☁️', rain: '🌧️', snow: '❄️' };
@@ -14,19 +15,20 @@ const SKYWORD = { sun: 'Sunny', cloud: 'Cloudy', rain: 'Rainy', snow: 'Snowy' };
 
 // today, from the game's own sky
 function today(g) {
-  const sky = g.sky, wet = sky.rain > 0.3, over = (sky.weather ?? 0) > 0.55;
+  const sky = g.sky, wet = (WINTER ? sky.snowfall : sky.rain) > 0.3, over = (sky.weather ?? 0) > 0.55;
   // Hal's reading is always the noon one (whatever time you check it): warmest of the day, less under cloud and rain
-  const t = Math.round((72 - (wet ? 14 : over ? 7 : 0) + ((Math.floor(Date.now() / 864e5) * 7) % 11) - 5) / 5) * 5;
-  return { t, sky: t <= 32 && wet ? 'snow' : wet ? 'rain' : over ? 'cloud' : 'sun' };
+  const t = Math.round(((WINTER ? 38 : 72) - (wet ? (WINTER ? 8 : 14) : over ? 6 : 0) + ((Math.floor(Date.now() / 864e5) * 7) % 11) - 5) / 5) * 5;   // winter noons: 25-45 °F
+  return { t, sky: wet && (WINTER || t <= 32) ? 'snow' : wet ? 'rain' : over ? 'cloud' : 'sun' };
 }
 // Hal's notebook for the week (kept for a week of real time)
 function week(g) {
   const f = g.player.flags, wk = Math.floor(Date.now() / (7 * 864e5));
-  if (!f.weatherLog || f.weatherLog.wk !== wk) {
-    const days = DAYS.map(() => { const s = ['sun', 'sun', 'cloud', 'rain', 'sun', 'cloud'][Math.floor(Math.random() * 6)]; return { t: 5 * Math.round((45 + Math.random() * 35 - (s === 'rain' ? 8 : 0)) / 5), sky: s }; });
+  if (!f.weatherLog || f.weatherLog.wk !== wk || !!f.weatherLog.w !== WINTER) {
+    const kinds = WINTER ? ['sun', 'cloud', 'snow', 'sun', 'cloud', 'snow'] : ['sun', 'sun', 'cloud', 'rain', 'sun', 'cloud'];
+    const days = DAYS.map(() => { const s = kinds[Math.floor(Math.random() * 6)]; return { t: 5 * Math.round(((WINTER ? 22 : 45) + Math.random() * (WINTER ? 25 : 35) - (s === 'rain' || s === 'snow' ? 6 : 0)) / 5), sky: s }; });
     // no two days the same temperature (so "which was coldest" has one answer)
     const seen = new Set(); for (const d of days) { while (seen.has(d.t)) d.t += 5; seen.add(d.t); }
-    f.weatherLog = { wk, days };
+    f.weatherLog = { wk, days, w: WINTER };
   }
   return f.weatherLog.days;
 }
@@ -142,7 +144,7 @@ function countSunny(days) {
   };
 }
 function mostKind(days) {
-  const kinds = ['sun', 'cloud', 'rain'], counts = kinds.map((k) => days.filter((d) => d.sky === k).length), best = counts.indexOf(Math.max(...counts));
+  const kinds = ['sun', 'cloud', WINTER ? 'snow' : 'rain'], counts = kinds.map((k) => days.filter((d) => d.sky === k).length), best = counts.indexOf(Math.max(...counts));
   const tie = counts.filter((c) => c === counts[best]).length > 1;
   let v = null;
   return {

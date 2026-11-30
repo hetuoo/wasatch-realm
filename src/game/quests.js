@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WINTER } from '../world/winter.js';
 import { QUESTS, PLACES } from '../data/quests.js';
 import { NPCS } from '../data/npcs.js';
 import { TOWNS, PEAKS, SALTAIR } from '../world/towns.js';
@@ -33,7 +34,7 @@ export class Quests {
   curStep(id) { const s = this.state[id]; const q = this.def(id); return s && q ? q.steps[s.step] : null; }
 
   available(npcId) {
-    return this.all().filter((q) => q.giver === npcId && !this.state[q.id] && (q.requires || []).every((r) => this.isDone(r)));
+    return this.all().filter((q) => q.giver === npcId && !this.state[q.id] && (q.requires || []).every((r) => this.isDone(r)) && (!q.season || (q.season === 'winter' && WINTER)));
   }
   activeFrom(npcId) { return this.active().map((id) => this.def(id)).filter((q) => q.giver === npcId); }
 

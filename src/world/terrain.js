@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WINTER, SNOW_LINE } from './winter.js';
 import { fbm, hash2, clamp, smooth } from '../util/noise.js';
 
 // World scale: 1 unit = 32 real meters horizontally at MAP_SCALE 1 (was 40 until 2026-11-28: the map grew 1.25x),
@@ -183,8 +184,9 @@ export class Terrain {
       const rock = n1 > 0.1 ? PAL.rock : n2 > 0 ? PAL.rockDark : PAL.rockWarm;
       base.lerp(rock, rockiness);
       // snow caps
-      const snowLine = 3080 + n2 * 90;
-      if (m > snowLine && slope < 0.55) base.lerp(PAL.snow, smooth(snowLine, snowLine + 80, m));
+      const snowLine = WINTER ? SNOW_LINE + n2 * 120 : 3080 + n2 * 90;
+      if (WINTER && m < snowLine) base.lerp(PAL.grassDry, 0.4);   // winter-brown valley grass
+      if (m > snowLine && slope < (WINTER ? 0.7 : 0.55)) base.lerp(PAL.snow, smooth(snowLine, snowLine + (WINTER ? 140 : 80), m));
     }
     out.multiplyScalar(jitter);
     return out;
@@ -343,7 +345,7 @@ export class Terrain {
       let g = 1;
       if (this.water[k] || this.shore[k] || (this.pit && this.pit[k])) g = 0;   // roads + squares: the grass shader reads the road map
       else if (this.field[k] === 3) g = 0;
-      else g = (1 - smooth(0.45, 0.75, slope)) * (1 - smooth(2900, 3150, m));
+      else g = (1 - smooth(0.45, 0.75, slope)) * (1 - smooth(2900, 3150, m)) * (WINTER ? 1 - smooth(SNOW_LINE - 60, SNOW_LINE + 80, m) : 1);
       data[k * 4] = this.h[k];
       data[k * 4 + 1] = g;
       data[k * 4 + 2] = this.field[k] || (this.lawn[k] === 2 ? 6 : this.lawn[k] ? 5 : 0);   // 5: mowed town lawn, 6: a home's lawn (shorter)

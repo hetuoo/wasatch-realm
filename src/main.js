@@ -37,6 +37,8 @@ import { MUSEUM, COUNCIL } from './learn/do/civics.js';
 import { Trails } from './game/trails.js';
 import { Projects } from './game/projects.js';
 import { autoBackup } from './net/backup.js';
+import { Winter, WINTER } from './world/winter.js';
+import { HOLIDAYS_P } from './learn/do/holidays.js';
 import { planHome, buildHome, waveFlag, homePaved } from './world/home.js';
 import { Profiles, SAVE_PREFIX, renderPicker, renderDashboard, pinGate } from './ui/profiles.js';
 import { openCreator } from './ui/creator.js';
@@ -219,7 +221,7 @@ async function boot() {
   g.SUBJECTS = SUBJECTS;
   g.challenge = new ChallengeUI(g);
   g.counter = new ShopCounter(g);   // learning by doing: the shop counter (learn/do/counter.js)
-  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES, garden: GARDEN, weather: WEATHER, museum: MUSEUM, council: COUNCIL });   // ...and the forge, the orchard, the footbridge
+  g.workshop = new Workshop(g, { forge: FORGE, orchard: ORCHARD, bridge: BRIDGE, runes: RUNES, garden: GARDEN, weather: WEATHER, museum: MUSEUM, council: COUNCIL, holidays: HOLIDAYS_P });   // ...and the forge, the orchard, the footbridge
   g.orchardField = new OrchardField(g);   // the trees you planted for Hal, growing
   g.notes = new Notes(g);   // notes you act on, clue hunts
   g.rescue = new Rescue(g);   // Lost and Found: take a baby animal home (science)
@@ -255,6 +257,7 @@ async function boot() {
   g.trails = new Trails(g);
   for (const ev of ['keydown', 'pointerdown', 'touchstart', 'mousemove']) addEventListener(ev, () => (g._lastInput = performance.now()), { passive: true });
   g.projects = new Projects(g);
+  g.winter = new Winter(g); g.WINTER = WINTER;
   g.team = new Team(g);   // co-op teams (game/team.js)
   g.sparkUI = new SparkUI(g);
   g.pad = new Gamepad(g);
@@ -711,6 +714,7 @@ async function boot() {
     g.gardenBeds.update();
     if (g.started && !g._wxStation) buildStation(g);   // Hal's weather station
     g.projects.update();
+    g.winter.update(dt);
     const p = view;
     veg.update(p.x, p.z);
     terrain.updateLOD(p.x, p.z);

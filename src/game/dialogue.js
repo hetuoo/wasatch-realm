@@ -114,6 +114,7 @@ export class Dialogue {
     // once you've minded Hollis's stall for the quest, you can take another shift any time (it counts as school)
     if (def.id === 'brann' && g.quests.isDone('rk2') && !g.adventure) opts.push({ label: '⚒️ Help at the forge', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'forge', npc, count: 4, ctx: 'forge' }); } });
     if (def.id === 'ingrid' && g.quests.isDone('lo_runes') && !g.adventure) opts.push({ label: '🔮 Open more rune doors', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'runes', npc, count: 4, ctx: 'runes' }); } });
+    if (def.id === 'ingrid' && g.WINTER && g.quests.isDone('win1') && !g.adventure) opts.push({ label: '📅 Work on the holiday calendar', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'holidays', npc, count: 4, ctx: 'holidays' }); } });
     if (def.id === 'ingrid' && g.quests.isDone('mu1') && !g.adventure) opts.push({ label: '🏛️ Hang a museum exhibit', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'museum', npc, count: 3, ctx: 'museum' }); } });
     g.projects?.dialogueOptions(def, opts, () => this.close());
     if (def.id === 'ostrander' && g.quests.isDone('civ1') && !g.adventure) opts.push({ label: '🗳️ Sit on the town council', fn: () => { const npc = this.npc; this.close(); g.workshop.start({ kind: 'council', npc, count: 3, ctx: 'council' }); } });

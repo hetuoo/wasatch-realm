@@ -1544,3 +1544,11 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .rp-subj i { display: block; height: 10px; border-radius: 5px; background: var(--subj); min-width: 2px; } .rp-subj em { font-style: normal; color: #6a5a4a; }
 .rp-tip { background: #eef6ff; border-radius: 8px; padding: 6px 10px; }
 @media (max-width: 640px) { .rp-subj { grid-template-columns: 1fr; } }
+
+/* ---- Ingrid's holiday calendar (learn/do/holidays.js) ---- */
+.ws-panel.ws-holidays { background: linear-gradient(#a8443a, #7a2a24); border-color: #5a1e1a; }
+.hol-big { display: flex; flex-direction: column; align-items: center; font-size: 60px; margin-bottom: 8px; } .hol-big b { font: 900 22px Figtree; }
+.hol-why { display: grid; gap: 8px; } .hol-why button { text-align: left; padding: 10px 14px; border: 3px solid #e0d0b8; border-radius: 12px; background: #fff; font: 700 15px Figtree; cursor: pointer; }
+.hol-why button.on, .hol-pick button.on { border-color: #4a90d9; background: #eef6ff; } .hol-why button.right, .hol-pick button.right { border-color: #4caf50; background: #e8ffe8; }
+.hol-quote { font: italic 700 17px Figtree; text-align: center; margin: 6px 0 12px; }
+.hol-pick { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; } .hol-pick button { width: 150px; padding: 10px; border: 3px solid #e0d0b8; border-radius: 14px; background: #fff; font: 800 13px Figtree; cursor: pointer; display: flex; flex-direction: column; align-items: center; } .hol-pick span { font-size: 36px; }

@@ -623,6 +623,7 @@ SPECS.tacoma.seats = [[-0.43, 0.18], [-0.45, -0.42], [0.45, -0.42], [0, -0.42]];
 SPECS.tacoma.light = [0, 1.3, 2.6];
 
 const GEARS = [0, 13, 25, 37, 50, 64, 999];
+const FESTIVE = [0xd81e2c, 0x1e7a3a, 0xe8c24a, 0xf4f8ff];   // Winter Festival reward (quest win3)
 const PAINTS = [0x3f7fd0, 0xc8463a, 0x3f8f5a, 0xe0a020, 0x8a5ad8, 0xe06aa0, 0x3aa8a8, 0xe06a2a, 0x2a2e3a, 0xf2efe6];
 const GRAVITY = 30;
 
@@ -989,7 +990,7 @@ export class Garage {
         const need = UP_TIME[st + 1], have = R.t[r.id] || 0, cost = upCost(r, st + 1);
         up = have >= need ? `<button class="gr-up" data-up="${r.id}" ${coins < cost ? 'disabled' : ''}>⬆ ${UP_NAME[st + 1]} upgrade · ${cost} 🪙</button>` : `<small class="gr-uplock">⬆ ${UP_NAME[st + 1]} upgrade after ${Math.ceil((need - have) / 60)} more min on it</small>`;
       } else if (got) up = '<small class="gr-uplock">⭐ Fully upgraded</small>';
-      const paint = got && r.id !== 'tacoma' ? `<div class="gr-paint" data-ride="${r.id}">${PAINTS.map((c) => `<button data-c="${c}" style="--c:#${c.toString(16).padStart(6, '0')}" class="${this.colorOf(r.id) === c ? 'on' : ''}" title="Paint it"></button>`).join('')}</div>` : '';
+      const paint = got && r.id !== 'tacoma' ? `<div class="gr-paint" data-ride="${r.id}">${[...PAINTS, ...(g.player.flags.festivePaint ? FESTIVE : [])].map((c) => `<button data-c="${c}" style="--c:#${c.toString(16).padStart(6, '0')}" class="${this.colorOf(r.id) === c ? 'on' : ''}" title="Paint it"></button>`).join('')}</div>` : '';
       return `<div class="gr-row ${got ? 'got' : ready ? 'ready' : ''}"><span class="gr-ic">${r.icon}</span><div><b>${r.name}</b> <span class="gr-tier">Tier ${r.tier}${got ? ` · ${UP_NAME[st]}` : ''}</span> <small>${r.speed}</small>
         <p>${got ? `${mins(r.id)} min ridden${r.seats ? ` · ${r.seats} seats: friends online can ride with you` : ''}` : ready ? (r.coins ? `Ready! ${r.coins} coins to unlock.` : 'Unlocked!') : `Reach rider level ${r.lvl}${r.coins ? `, then ${r.coins} coins` : ''}.`}</p>${up}${paint}</div>${act}</div>`;
     }).join('');

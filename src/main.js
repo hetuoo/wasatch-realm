@@ -686,6 +686,9 @@ async function boot() {
     if (g.garage.driving) g.garage.update(dt);       // the ride drives the camera and the player position
     else if (g.passenger) { g.net.rideAlong(dt); g.garage.update(dt); }   // riding along in someone's truck (online)
     else { g.controller.update(dt); g.garage.update(dt); }
+    // the camera just moved: bring its view matrices up to date NOW, so everything pinned to the 3D world this frame
+    // (name tags, the TV picture, markers) lines up with what gets drawn instead of trailing a frame behind
+    camera.updateMatrixWorld();
     g.trails.update(dt);
     // play time for the parents' weekly report: counted only while someone's actually playing (input in the last minute)
     if (g.learner && !document.hidden && performance.now() - (g._lastInput || -1e9) < 60000) {
@@ -705,7 +708,6 @@ async function boot() {
     g.quests.update(dt, t);
     g.crafting.update(dt, t);
     g.interiors.update(dt, t);
-    g.tv.update();
     g.radio.update(dt);
     g.dialogue.update();
     g.world.update(dt, t);
@@ -743,7 +745,9 @@ async function boot() {
     for (const l of lampLights) l.intensity = night * 7;
 
     g.hud.update(dt, g.controller, g.sky);
+    camera.updateMatrixWorld();   // (anything above may have nudged the camera)
     g.overlay.update(dt);
+    g.tv.update();
     if (g._newRatio) { renderer.setPixelRatio(g._newRatio); renderer.setSize(innerWidth, innerHeight); g.post.setSize(innerWidth, innerHeight); g._newRatio = 0; }
     g.post.render(g.room ? 0 : night);   // indoors is lamplight, not moonlight: no night bloom / wash-out
     g.photo.afterRender(renderer.domElement);

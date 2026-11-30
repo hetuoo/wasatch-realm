@@ -380,8 +380,9 @@ export function buildHome(B, scene) {
 // kick back in a lounge chair on the deck: sit down facing the yard, rest up, enjoy the view
 function relax(I, g, chairs) {
   const C0 = g.controller, P = g.player;
-  let best = chairs[0], bd = Infinity;
-  for (const c of chairs) { const p = hw(c[0], c[1]), d = Math.hypot(p.x - C0.pos.x, p.z - C0.pos.z); if (d < bd) { bd = d; best = c; } }
+  let best = null, bd = Infinity;
+  for (const c of chairs) { const p = hw(c[0], c[1] + 0.12), d = Math.hypot(p.x - C0.pos.x, p.z - C0.pos.z); if (d < bd && !taken(g, p.x, p.z, HOME.deckTop)) { bd = d; best = c; } }
+  if (!best) { g.hud.chat('Both chairs are taken! Grab the next one when someone gets up.', 'dim'); return; }
   const p = hw(best[0], best[1] + 0.12);
   C0.sitAt(p.x, p.z, HOME.ry + Math.PI, 0.3 * K, HOME.deckTop);
   C0.yaw = HOME.ry + Math.PI;
@@ -455,7 +456,7 @@ function mainFloor({ b, gl, WB, WP, box, geo, wbox, win, solid, uses, lamp, fire
   for (let i = 0; i < 3; i++) box(-3.05, 0.8, -0.65 + i * 0.85, 0.15, 0.45, 0.78, C(0x7f8f9c));
   for (const [pz, c] of [[-0.7, 0xc89a3a], [1.1, 0xb8453a]]) box(-3.15, 0.72, pz, 0.12, 0.32, 0.32, C(c), 0.3);
   solid(-3.3, 0.2, 1.0, 2.9);
-  couch(g, room, h, uses, { lx: -3.15, lz: 0.2, dx: -1, dz: 0, lift: 0.52 * K, r: 1.7 });
+  couch(g, room, h, uses, { lx: -3.3, lz: 0.2, r: 2.0, lift: 0.52 * K, seats: [[-3.15, -0.55, -1, 0], [-3.15, 0.2, -1, 0], [-3.15, 0.95, -1, 0]] });
   screens.push({ corners: [[L + 0.66, 2.68, 0.8], [L + 0.66, 2.68, -0.4], [L + 0.66, 2.02, -0.4], [L + 0.66, 2.02, 0.8]] });
   tvUse(g, uses, L + 1.5, 0.2);
   box(-5.3, 0.36, 0.2, 0.75, 0.06, 1.3, WOODF); for (const sx of [-0.3, 0.3]) for (const sz of [-0.55, 0.55]) box(-5.3 + sx, 0.17, 0.2 + sz, 0.06, 0.34, 0.06, C(0x5a3e28));
@@ -514,7 +515,7 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
   geo(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 10), mat(-3.7, 0.37, -0.65), C(0xd8362a));
   solid(-3.5, -0.7, 1.3, 0.7);
   for (const [bx, bz, c] of [[-1.6, -2.2, 0xd8362a], [-1.4, -0.9, 0x3a8ad8], [-5.6, -3.4, 0xf2c94c]]) geo(new THREE.IcosahedronGeometry(0.42, 1), mat(bx, 0.28, bz, bx, 1.1, 0.65, 1.1), C(c));
-  couch(g, room, h, uses, { lx: -3.5, lz: 0.72, dx: 0, dz: -1, lift: 0.53 * K, r: 1.8 });
+  couch(g, room, h, uses, { lx: -3.9, lz: 0.4, r: 2.4, lift: 0.53 * K, seats: [[-4.3, 0.72, 0, -1], [-3.5, 0.72, 0, -1], [-2.7, 0.72, 0, -1], [-5.45, -0.55, 1, 0], [-5.45, 0.15, 1, 0]] });
   screens.push({ corners: [[-4.575, 2.14, BK + 0.112], [-2.425, 2.14, BK + 0.112], [-2.425, 0.96, BK + 0.112], [-4.575, 0.96, BK + 0.112]] });
   tvUse(g, uses, -3.5, BK + 1.3);
   uses.push({ lx: -3.5, lz: -1.6, r: 1.3, label: 'Play a video game', run: () => { g.hud.chat(['🎮 New high score! You do a little victory dance.', '🎮 So close! One more try… okay, maybe two.', '🎮 You beat the boss on the first try. Legendary.'][Math.floor(Math.random() * 3)], 'good'); g.hud.sfx?.('blip'); } });
@@ -558,9 +559,23 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
 }
 
 // a couch you can sit on (until you move): seat point lx/lz in the room, facing local (dx, dz); then the remote
-function couch(g, room, h, uses, { lx, lz, dx, dz, lift, r }) {
+// someone else (online) already sitting there?
+function taken(g, x, z, y) {
+  for (const r of g.net?.remotes?.values?.() || []) if (Math.hypot(r.pos.x - x, r.pos.z - z) < 0.5 && Math.abs(r.pos.y - y) < 2) return true;
+  return false;
+}
+// a couch with several seats side by side: `seats` [lx, lz, dx, dz] (room design units, facing local dx/dz); the
+// prompt is at lx/lz. You take the nearest seat nobody's in, so the family can all sit together.
+function couch(g, room, h, uses, { lx, lz, seats, lift, r }) {
   uses.push({ lx, lz, r, when: () => !g.controller.seat, label: 'Sit on the couch', run: () => {
-    const p = room.dw(h, lx, lz), yaw = h.ry + Math.atan2(dx, dz);
+    const C0 = g.controller, floor = room.cur?.h === h ? g.room.floorY : C0.pos.y;
+    let best = null, bd = Infinity;
+    for (const [sx, sz, dx, dz] of seats) {
+      const p = room.dw(h, sx, sz), d = Math.hypot(p.x - C0.pos.x, p.z - C0.pos.z);
+      if (d < bd && !taken(g, p.x, p.z, floor)) { bd = d; best = { p, yaw: h.ry + Math.atan2(dx, dz) }; }
+    }
+    if (!best) { g.hud.chat('The couch is full! Squeeze in when someone gets up.', 'dim'); return; }
+    const { p, yaw } = best;
     g.controller.sitAt(p.x, p.z, yaw, lift);
     g.controller.yaw = yaw; g.controller.pitch = 0.32;
     g.player.heal(g.player.maxHp);

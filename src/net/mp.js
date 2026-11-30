@@ -205,7 +205,11 @@ class Remote {
     } else {
       const r = this.char.root;
       r.position.copy(this.pos); r.rotation.y = this.yaw;
-      this.char.update(dt, { speed: this.speed, grounded: true, swimming: this.state[4] === 'swim', vy: 0, sprint: this.speed > 9 });
+      // sitting on a couch or a chair (home.js seats): hold the pose at the seat's height until they get up
+      const sit = this.state[4] === 'sitcouch' ? 0.74 : this.state[4] === 'sitchair' ? 0.42 : 0;
+      if (sit && !(this.char.emoteName === 'sit' && this.char.emoteHold)) this.char.emote('sit', { hold: true, lift: sit });
+      else if (!sit && this.char.emoteHold) { this.char.emoteHold = false; this.char.emoteT = Math.min(this.char.emoteT, 0.25); }
+      this.char.update(dt, { speed: sit ? 0 : this.speed, grounded: true, swimming: this.state[4] === 'swim', vy: 0, sprint: this.speed > 9 });
     }
     if (this.bubT > 0 && (this.bubT -= dt) <= 0) this.tag.classList.remove('talk');
   }
@@ -336,7 +340,7 @@ export class Net {
       const parked = R?.truck && R.truck !== ride && rides?.get(R.truck.id) === R.truck ? R.truck : lastR && lastR !== ride ? lastR : null;
       const radioOn = R?.ch >= 0 && R.truck && (R.truck === ride || R.truck === parked);
       const r2 = (v) => Math.round(v * 100) / 100;
-      this.send({ t: 's', ts: Math.round(now * 1000) / 1000, x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.swimming ? 'swim' : 'walk',
+      this.send({ t: 's', ts: Math.round(now * 1000) / 1000, x: P.x, y: P.y, z: P.z, yaw: ride ? ride.yaw ?? c.facing : c.facing, anim: c.seat ? (c.seat.lift > 0.6 ? 'sitcouch' : 'sitchair') : c.swimming ? 'swim' : 'walk',
         ride: ride?.id || null, rc: ride ? g.garage.colorOf(ride.id) ?? undefined : undefined, st: ride ? r2(ride.steer || 0) : undefined,
         pk: parked ? [parked.id, r2(parked.pos.x), r2(parked.pos.y), r2(parked.pos.z), r2(parked.yaw), g.garage.colorOf(parked.id) ?? null] : undefined,
         seat: this.seatCode ?? undefined, rd: radioOn && !g.passenger ? R.ch : undefined, rdp: radioOn && R.truck === parked ? 1 : undefined, tp: tp || undefined });

@@ -171,6 +171,23 @@ what you can do, from the profile (`learn/stage.js` `grownUp(p)`: parent player 
 - Online: position jumps >12 units are flagged as teleports; the server catches up at top speed instead of freezing a
   player who moved too far in one tick (before: anyone who jumped 14-60 units looked frozen to everyone else).
 
+- Family home pass 2 (2026-11-30, world/home.js): no street/sidewalk/fences/front walk; the driveway runs straight
+  out from the garage and continues as a dirt lane to the nearest trail (homePaved(roads), HOME.lane = its length);
+  the mowed yard is an irregular patch (yardE) with a rough-grass ring so it fades into the hills. Deck is walkable
+  (colliders.addPlatform with `step`: only counts from above, so you still walk under it on the patio; stairs and the
+  slide are ramps via `top1`, the climbing wall `alongZ`; the trampoline has `bounce`), railings are `band` colliders
+  (block only at deck height; player passes its feet as resolve()'s 5th arg). E spots on a house: `h.spots`
+  (Sit and relax on the deck chairs, Go inside through the slider). Interiors: `h.custom(ctx)` builds a one-off room
+  (mainFloor / basementFloor in home.js), `h.roomY` (basement at ROOM_Y - 80), `enter(h, spawn)`, `switchTo` (stairs),
+  `exitTo` (slider -> deck), `h.label`, `h.doorMaxY`, `h.noLights` (no holiday lights). Test: tools/flow40-home.mjs.
+- Signs for 16+ (learn/world.js readPlain): a reader window (modal 'sign'): mouse free, paragraphs in big type,
+  Back / Read it to me / Next-Done, keys → Space Enter E next, ← back, Esc close. Any dialogue box on screen now frees
+  the mouse (g.wantsMouse includes g.dialogue.wasOpen) and hideDialogue relocks.
+- Town fixes (2026-11-30): jettied upper floors carry their own window offsets (were buried = "missing upstairs
+  windows") and no longer share the back wall plane (flicker); cabin windows/doors sit outside the logs; trees and
+  boulders never spawn inside a building, well or post (vegetation place(): veg.cleared counts them); night window
+  glow 0.85 (was 1.5). Town screenshots: tools/shots-town.mjs <dir> <Town> [hour] [views].
+
 ## Skye leading (2026-11-28)
 - N is on/off: while she leads or counts down, N stops her (guide.dismiss()); otherwise N leads (Shift+N: something else).
 - Walking/driving clearly elsewhere (30 units further from the target than the closest you got) stops her too.

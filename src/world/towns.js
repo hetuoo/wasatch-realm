@@ -398,10 +398,12 @@ export class TownBuilder {
     } else if (style === 'shack') {
       for (let bx = -w / 2 + 0.4; bx < w / 2; bx += 0.7) b.add(BOX, at(mat(bx, F + wh / 2, d / 2 + 0.03, 0, 0.1, wh, 0.06)), WOOD_D);
     }
-    // jettied upper floor on some old town houses
-    if (stories === 2 && style === 'plaster' && !shop && rng() < 0.5) {
-      walls.add(BOX, at(mat(0, F + SH * 1.5, 0.2, 0, w + 0.35, SH, d + 0.4)), wallC);
-      b.add(BOX, at(mat(0, F + SH + 0.05, 0.2, 0, w + 0.45, 0.24, d + 0.5)), WOOD_D);
+    // jettied upper floor on some old town houses (sticks out 0.4 in front, 0.175 at the sides, 0.04 at the back)
+    const jetty = stories === 2 && style === 'plaster' && !shop && rng() < 0.5;
+    if (jetty) {
+      walls.add(BOX, at(mat(0, F + SH * 1.5, 0.18, 0, w + 0.35, SH, d + 0.44)), wallC);
+      b.add(BOX, at(mat(0, F + SH + 0.05, 0.18, 0, w + 0.45, 0.24, d + 0.54)), WOOD_D);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.add(BOX, at(mat(sx * (w / 2 + 0.175), F + SH * 1.5, 0.18 + sz * (d / 2 + 0.22), 0, 0.28, SH, 0.28)), WOOD_D);
     }
     // ---- roof: gable ends in the wall colour, two thick roof slabs with overhang, ridge cap and barge boards
     const rh = d * (shop ? 0.4 : 0.42 + rng() * 0.2), ov = 0.6, ovg = 0.4, T = 0.2;
@@ -424,29 +426,34 @@ export class TownBuilder {
       if (shop || rng() < 0.7) this.chimneys.push(new THREE.Vector3(cx, top + rh * 0.35 + ch + 0.3, cz).applyMatrix4(base));
     }
     // ---- front door: frame, plank door, step; a little hood over it on many houses, a lantern beside it
-    const dw = shop ? 1.3 : 1.1, dh = 2.15;
-    b.add(BOX, at(mat(0, F + dh / 2, d / 2 + 0.03, 0, dw, dh, 0.1)), DOOR);
-    for (const k of [-1, 0, 1]) b.add(BOX, at(mat(k * dw * 0.27, F + dh / 2, d / 2 + 0.085, 0, 0.04, dh - 0.1, 0.02)), C(0x4a2c18));
-    for (const sx of [-1, 1]) b.add(BOX, at(mat(sx * (dw / 2 + 0.09), F + dh / 2 + 0.05, d / 2 + 0.07, 0, 0.18, dh + 0.1, 0.14)), trim);
-    b.add(BOX, at(mat(0, F + dh + 0.12, d / 2 + 0.08, 0, dw + 0.5, 0.2, 0.18)), trim);
-    b.add(BOX, at(mat(dw * 0.32, F + 1.05, d / 2 + 0.11, 0, 0.08, 0.08, 0.06)), C(0xc9a24a));
+    const dw = shop ? 1.3 : 1.1, dh = 2.15, FO = style === 'cabin' ? 0.24 : 0;   // FO: out past the log wall
+    b.add(BOX, at(mat(0, F + dh / 2, d / 2 + FO + 0.03, 0, dw, dh, 0.1)), DOOR);
+    for (const k of [-1, 0, 1]) b.add(BOX, at(mat(k * dw * 0.27, F + dh / 2, d / 2 + FO + 0.085, 0, 0.04, dh - 0.1, 0.02)), C(0x4a2c18));
+    for (const sx of [-1, 1]) b.add(BOX, at(mat(sx * (dw / 2 + 0.09), F + dh / 2 + 0.05, d / 2 + FO + 0.07, 0, 0.18, dh + 0.1, 0.14)), trim);
+    b.add(BOX, at(mat(0, F + dh + 0.12, d / 2 + FO + 0.08, 0, dw + 0.5, 0.2, 0.18)), trim);
+    b.add(BOX, at(mat(dw * 0.32, F + 1.05, d / 2 + FO + 0.11, 0, 0.08, 0.08, 0.06)), C(0xc9a24a));
     this.stone.add(BOX, at(mat(0, F / 2, d / 2 + 0.55, 0, dw + 0.7, F, 0.9)), STONE);
     if (!wood && !shop && rng() < 0.55) {
-      b.add(prismGeo(dw + 0.9, 0.5, 0.9), at(mat(0, F + dh + 0.32, d / 2 + 0.45)), roofC);
-      for (const sx of [-1, 1]) b.add(BOX, at(mat(sx * (dw / 2 + 0.3), F + dh + 0.12, d / 2 + 0.45, 0, 0.1, 0.32, 0.8, 0.6)), WOOD_D);
+      b.add(prismGeo(dw + 0.9, 0.5, 0.9), at(mat(0, F + dh + 0.32, d / 2 + FO + 0.45)), roofC);
+      for (const sx of [-1, 1]) b.add(BOX, at(mat(sx * (dw / 2 + 0.3), F + dh + 0.12, d / 2 + FO + 0.45, 0, 0.1, 0.32, 0.8, 0.6)), WOOD_D);
     }
     if (rng() < 0.6 || shop) {
       const lx = dw / 2 + 0.45;
-      b.add(BOX, at(mat(lx, F + 2.05, d / 2 + 0.16, 0, 0.08, 0.08, 0.3)), C(0x2e2a28));
-      b.add(BOX, at(mat(lx, F + 1.85, d / 2 + 0.3, 0, 0.26, 0.06, 0.26)), C(0x2e2a28));
-      gl.add(BOX, at(mat(lx, F + 1.68, d / 2 + 0.3, 0, 0.2, 0.3, 0.2)), C(0xffd27a));
-      this.lights.push(new THREE.Vector3(lx, F + 1.7, d / 2 + 0.5).applyMatrix4(base));
+      b.add(BOX, at(mat(lx, F + 2.05, d / 2 + FO + 0.16, 0, 0.08, 0.08, 0.3)), C(0x2e2a28));
+      b.add(BOX, at(mat(lx, F + 1.85, d / 2 + FO + 0.3, 0, 0.26, 0.06, 0.26)), C(0x2e2a28));
+      gl.add(BOX, at(mat(lx, F + 1.68, d / 2 + FO + 0.3, 0, 0.2, 0.3, 0.2)), C(0xffd27a));
+      this.lights.push(new THREE.Vector3(lx, F + 1.7, d / 2 + FO + 0.5).applyMatrix4(base));
     }
     // ---- windows on all four sides (each lit at night or not; lit ones carry a tiny colour offset for the glow shader)
     const shut = (style === 'plaster' || wood) && rng() < 0.55 ? SHUTTERS[Math.floor(rng() * SHUTTERS.length)] : null;
     const glass = () => GLASS.clone().offsetHSL(0, 0, (rng() - 0.5) * 0.03);
+    // out: how far each face's wall stands out from the house box on this floor (jetty walls, log walls), so the
+    // window sits ON the wall instead of buried in it (missing) or level with it (flickering)
+    let out = [0, 0, 0, 0];
+    const logs = style === 'cabin' ? 0.24 : 0;
     const win = (face, u, wy, ww = 0.9, wht = 1.0, lit = rng() < 0.68, shutters = shut) => {
-      const [px, pz, rot] = face === 0 ? [u, d / 2, 0] : face === 1 ? [-u, -d / 2, Math.PI] : face === 2 ? [w / 2, -u, Math.PI / 2] : [-w / 2, u, -Math.PI / 2];
+      const o = out[face] + logs;
+      const [px, pz, rot] = face === 0 ? [u, d / 2 + o, 0] : face === 1 ? [-u, -d / 2 - o, Math.PI] : face === 2 ? [w / 2 + o, -u, Math.PI / 2] : [-w / 2 - o, u, -Math.PI / 2];
       const m = at(mat(px, wy, pz, rot)), f = (q) => chain(m, q);
       (lit ? gl : b).add(BOX, f(mat(0, 0, 0.04, 0, ww, wht, 0.1)), glass());
       b.add(BOX, f(mat(0, 0, 0.1, 0, 0.07, wht, 0.05)), trim);
@@ -458,11 +465,13 @@ export class TownBuilder {
     const nf = w > 5.6 ? 2 : 1;
     for (let s = 0; s < stories; s++) {
       const wy = F + s * SH + SH * 0.55;
+      out = s === 1 && jetty ? [0.4, 0.04, 0.175, 0.175] : [0, 0, 0, 0];
+      const jz = s === 1 && jetty ? 0.18 : 0;   // the jetty is shifted forward: side windows stay centred on it
       if (s === 0 && shop) for (const k of [-1, 1]) win(0, k * (w / 4 + dw / 4 + 0.15), F + 1.25, w / 2 - dw / 2 - 0.9, 1.35, true, null);   // shop display windows, always lit
       else if (s === 0) { if (w > 5.2) for (const k of [-1, 1]) win(0, k * w * 0.3, wy); }
       else for (const k of nf === 2 ? [-1, 0, 1] : [-1, 1]) win(0, k * w * 0.3, wy);
       for (const k of nf === 2 ? [-1, 1] : [0]) win(1, k * w * 0.28, wy);
-      for (const face of [2, 3]) if (d > 4.4 || s === 0) win(face, 0, wy, 0.8);
+      for (const face of [2, 3]) if (d > 4.4 || s === 0) win(face, face === 2 ? -jz : jz, wy, 0.8);
     }
     // flower boxes under the ground-floor windows of town houses
     if (style === 'plaster' && !shop && rng() < 0.6 && w > 5.2) {

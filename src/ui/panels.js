@@ -51,6 +51,7 @@ export class UI {
       if (e.code === 'Escape') { this.g.dialogue.close(); return; }
       return;
     }
+    if (this.modal === 'sign' && this.onSignKey?.(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (e.code === 'Escape' && this.modal) { this.closeModal(); e.preventDefault(); return; }
     const map = { KeyI: 'pack', KeyG: 'gear', KeyK: 'skills', KeyJ: 'quests', KeyL: 'quests', ...(this.g.adventure ? {} : { KeyP: 'paths' }) };
     if (map[e.code]) { this.panelOpen && this.tab === map[e.code] ? this.closePanel() : this.openPanel(map[e.code]); }
@@ -247,6 +248,7 @@ export class UI {
 
   // ================================================================ modals
   openModal(kind, html) {
+    if (this.modal && this.modal !== kind) { const after = this.onModalClose; this.onModalClose = null; after?.(); }
     this.modal = kind;
     this.modalEl.innerHTML = html;
     this.modalEl.style.display = 'block';
@@ -260,6 +262,7 @@ export class UI {
     this.modalEl.style.display = 'none';
     this.g.controller.enabled = true;
     this.hideTip();
+    const after = this.onModalClose; this.onModalClose = null; after?.();
   }
 
   openCrafting(stationType, station) {
@@ -426,6 +429,7 @@ export class UI {
     this.dlg.style.display = 'none';
     this.g.dialogue.wasOpen = false;
     this.g.controller.enabled = true;
+    this.g.relock?.();   // back to looking around (called from the click/key that closed it, so the browser allows it)
   }
 }
 

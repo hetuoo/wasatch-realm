@@ -377,7 +377,23 @@ export class Vegetation {
       rocks.push({ x: px, z: pz, s: 1 + rng() * 0.3, ore: kinds[Math.floor(rng() * kinds.length)] });
     }
     // berry bushes are a bit rare, make them harvestable; everything gets a node
-    this.buildChunks(pending, rocks);
+    // nothing grows out of a building: drop trees and boulders whose trunk or canopy would poke through a house,
+    // shop, church, wall, well or post (towns are planned on a grid of terrain cells, but houses sit on exact footprints)
+    const C0 = this.colliders, clear = (o, m) => {
+      for (const c of C0.near(o.x, o.z)) {
+        if (c.off) continue;
+        if (c.type === 0) { if (Math.hypot(o.x - c.x, o.z - c.z) < c.r + m * 0.8) return false; continue; }   // wells, posts, statues
+        if (c.h < 2) continue;
+        const [lx, lz] = C0.toLocal(c, o.x, o.z);
+        if (Math.abs(lx) < c.hw + m && Math.abs(lz) < c.hd + m) return false;
+      }
+      return true;
+    };
+    const nT = pending.length, nR = rocks.length;
+    const trees = pending.filter((tr) => clear(tr, (tr.species === 'bush' ? 0.9 : tr.species === 'pine' || tr.species === 'fir' ? 1.3 : 1.8) * tr.s));
+    const stones = rocks.filter((r) => clear(r, 1.2 * r.s));
+    this.cleared = { trees: nT - trees.length, rocks: nR - stones.length };
+    this.buildChunks(trees, stones);
   }
 
   buildChunks(trees, rocks) {

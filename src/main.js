@@ -153,7 +153,7 @@ async function boot() {
   townMats.glow.onBeforeCompile = (sh) => {
     sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float h = fract(sin(dot(vColor, vec3(127.1, 311.7, 74.7)) * 1000.0) * 43758.5453);
-        totalEmissiveRadiance *= 0.55 + 0.65 * h;
+        totalEmissiveRadiance *= 0.6 + 0.5 * h;
         totalEmissiveRadiance *= mix(vec3(1.0), vec3(1.0, 0.8, 0.6), step(0.75, h));   // some warmer, firelit`);
   };
 
@@ -286,7 +286,7 @@ async function boot() {
   // it. A check every frame lets go of a captured mouse if anything needs it, so two screens racing (the questions
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
-  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
+  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.dialogue.wasOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
     || g.freeMouse || g.notes?.open || g.team?.asking_open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
@@ -726,7 +726,7 @@ async function boot() {
     for (const w of builder.windmills) w.rotation.z -= dt * 0.8;
 
     const night = shared.uNight.value;
-    townMats.glow.emissiveIntensity = night * 1.5;
+    townMats.glow.emissiveIntensity = night * 0.85;   // warm lamplight, not floodlights (bloom adds the halo)
     lampTimer -= dt;
     if (lampTimer <= 0) {
       lampTimer = 0.5;

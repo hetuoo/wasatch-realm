@@ -205,7 +205,7 @@ export class ChallengeUI {
     if (!this._open) return;
     if (e.target && e.target.tagName === 'INPUT') return;
     if (this.cur?.reading) {
-      if (e.code === 'Enter' || e.code === 'Space') { this.turnPage(); e.preventDefault(); }
+      if (e.code === 'Enter' || e.code === 'Space' || e.code === 'ArrowRight') { this.turnPage(); e.preventDefault(); }
       if (e.code === 'Escape' && this.allowLater) this.close(false);
       return;
     }

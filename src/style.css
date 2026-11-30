@@ -1552,3 +1552,19 @@ body.cine-on #hud, body.cine-on #skye, body.cine-on #nextcard, body.cine-on #cha
 .hol-why button.on, .hol-pick button.on { border-color: #4a90d9; background: #eef6ff; } .hol-why button.right, .hol-pick button.right { border-color: #4caf50; background: #e8ffe8; }
 .hol-quote { font: italic 700 17px Figtree; text-align: center; margin: 6px 0 12px; }
 .hol-pick { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; } .hol-pick button { width: 150px; padding: 10px; border: 3px solid #e0d0b8; border-radius: 14px; background: #fff; font: 800 13px Figtree; cursor: pointer; display: flex; flex-direction: column; align-items: center; } .hol-pick span { font-size: 36px; }
+
+/* sign reader (history markers, ranger signs, Lore Stones for 16+ adventurers) */
+#modal .sign-kind { font-family: system-ui, sans-serif; font-size: 13px; opacity: .75; margin-left: 8px; font-weight: 400; }
+#modal .sign-read { padding: 18px 24px 8px; overflow-y: auto; font-size: 19px; line-height: 1.6; color: #f6ecd6; }
+#modal .sign-read p { margin: 0 0 12px; }
+#modal .sign-foot { display: flex; align-items: center; gap: 10px; padding: 12px 16px 16px; border-top: 1px solid #6a4a22; }
+#modal .sign-foot .dots { flex: 1; display: flex; justify-content: center; gap: 6px; }
+#modal .sign-foot .dots i { width: 9px; height: 9px; border-radius: 50%; background: #6a4a22; }
+#modal .sign-foot .dots i.done { background: #a8844a; }
+#modal .sign-foot .dots i.on { background: #ffe9a8; }
+#modal .sign-foot button { font: 600 16px system-ui, sans-serif; padding: 9px 16px; border-radius: 10px; border: 2px solid #c9a35a; background: #4a3520; color: #ffe9a8; cursor: pointer; }
+#modal .sign-foot button:hover:not(:disabled) { background: #5c4428; }
+#modal .sign-foot button:disabled { opacity: .35; cursor: default; }
+#modal .sign-foot .next { background: #c9a35a; color: #2a1d10; }
+#modal .sign-foot .next:hover { background: #e0bc72; }
+@media (max-width: 560px) { #modal .sign-read { font-size: 17px; padding: 14px 16px 6px; } #modal .sign-foot .hear { padding: 9px 10px; } }

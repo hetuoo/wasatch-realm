@@ -295,17 +295,46 @@ export class LearnWorld {
     });
   }
 
-  // the stone's story, page by page, as plain reading (no questions): for 16+ adventurers
+  // the stone's story as plain reading (no questions): for 16+ adventurers. A proper reader window: the mouse is
+  // free, a paragraph a page in big type, Back / Next / Read it to me, and the keys work too (→ Space Enter next,
+  // ← back, Esc close). Short signs fit on one page.
   readPlain(s) {
-    const g = this.g, p = s.passage;
-    const pages = String(p.text).split(/\n\s*\n|(?<=[.!?])\s+(?=[A-Z“"])/).reduce((acc, sent) => { const last = acc.at(-1); if (last && (last + ' ' + sent).length < 260) acc[acc.length - 1] = last + ' ' + sent; else acc.push(sent); return acc; }, []);
+    const g = this.g, p = s.passage, ui = g.ui;
+    const kind = p.subject === 'social' ? 'History marker' : p.subject === 'science' ? 'Ranger’s sign' : 'Lore Stone';
+    const icon = p.subject === 'social' ? '🏛️' : p.subject === 'science' ? '🌲' : '🔮';
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    // pages: paragraphs, joined while they fit (~650 characters), long ones split between sentences
+    const paras = String(p.text).split(/\n\s*\n/).map((t) => t.trim()).filter(Boolean), pages = [];
+    for (const para of paras) {
+      const parts = para.length > 650 ? para.split(/(?<=[.!?])\s+(?=[A-Z“"])/).reduce((a, x) => { if (a.length && (a.at(-1) + ' ' + x).length < 650) a[a.length - 1] += ' ' + x; else a.push(x); return a; }, []) : [para];
+      for (const part of parts) { if (pages.length && (pages.at(-1).join(' ') + part).length < 650) pages.at(-1).push(part); else pages.push([part]); }
+    }
     let i = 0;
-    const show = () => {
-      const last = i >= pages.length - 1;
-      g.ui.showDialogue({ name: p.title, sub: p.subject === 'social' ? 'History marker' : p.subject === 'science' ? 'Ranger’s sign' : 'Lore Stone', text: pages[i],
-        options: [{ label: last ? 'Done' : 'Next ▸', key: 'Space', fn: () => { if (last) g.ui.hideDialogue?.(); else { i++; show(); } } }] });
+    const stopVoice = () => { if (g.voice.speaking) g.voice.stop(); };
+    const go = (d) => { const n = i + d; stopVoice(); if (n < 0) return; if (n >= pages.length) { ui.closeModal(); return; } i = n; g.hud.sfx?.('page'); render(); };
+    const render = () => {
+      const last = i === pages.length - 1, many = pages.length > 1;
+      ui.openModal('sign', `<div class="mhead"><span>${icon} ${esc(p.title)} <small class="sign-kind">${kind}${many ? ` · page ${i + 1} of ${pages.length}` : ''}</small></span><button class="x" title="Close (Esc)">✕</button></div>
+        <div class="sign-read">${pages[i].map((t) => `<p>${esc(t)}</p>`).join('')}</div>
+        <div class="sign-foot">
+          ${many ? `<button class="back"${i ? '' : ' disabled'}>◂ Back</button>` : ''}
+          <button class="hear">🔊 Read it to me</button>
+          <span class="dots">${many ? pages.map((_, k) => `<i class="${k === i ? 'on' : k < i ? 'done' : ''}"></i>`).join('') : ''}</span>
+          <button class="next">${last ? 'Done ✓' : 'Next ▸'}</button>
+        </div>`);
+      const q = (c) => ui.modalEl.querySelector(c);
+      if (q('.back')) q('.back').onclick = () => go(-1);
+      q('.next').onclick = () => go(1);
+      q('.hear').onclick = () => { stopVoice(); g.voice.say(pages[i].join(' '), 'reader'); };
+      q('.next').focus({ preventScroll: true });
     };
-    show();
+    ui.onSignKey = (e) => {
+      if (e.code === 'ArrowRight' || e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyE') { go(1); return true; }
+      if (e.code === 'ArrowLeft') { go(-1); return true; }
+      return false;
+    };
+    ui.onModalClose = () => { stopVoice(); ui.onSignKey = null; g.relock?.(); };
+    render();
   }
 
   // ------------------------------------------------------------------ field study (Q)

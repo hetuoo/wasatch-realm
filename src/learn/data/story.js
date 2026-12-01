@@ -186,6 +186,7 @@ export const CHAPTERS = [
 // Lines Skye says around the story (also pre-recorded)
 export const STORY_LINES = {
   hook: 'Something amazing happened last night. Want to hear my secret?',
+  hookY: 'Hi! I’m Skye! Want to hear a secret?',   // K/1st: the whole first hello in 8 words
   newChapter: 'A new chapter of my secret is ready! Want to hear it?',
   waitClue: 'Let’s find the next glowing piece first. Then I can tell you more of the story!',
   tomorrow: 'That’s all for today! Come back tomorrow for the next chapter.',

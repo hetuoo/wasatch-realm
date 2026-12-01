@@ -732,7 +732,8 @@ export class Guide {
       sp.unlockFirst();
       let opened = false;
       const open = () => { if (opened) return; opened = true; this.hide(); if (sp.chapterWaiting() === 0 && !this.g.sparkUI.open) this.g.sparkUI.showStory(0); };
-      this.say(`Tweet tweet! Hi ${this.name}! ${T.iAmSkye} ${STORY_LINES.hook}`, { spoken: `${T.hi} ${T.iAmSkye} ${STORY_LINES.hook}`, buttons: [{ label: 'Tell me! 📖', fn: open }], hold: 20000 })
+      const yg = ['pre', 'early'].includes(this.stage.id);
+      this.say(yg ? `Hi ${this.name}! I’m Skye! Want to hear a secret?` : `Tweet tweet! Hi ${this.name}! ${T.iAmSkye} ${STORY_LINES.hook}`, { spoken: yg ? STORY_LINES.hookY : `${T.hi} ${T.iAmSkye} ${STORY_LINES.hook}`, buttons: [{ label: 'Tell me! 📖', fn: open }], hold: 20000 })
         .then(() => setTimeout(() => { if (!this.g.challenge.open && !this.g.dialogue.npc && !this.g.ui.panelOpen) open(); }, 1800));   // no click needed
       this.cool = 60;
       return;

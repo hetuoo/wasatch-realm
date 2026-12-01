@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, mat } from '../util/geo.js';
+import { gearOutfit, dressUp } from './gearlook.js';
 
 // Chunky low-poly humanoid assembled from primitives. Every limb is ONE merged,
 // vertex-coloured mesh so a whole person is ~12 draw calls (towns full of NPCs stay cheap).
@@ -36,7 +37,8 @@ export class Character {
   constructor(outfit = {}, opts = {}) {
     const o = (this.outfit = { ...OUTFIT, ...outfit });
     if (o.beard === true) o.beard = 'full';
-    const bw = BUILD[o.build] || 1;
+    o._gear = gearOutfit(o);   // worn gear (game/gear.js): colours and built-in hats first, the extras after the body
+    const bw = (this.bw = BUILD[o.build] || 1);
     this.size = o.scale * (o.height || 1);
     this.root = new THREE.Group();
     this.body = pivot(this.root, 0, 0, 0);
@@ -96,7 +98,7 @@ export class Character {
       add(this.capePivot, (() => { const g = G.box(1, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setXYZ(i, p.getX(i) * (y > 0 ? 0.6 : 0.7) * bw, y * 0.46 - 0.22, p.getZ(i) * 0.04); } return g; })(), mat(), o.cape);
       add(this.capeLow, (() => { const g = G.box(1, 1, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); p.setXYZ(i, p.getX(i) * (y > 0 ? 0.7 : 0.8) * bw, y * 0.46 - 0.21, p.getZ(i) * 0.04); } return g; })(), mat(), o.cape);
     }
-    this.capePivot.visible = !!opts.showCape;
+    this.capePivot.visible = !!(opts.showCape || o.showCape);
 
     // ---- head ----
     const H = this.head;
@@ -283,6 +285,7 @@ export class Character {
     this.held = {};
     this.heldGroup = new THREE.Group();
     this.armR.hand.add(this.heldGroup);
+    dressUp(this, o);
 
     if (!opts.noBlob) {
       const blob = new THREE.Mesh(
@@ -363,6 +366,8 @@ export class Character {
   // state: { speed, grounded, swimming, vy, sprint }
   update(dt, s) {
     this.t += dt;
+    if (this.gearFx?.length) for (const f of this.gearFx) f(dt, this.t, s);
+    if (this.gearHand) this.gearHand.visible = !this.heldGroup.children.some((ch) => ch.visible);
     const L = this.legL, R = this.legR, AL = this.armL, AR = this.armR;
     const k = 1 - Math.exp(-dt * 14);
     const set = (obj, prop, v) => { obj.rotation[prop] += (v - obj.rotation[prop]) * k; };

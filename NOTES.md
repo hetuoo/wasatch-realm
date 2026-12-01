@@ -358,3 +358,16 @@ moved to the same real place either way, so switching back and forth never loses
   trouble spots; parent dashboard "📝 Play log"; `node tools/playlog.mjs <name> [--days N] [--all]` on the server.
 - guide.js: a "Next up" countdown that waited out a talk re-checks next(); quest changes cancel it (was leading a kid
   back to Wren right after she said Yes). Test tools/flow45-playlog.mjs.
+
+## Gear overhaul, part 1 (2026-11-30): wardrobe, coins for learning, RuneScape-style level-ups
+- game/gear.js: GEAR catalog (hat/outfit/back/feet/hand/pet/trail, themes animal/sparkle/dino/bug/explorer), every piece
+  upgrades bronze→silver→gold→rainbow (TIER_PRICE ×1/3/8/20, TIER_LEVEL Scholar 1/3/6/10; adventurers: avg skill level).
+  Wardrobe {owned:{id:tier}, worn:{slot:id}} in player save; look fields g_<slot>="<id>-<tier>" (server LOOK_KEYS allow them).
+- player/gearlook.js draws it (gearOutfit before the body, dressUp after; c.gearFx animations); learn/pets.js new pets
+  (kitten puppy dino ladybug butterfly pony) + tier collars; game/style.js (g.style): apply() rebuilds the character +
+  sends look, powers (controller.gear speed/jump/glide, night light, pet finder coins every ~2-3 min), trails particles.
+- ui/wardrobe.js (O or 👗): 3D try-on, buy/wear/upgrade, "Earn coins" -> Skye leads to a lesson. learn/rewards.js: coins
+  per answer (3 clean / 2 first try / 1, +level/3, 0 if rushed, × coin gear) flying into the purse (hud.coinBurst).
+- game/unlocks.js: what each skill level unlocks (from the real tables); hud.levelCard shows it on level-up.
+- Quest rewards can include gear {id, tier}; K/1st story quests give gear (data/quests.js YOUNG_GEAR).
+- Test tools/flow46-wardrobe.mjs.

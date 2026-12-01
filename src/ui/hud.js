@@ -3,6 +3,7 @@ import { SKILLS } from '../game/skills.js';
 import { on } from '../game/events.js';
 import { item } from '../game/items.js';
 import { stageId } from '../learn/stage.js';
+import { unlocksAt, nextUnlock } from '../game/unlocks.js';
 
 export class HUD {
   constructor(terrain) {
@@ -131,8 +132,9 @@ export class HUD {
     if (!this.g) return;
     const P = this.g.player;
     const used = 28 - P.freeSlots;
-    this.inv.innerHTML = `<button id="packbtn" title="Pack (I)">🎒 <b>${used}/28</b></button><span class="coinsq">🪙 ${P.coins.toLocaleString()}</span>`;
+    this.inv.innerHTML = `<button id="packbtn" title="Pack (I)">🎒 <b>${used}/28</b></button><span class="coinsq">🪙 ${P.coins.toLocaleString()}</span><button class="wdbtn" title="Wardrobe & gear shop (O)" data-say="Shop">👗</button>`;
     this.inv.querySelector('#packbtn').onclick = () => this.g.ui.openPanel('pack');
+    this.inv.querySelector('.wdbtn').onclick = () => this.g.wardrobeUI?.show();
   }
 
   xpDrop(skill, amount) {
@@ -143,15 +145,60 @@ export class HUD {
     setTimeout(() => d.remove(), 1600);
   }
 
+  // coins burst out of where they were earned (a question card, an activity) and fly into the purse, one by one
+  coinBurst(n, from = null, text = '') {
+    const purse = document.querySelector('#inv .coinsq');
+    const fx = this.el('coinfx') || Object.assign(document.body.appendChild(document.createElement('div')), { id: 'coinfx' });
+    const r = from?.getBoundingClientRect?.(), x0 = r ? r.left + r.width / 2 : innerWidth / 2, y0 = r ? r.top + r.height * 0.45 : innerHeight * 0.45;
+    const pr = purse?.getBoundingClientRect(), x1 = pr ? pr.left + 18 : innerWidth - 60, y1 = pr ? pr.top + pr.height / 2 : 30;
+    const plus = document.createElement('div'); plus.className = 'cf-plus'; plus.textContent = `+${n} 🪙`; plus.style.left = x0 + 'px'; plus.style.top = y0 + 'px'; fx.appendChild(plus);
+    setTimeout(() => plus.remove(), 1400);
+    if (text) this.chat(text, 'good');
+    const k = Math.min(n, 12), shown = purse ? (this.g?.player.coins ?? 0) - n : 0;
+    if (purse) purse.textContent = `🪙 ${Math.max(0, shown).toLocaleString()}`;
+    let got = 0;
+    for (let i = 0; i < k; i++) {
+      const c = document.createElement('div'); c.className = 'cf-coin'; c.textContent = '🪙';
+      const a = Math.random() * Math.PI * 2, d = 40 + Math.random() * 50;
+      c.style.left = x0 + 'px'; c.style.top = y0 + 'px';
+      fx.appendChild(c);
+      requestAnimationFrame(() => { c.style.transform = `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d - 30}px) scale(1.3)`; });
+      setTimeout(() => { c.style.transition = 'transform .55s cubic-bezier(.5,-0.3,.7,1), opacity .2s .5s'; c.style.transform = `translate(${x1 - x0}px, ${y1 - y0}px) scale(.7)`; c.style.opacity = '0'; }, 380 + i * 70);
+      setTimeout(() => {
+        c.remove(); got++;
+        const val = shown + Math.round((n * got) / k);
+        if (purse) { purse.textContent = `🪙 ${val.toLocaleString()}`; purse.classList.remove('bump'); void purse.offsetWidth; purse.classList.add('bump'); }
+        this.sfx('coin1', got);
+        if (got === k) this.renderQuickPack();
+      }, 950 + i * 70);
+    }
+  }
+
   levelUp(skill, level) {
     const s = SKILLS[skill];
     this.showBanner(`${s.icon} ${s.name} ${level}!`, 'Level up');
     this.chat(`Congratulations! Your ${s.name} level is now ${level}.`, 'level');
     this.sfx('levelup');
+    this.levelCard(skill, level);
     if (this.g) {
       const p = this.g.controller.pos;
       for (let i = 0; i < 4; i++) setTimeout(() => this.g.particles.burst(p.clone().setY(p.y + 2), [0xffd34d, 0x7fe8ff, 0xff7aa8, 0x8aff8a][i], 14, 1.2, 1.3), i * 120);
     }
+  }
+
+  // RuneScape-style: what the new level lets you do, and what's next
+  levelCard(skill, level) {
+    const s = SKILLS[skill], now = unlocksAt(skill, level), nx = nextUnlock(skill, level), young = document.body.classList.contains('young');
+    const el = this.el('lvlcard') || Object.assign(document.body.appendChild(document.createElement('div')), { id: 'lvlcard' });
+    el.innerHTML = `<div class="lc-burst">${s.icon}</div><div class="lc-h">${s.name} level <b>${level}</b>!</div>
+      ${now.length ? `<div class="lc-now"><small>Now you can:</small>${now.slice(0, young ? 2 : 5).map((u) => `<div>${u.icon} ${u.text}</div>`).join('')}</div>` : ''}
+      ${nx && !young ? `<div class="lc-next">Next at level ${nx.level}: ${nx.list.slice(0, 2).map((u) => `${u.icon} ${u.text}`).join(', ')}</div>` : ''}
+      <button class="lc-ok">${young ? '🎉 Yay!' : 'Nice! ✔'}</button>`;
+    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+    const close = () => el.classList.remove('show');
+    el.querySelector('.lc-ok').onclick = close;
+    clearTimeout(this._lcT); this._lcT = setTimeout(close, young ? 7000 : 9000);
+    if (this.g?.guide && young) this.g.guide.say(now[0] ? `Level ${level}! ${now[0].text}!` : `${s.name} level ${level}! Yay!`, { now: true });
   }
 
   questToast(head, title) {
@@ -540,6 +587,7 @@ export class HUD {
         case 'hurt': tone(220, 0, 0.18, 'sawtooth', 0.06, -120); noise(0.1, 500, 1, 0.3); break;
         case 'eat': [0, 0.12, 0.24].forEach((t) => setTimeout(() => noise(0.07, 1200, 2, 0.25, 4), t * 1000)); break;
         case 'coins': [1600, 2100].forEach((f, i) => tone(f, i * 0.05, 0.15, 'sine', 0.06)); break;
+        case 'coin1': tone(1500 + Math.min(n, 12) * 60, 0, 0.09, 'sine', 0.05); break;
         case 'talk': tone(320 + Math.random() * 80, 0, 0.06, 'sine', 0.035); break;
         case 'chirp': tone(2600, 0, 0.08, 'sine', 0.05, 900); tone(3200, 0.1, 0.07, 'sine', 0.045, -600); break;
         case 'tick': tone(880, 0, 0.12, 'sine', 0.05); tone(1320, 0.06, 0.15, 'sine', 0.05); break;

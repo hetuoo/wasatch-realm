@@ -858,3 +858,15 @@ export const PLACES = {
 import { TOWN_QUESTS, TOWN_PLACES } from './quests-towns.js';
 QUESTS.push(...TOWN_QUESTS);
 Object.assign(PLACES, TOWN_PLACES);
+
+// K/1st (Age Rules): story moments that also fill the wardrobe (game/gear.js) — something to see on yourself right away
+const YOUNG_GEAR = {
+  first_steps: 'bunny_ears', wf1: 'explorer_hat', mq1: 'tiara', mq2: 'flower_crown', mq3: 'star_wand', mq4: 'fairy_wings', mq5: 'sparkle_boots',
+  mq6: ['crown', 2], nc1: 'magnifier', june: 'pet_duck', copper: 'dig_shovel', bf_tracks: 'trail_dino', orchard: 'trail_leaves', colors: 'trail_hearts',
+  rk1: 'kitty_ears', lo1: 'trail_sparkles', nc_rescue: 'pet_bunny', creeper: 'hero_cape', bell: 'lantern',
+};
+for (const q of QUESTS) {
+  const gr = YOUNG_GEAR[q.id]; if (!gr || !q.young || q.young.hide) continue;
+  const [id, tier] = Array.isArray(gr) ? gr : [gr, 1];
+  q.young.rewards = { ...(q.young.rewards || q.rewards || {}), gear: { id, tier } };
+}

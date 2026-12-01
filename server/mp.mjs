@@ -53,7 +53,7 @@ const TICK_MS = 50;                      // world snapshots 20 times a second (s
 const MAX_SPEED = 130;                   // units/s (the Tacoma boosting is ~85), anything faster is a teleport
 const DAY_SECONDS = 24 * 60;            // same as the game's sky.dayLength: one in-game day = 24 real minutes
 const FIRE_LIFE = 120;                   // seconds a campfire burns (game/crafting.js)
-const LOOK_KEYS = ['skin', 'hair', 'hairStyle', 'tunic', 'pants', 'hat', 'hatColor', 'top', 'cape', 'beard', 'eyes', 'mouth', 'build', 'height', 'boots', 'scarf'];
+const LOOK_KEYS = ['skin', 'hair', 'hairStyle', 'tunic', 'pants', 'hat', 'hatColor', 'top', 'cape', 'beard', 'eyes', 'mouth', 'build', 'height', 'boots', 'scarf', 'g_hat', 'g_outfit', 'g_back', 'g_feet', 'g_hand', 'g_pet', 'g_trail'];
 
 
 // keep only small, known appearance fields (numbers / short words)

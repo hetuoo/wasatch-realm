@@ -203,6 +203,7 @@ export class Controller {
     const walk = k.has('ControlLeft');
     let speed = (this.swimming ? 4.2 : this.sprint ? 15 : walk ? 3.2 : 8.5) * (this.sprint ? 1 : Math.max(analog, 0.35));
     if (this.slowed) speed *= 0.6;
+    if (this.gear?.speed > 1 && !this.swimming) speed *= this.gear.speed;   // sparkle boots and friends (game/style.js)
     // slope: slow going uphill, a bit faster downhill (sampled smoothly over 2 units)
     if (this.grounded && moving && !this.swimming && !R) {
       const ahead = this.t.heightAt(this.pos.x + dx * 2, this.pos.z + dz * 2) - this.t.heightAt(this.pos.x, this.pos.z);
@@ -231,14 +232,18 @@ export class Controller {
     this.coyote -= dt;
     if (this.grounded) this.coyote = 0.12;
     if (k.has('Space') && this.coyote > 0 && !this.swimming && this.enabled) {
-      this.vel.y = 9.5; this.grounded = false; this.coyote = 0; this.jumped = true;
+      this.vel.y = 9.5 * Math.sqrt(this.gear?.jump || 1); this.grounded = false; this.coyote = 0; this.jumped = true;
     }
+    // wings: hold jump while falling and you float down
+    const glide = this.gear?.glide || 0;
+    this.gliding = !!(glide && !this.grounded && !this.swimming && k.has('Space') && this.vel.y < 0);
     if (this.swimming) {
       const target = waterY - 1.05;
       this.vel.y = (target - this.pos.y) * 4;
       if (k.has('Space')) this.vel.y = 3;
     } else {
       this.vel.y -= 26 * dt;
+      if (this.gliding) this.vel.y = Math.max(this.vel.y, -[0, 4, 3, 2.2, 1.5][Math.min(glide, 4)]);
     }
     const prevX = this.pos.x, prevZ = this.pos.z;
     this.pos.addScaledVector(this.vel, dt);

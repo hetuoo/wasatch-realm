@@ -58,5 +58,6 @@ export function toCharacter(o = {}, parent = false) {
     skin: L.skin, hair: L.hair, hairStyle: L.hairStyle, eyes: L.eyes, mouth: L.mouth, freckles: L.freckles, blush: L.blush, glasses: L.glasses, beard: L.beard,
     build: L.build, height: L.height, top: L.top, tunic: L.tunic, tunicDark: darker(L.tunic), accent: L.accent, pants: L.pants, boots: L.boots,
     hat: L.hat, hatColor: L.hatColor, scarf: L.scarf, pack: L.pack ? 0x9a6b3c : false, cape: L.cape,
+    ...Object.fromEntries(Object.entries(o).filter(([k]) => k.startsWith('g_'))),   // worn gear (game/gear.js)
   };
 }

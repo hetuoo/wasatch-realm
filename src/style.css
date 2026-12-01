@@ -1722,3 +1722,83 @@ body.young #trail .sd-head b::before { content: '📚'; font-size: 26px; }
 body.young #trail.free .sd-head b::before { content: '🏕'; }
 body.young #dialogue .opts button { font-size: 20px; padding: 12px 18px; }
 #dialogue .opts.pop button { animation: optpop .35s ease-out; } @keyframes optpop { from { transform: scale(.7); opacity: 0; } }
+
+/* ---------------- coins for learning (hud.coinBurst) ---------------- */
+#coinfx { position: fixed; inset: 0; pointer-events: none; z-index: 400; }
+#coinfx .cf-coin { position: absolute; font-size: 30px; margin: -15px 0 0 -15px; transition: transform .35s cubic-bezier(.2,1.6,.4,1); filter: drop-shadow(0 2px 3px #0006); }
+#coinfx .cf-plus { position: absolute; transform: translate(-50%, -50%); font: 800 34px/1 system-ui, sans-serif; color: #ffd23a; text-shadow: 0 2px 0 #7a4a00, 0 0 12px #ffb000aa; animation: cfplus 1.4s ease-out forwards; }
+@keyframes cfplus { 0% { opacity: 0; transform: translate(-50%, -20%) scale(.6); } 15% { opacity: 1; transform: translate(-50%, -60%) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, -160%) scale(1); } }
+#inv .coinsq { display: inline-block; transition: transform .15s; }
+#inv .coinsq.bump { animation: cfbump .25s ease-out; }
+@keyframes cfbump { 50% { transform: scale(1.35); color: #ffd23a; } }
+
+/* ---------------- level up card (hud.levelCard) ---------------- */
+#lvlcard { position: fixed; left: 50%; top: 18%; transform: translate(-50%, -30px) scale(.8); opacity: 0; pointer-events: none; z-index: 380;
+  background: linear-gradient(180deg, #fff8e0, #ffe9b0); border: 4px solid #e0a020; border-radius: 22px; padding: 18px 28px 16px; min-width: 300px; max-width: min(460px, 92vw);
+  text-align: center; color: #3a2a10; box-shadow: 0 10px 40px #0007, 0 0 0 6px #fff5; transition: transform .35s cubic-bezier(.2,1.5,.4,1), opacity .25s; }
+#lvlcard.show { opacity: 1; transform: translate(-50%, 0) scale(1); pointer-events: auto; }
+#lvlcard .lc-burst { font-size: 64px; line-height: 1; margin: -52px auto 6px; width: 96px; height: 96px; display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 45%, #ffd23a 46% 60%, transparent 61%), conic-gradient(from 0deg, #ffd23a, #ff8ad0, #7ad0ff, #8ae86a, #ffd23a); animation: lcspin 6s linear infinite; }
+#lvlcard .lc-burst { animation: lcpop .6s cubic-bezier(.2,1.8,.4,1); }
+@keyframes lcpop { from { transform: scale(.3) rotate(-30deg); } }
+#lvlcard .lc-h { font: 800 26px/1.2 system-ui, sans-serif; }
+#lvlcard .lc-h b { color: #c86a00; font-size: 32px; }
+#lvlcard .lc-now { margin: 10px 0 4px; font-size: 18px; font-weight: 600; }
+#lvlcard .lc-now small { display: block; font-size: 13px; opacity: .7; margin-bottom: 4px; }
+#lvlcard .lc-next { font-size: 13px; opacity: .75; margin-top: 6px; }
+#lvlcard .lc-ok { margin-top: 12px; font: 700 18px system-ui; padding: 8px 22px; border-radius: 999px; border: 0; background: #3aa86a; color: #fff; cursor: pointer; box-shadow: 0 3px 0 #1f6a40; }
+body.young #lvlcard .lc-ok { font-size: 24px; padding: 12px 30px; }
+
+/* ---------------- wardrobe & gear shop (ui/wardrobe.js) ---------------- */
+#wardrobe { position: fixed; inset: 0; z-index: 60; display: none; background: radial-gradient(ellipse at 30% 40%, #fff6fb 0%, #ffe0f0 35%, #d8ecff 75%, #cfe9f7 100%); color: #2a2030; }
+#wardrobe.on { display: block; }
+.wd-wrap { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr) minmax(380px, 560px); }
+.wd-stage { position: relative; min-height: 0; overflow: hidden; }
+.wd-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+.wd-purse { position: absolute; left: 18px; top: 16px; display: flex; gap: 10px; align-items: center; }
+.wd-purse span { background: #fffd; border-radius: 999px; padding: 8px 16px; font: 800 22px system-ui, sans-serif; box-shadow: 0 3px 10px #0002; }
+.wd-purse .wd-lvl { font-size: 15px; font-weight: 700; }
+.wd-earn { position: absolute; left: 18px; bottom: 18px; font: 800 18px system-ui; padding: 12px 20px; border-radius: 16px; border: 0; background: #3f7fd0; color: #fff; box-shadow: 0 4px 0 #23508a; cursor: pointer; }
+.wd-hint { position: absolute; right: 16px; bottom: 14px; font-size: 12px; opacity: .55; }
+.wd-panel { background: #fffdfe; border-left: 3px solid #f2c8e0; display: flex; flex-direction: column; min-height: 0; padding: 14px 16px 12px; gap: 10px; }
+.wd-head { display: flex; justify-content: space-between; align-items: center; }
+.wd-head h2 { margin: 0; font: 800 22px system-ui; color: #c0407a; }
+.wd-x { font-size: 22px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: #f4e4ee; cursor: pointer; }
+.wd-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.wd-tabs button { border: 2px solid #f0d8e6; background: #fff; border-radius: 14px; padding: 6px 2px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.wd-tabs button span { font-size: 26px; line-height: 1; }
+.wd-tabs button small { font-size: 10.5px; font-weight: 700; color: #806070; }
+.wd-tabs button.on { background: #ffe3f1; border-color: #e0609a; transform: translateY(-2px); box-shadow: 0 3px 0 #e0609a55; }
+.wd-themes { display: flex; gap: 6px; flex-wrap: wrap; }
+.wd-themes button { border: 0; background: #f4eef2; border-radius: 999px; padding: 5px 11px; font: 700 13px system-ui; cursor: pointer; }
+.wd-themes button.on { background: #3a2a3a; color: #fff; }
+.wd-grid { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; align-content: start; padding: 2px; }
+.wd-card { position: relative; border: 3px solid #eee; background: #fff; border-radius: 18px; padding: 10px 6px 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; transition: transform .12s; }
+.wd-card:hover { transform: translateY(-3px) scale(1.03); }
+.wd-card.owned { border-color: var(--tc); background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--tc) 14%, #fff)); }
+.wd-card.t4 { border-image: linear-gradient(90deg, #ff6ad5, #ffd23a, #6ad0ff, #8ae86a) 1; }
+.wd-card.sel { box-shadow: 0 0 0 4px #e0609a; }
+.wd-ic { font-size: 46px; line-height: 1.1; filter: drop-shadow(0 3px 2px #0002); }
+.wd-nm { font: 700 13px/1.15 system-ui; text-align: center; }
+.wd-dots { display: flex; gap: 3px; } .wd-dots i { width: 9px; height: 9px; border-radius: 50%; background: #e6e0e4; } .wd-dots i.on { background: var(--c); box-shadow: 0 0 4px var(--c); }
+.wd-tag { font: 800 12px system-ui; border-radius: 999px; padding: 2px 8px; }
+.wd-tag.price { background: #fff3c8; color: #8a5a00; } .wd-tag.poor { opacity: .55; } .wd-tag.own { background: #e4f4ff; color: #2a5a8a; } .wd-tag.wear { background: #dcf6e4; color: #1f6a40; }
+.wd-detail { border-top: 2px dashed #f0d8e6; padding-top: 10px; min-height: 120px; }
+.wd-tip { margin: 6px 0; font: 600 15px system-ui; color: #806070; }
+.wd-dh { display: flex; gap: 12px; align-items: flex-start; } .wd-big { font-size: 56px; line-height: 1; }
+.wd-dh b { font-size: 19px; } .wd-dh small { font-weight: 700; color: #806070; margin-left: 6px; }
+.wd-pw { margin: 4px 0 0; padding-left: 18px; font: 600 14px system-ui; color: #3a5a3a; }
+.wd-tiers { display: flex; gap: 6px; margin: 8px 0 2px; } .wd-tt { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #eee; background: #fff; font-size: 20px; cursor: pointer; opacity: .55; } .wd-tt.have { opacity: 1; border-color: var(--c); } .wd-tt.on { box-shadow: 0 0 0 3px #e0609a; opacity: 1; }
+.wd-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+.wd-btns button { font: 800 17px system-ui; padding: 11px 18px; border-radius: 14px; border: 0; background: #eee; cursor: pointer; }
+.wd-btns button.go { background: #3aa86a; color: #fff; box-shadow: 0 4px 0 #1f6a40; }
+.wd-btns .wd-up.go { background: linear-gradient(90deg, #ffb000, #ff6ad5); box-shadow: 0 4px 0 #a0407a; }
+.wd-btns button.off { opacity: .6; cursor: default; } .wd-btns small { font-size: 12px; font-weight: 700; display: block; }
+.wd-max { font: 800 16px system-ui; color: #c0407a; }
+.wd-conf { position: absolute; top: 55%; width: 10px; height: 14px; border-radius: 2px; pointer-events: none; animation: wdconf 1.4s cubic-bezier(.2,.7,.4,1) forwards; }
+@keyframes wdconf { to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity: 0; } }
+body.young .wd-card { padding: 14px 6px 10px; } body.young .wd-ic { font-size: 56px; } body.young .wd-themes { display: none; }
+#inv .wdbtn { font-size: 18px; margin-left: 6px; }
+@media (max-width: 860px) { .wd-wrap { grid-template-columns: 1fr; grid-template-rows: 38% 62%; } .wd-tabs small { display: none; } }
+#inv .wdbtn.wiggle { animation: wdwig 1s ease-in-out 6; background: #ffe3f1; border-radius: 8px; }
+@keyframes wdwig { 0%, 100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-14deg) scale(1.25); } 75% { transform: rotate(14deg) scale(1.25); } }

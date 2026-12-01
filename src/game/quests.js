@@ -5,6 +5,7 @@ import { stageId } from '../learn/stage.js';
 import { NPCS } from '../data/npcs.js';
 import { TOWNS, PEAKS, SALTAIR } from '../world/towns.js';
 import { item } from './items.js';
+import { GEAR } from './gear.js';
 import { on, emit } from './events.js';
 import { SKILLS } from './skills.js';
 
@@ -122,6 +123,15 @@ export class Quests {
     if (r.flags) Object.assign(P.flags, r.flags);
     if (r.unlock) lines.push(r.unlock);
     if (r.pet) setTimeout(() => this.g.ui.choosePet(), 1800);
+    // gear for the wardrobe (game/gear.js): it goes straight on, and the 👗 button wiggles so they find the shop
+    if (r.gear) {
+      const W = P.wardrobe, gd = GEAR[r.gear.id];
+      if (gd && (W.owned[r.gear.id] || 0) < (r.gear.tier || 1)) {
+        W.owned[r.gear.id] = r.gear.tier || 1; W.wear(r.gear.id);
+        lines.push(`${gd.icon} ${gd.name}`);
+        setTimeout(() => { this.g.style?.apply(); document.querySelector('#inv .wdbtn')?.classList.add('wiggle'); if (this.youngNow()) this.g.guide?.say(`${gd.say || gd.name} Tap 👗 for more!`, { now: true }); }, 1500);
+      }
+    }
     // tidy leftover quest items
     for (const sl of P.slots) if (sl && item(sl.id).quest && !this.stillNeeds(sl.id)) sl.n = 0;
     P.slots = P.slots.map((sl) => (sl && sl.n > 0 ? sl : null));

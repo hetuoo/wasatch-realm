@@ -473,19 +473,19 @@ export class LearnWorld {
   }
 
   // ------------------------------------------------------------------ pet companion
-  givePet(kind) {
-    this.g.player.flags.pet = kind;
-    this.pet?.remove();
-    this.pet = new Pet(this.g, kind);
+  givePet(kind, tier = 1, worn = false) {   // worn: a pet from the wardrobe (doesn't replace the one you earned)
+    if (kind && !worn) this.g.player.flags.pet = kind;
+    this.pet?.remove(); this.pet = null;
+    if (kind) this.pet = new Pet(this.g, kind, tier);
   }
 }
 
 // A little companion that follows you around (earned on the Naturecraft path)
 import { buildPetModel } from './pets.js';
 class Pet {
-  constructor(g, kind) {
-    this.g = g; this.kind = kind;
-    this.m = buildPetModel(kind);
+  constructor(g, kind, tier = 1) {
+    this.g = g; this.kind = kind; this.tier = tier;
+    this.m = buildPetModel(kind, tier);
     this.pos = g.controller.pos.clone().add(new THREE.Vector3(1.5, 0, 1.5));
     this.facing = 0; this.t = 0;
     g.scene.add(this.m.root);

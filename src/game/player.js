@@ -1,6 +1,7 @@
 import { ITEMS, item, slotOf } from './items.js';
 import { Skills } from './skills.js';
 import { emit } from './events.js';
+import { Wardrobe } from './gear.js';
 
 export const PACK_SLOTS = 28;
 
@@ -17,6 +18,7 @@ export class PlayerState {
     this.lastTown = 'Provo';
     this.name = 'Adventurer';
     this.flags = {};
+    this.wardrobe = new Wardrobe();   // gear you can see, with powers (game/gear.js)
   }
 
   // ---- derived stats ----
@@ -25,10 +27,10 @@ export class PlayerState {
     return this.skills.level('vitality') * 3 + (t?.hp || 0);
   }
   get attack() { return this.equip.weapon ? item(this.equip.weapon).weapon.atk : 1; }
-  get defense() { return this.equip.body ? item(this.equip.body).armor.def : 0; }
+  get defense() { return (this.equip.body ? item(this.equip.body).armor.def : 0) + this.wardrobe.power('def'); }
   get xpBonus() {
     const t = this.equip.trinket ? item(this.equip.trinket).trinket : null;
-    return t?.xp || 0;
+    return (t?.xp || 0) + this.wardrobe.power('xp') / 100;
   }
 
   // ---- pack ----
@@ -127,7 +129,7 @@ export class PlayerState {
   toJSON() {
     return {
       skills: this.skills.toJSON(), slots: this.slots, coins: this.coins, equip: this.equip, bank: this.bank,
-      hp: this.hp, waystones: [...this.waystones], lastTown: this.lastTown, name: this.name, flags: this.flags,
+      hp: this.hp, waystones: [...this.waystones], lastTown: this.lastTown, name: this.name, flags: this.flags, wardrobe: this.wardrobe.toJSON(),
     };
   }
   load(o) {
@@ -142,6 +144,7 @@ export class PlayerState {
     this.lastTown = o.lastTown || 'Provo';
     this.name = o.name || 'Adventurer';
     this.flags = o.flags || {};
+    this.wardrobe.load(o.wardrobe);
     this.hp = Math.min(o.hp ?? this.maxHp, this.maxHp) || this.maxHp;
   }
 
@@ -151,6 +154,7 @@ export class PlayerState {
     this.add('tinderbox', 1, true);
     this.add('bread', 3, true);
     this.coins = 25;
+    this.wardrobe = new Wardrobe();
     this.equip.weapon = 'sword_bronze';
     this.hp = this.maxHp;
   }

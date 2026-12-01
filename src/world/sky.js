@@ -47,6 +47,7 @@ export class Sky {
     Object.assign(this.cloudU, { uTime: shared.uTime, uCover: (shared.uCloud ||= { value: 0.45 }), uSunDir: { value: this.sunDir },
       uLit: { value: new THREE.Color() }, uDark: { value: new THREE.Color() }, uRim: { value: new THREE.Color() } });
     // water and anything else that reflects the sky reads these
+    this.rain = 0;
     this.weather = 0.45;           // 0 clear .. 1 overcast; drifts day to day
     this.weatherSeed = Math.random() * 100;
     const wq = new URLSearchParams(location.search).get('weather');   // test hook: ?weather=0..1 locks it
@@ -115,17 +116,27 @@ export class Sky {
   get isNight() { return this.hour < 6 || this.hour > 19.6; }
 
   update(dt, focus) {
-    this.hour = (this.hour + (dt / this.dayLength) * 24) % 24;
+    // real time (world/weather.js): the Utah clock, today's sunrise and sunset; otherwise the fast 24-minute day
+    if (this.real?.on) { this.realHour = this.real.utahHour(); this.hour = this.real.skyHour(this.realHour); }
+    else this.hour = (this.hour + (dt / this.dayLength) * 24) % 24;
     const h = this.hour;
     const u = this.uniforms;
     // weather drifts slowly: some days clear, some overcast, now and then rain (one in-game day = 24 real minutes)
     const wt = shared_t(this) / 1440 + this.weatherSeed;
     const target = clamp(0.42 + 0.3 * Math.sin(wt * 1.7) + 0.18 * Math.sin(wt * 4.3 + 1.3), 0.12, 0.95);
-    this.weather += ((this.lockWeather ?? target) - this.weather) * Math.min(1, dt * 0.2);
+    const R = this.lockWeather == null ? this.realWx : null;   // the real weather outside, when we have it
+    this.weather += ((this.lockWeather ?? R?.cover ?? target) - this.weather) * Math.min(1, dt * 0.2);
     this.cloudU.uCover.value = this.weather;
     const over = smooth(0.5, 0.95, this.weather);      // how overcast (dims the sun)
-    this.rain = smooth(0.8, 0.93, this.weather);         // 0 dry .. 1 steady rain
-    this.snowfall = WINTER ? Math.max(this.rain, smooth(0.45, 0.75, this.weather) * 0.55) : 0;   // winter: snow instead, and flurries when it clouds over
+    if (R) {
+      this.rain += (Math.max(R.rain, R.snow) - this.rain) * Math.min(1, dt * 0.3);
+      this.snowfall = R.snow > 0 ? this.rain : 0;
+      this.rainU.uSnow.value = R.snow > 0 ? 1 : 0;
+      this.fogMul = R.fog ? 0.35 : this.fogMul === 0.35 ? 1 : this.fogMul;
+    } else {
+      this.rain = smooth(0.8, 0.93, this.weather);         // 0 dry .. 1 steady rain
+      this.snowfall = WINTER ? Math.max(this.rain, smooth(0.45, 0.75, this.weather) * 0.55) : 0;   // winter: snow instead, and flurries when it clouds over
+    }
 
     // sun path: rises east (+x), sets west, tilted south (+z is south)
     // day 6:00-19:15 (Utah summer-ish), night is the other half of the circle
@@ -174,8 +185,9 @@ export class Sky {
       .add(cb.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.36 / (1 - over * 0.6) * (1 - over * 0.55)));
     cu.uRim.value.copy(u.uSunCol.value).multiplyScalar(smooth(-0.2, 0.05, this.sunDir.y) * (1 - over * 0.7));
     // rain: a box of streaks that follows the player, drawn only while it rains
-    this.rainMesh.visible = (WINTER ? this.snowfall : this.rain) > 0.01;
-    this.rainU.uRain.value = WINTER ? this.snowfall : this.rain;
+    const fall = this.realWx && this.lockWeather == null ? this.rain : WINTER ? this.snowfall : this.rain;
+    this.rainMesh.visible = fall > 0.01;
+    this.rainU.uRain.value = fall;
     this.rainU.uFocus.value.copy(focus);
     this.rainU.uCol.value.copy(this.hemi.color).multiplyScalar(0.5 + 0.5 * this.hemi.intensity / 1.7);
   }
@@ -296,7 +308,8 @@ export class Sky {
   }
 
   clockText() {
-    const hh = Math.floor(this.hour), mm = Math.floor((this.hour % 1) * 60);
+    const H = this.real?.on && this.realHour != null ? this.realHour : this.hour;   // real time: the real clock
+    const hh = Math.floor(H), mm = Math.floor((H % 1) * 60);
     const ap = hh >= 12 ? 'PM' : 'AM';
     return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${ap}`;
   }

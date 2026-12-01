@@ -313,6 +313,7 @@ export class Net {
       case 'voice': { const r = this.remotes.get(m.id); if (r) { r.voice = m.on; r.tag.classList.toggle('mic', m.on); if (!m.on) r.tag.classList.remove('talking'); } this.syncPeers(); break; }
       case 'rtc': this.onRtc(m.from, m.d); break;
       case 'fire': this.g.crafting.spawnFire(m.x, m.z, m.left, true); break;
+      case 'toy': this.g.toys?.onMessage(m); break;
       case 'party': if (m.e === 'work') this.g.projects?.help(m.pts, this.remotes.get(m.from)?.name); else if (m.e === 'adv') this.g.adv?.onMessage(m); else this.g.team?.onMessage(m); break;
       case 'race': this.g.trails?.onNet(m); break;
       case 'tg': this.g.tagGame?.onMsg(m); break;   // tag games (game/taggame.js)

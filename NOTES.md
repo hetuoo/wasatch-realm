@@ -383,3 +383,17 @@ moved to the same real place either way, so switching back and forth never loses
 - learn/rewards.js: ❤️ family bonus ×1.5 near a grown-up online. Skye offers adventures to young players when school is
   done (adv.offer) and holds her Next-up/story while an adventure (and its prize card) is on.
 - Test tools/flow47-adventures.mjs (solo all seven + Dad/kid online).
+
+## A world you can touch + real time/weather (2026-11-30)
+- world/playworld.js (g.play): a playground in ~33 towns (findSpot: open, off-road, flat; swings, slide, seesaw (Skye
+  takes the other end solo), merry-go-round, duck/pony spring riders, sandbox treasure, wishing well, fountain, benches).
+  Rides move controller.seat (seat.play). Nature generated per 36-unit cell in a ring around you (seeded): flowers
+  (smell/pick -> 'bouquet' item, give via T menu), rocks (flip: bugs), puddles, leaf piles, feathers, treasures, fairy
+  rings, birds that fly off, ducks to feed, fireflies at night.
+- game/naturebook.js (g.nature, 📗): collection log, 5 pages / 42 entries, coins + page prizes (gear).
+- game/toys.js (g.toys, Y): bubbles, kickball, kite, frisbee (pet fetches), sparkler, jump rope; gear slot 'toy'.
+  Online: server/mp.mjs 'toy' (k word + numbers, to players within 160, rate-limited).
+- world/weather.js (g.realWx): sky follows the real America/Denver clock with today's sunrise/sunset mapped to the sky
+  keyframes; /api/weather (server, Open-Meteo for 40.30,-111.70, 10-min cache) drives cover/rain/snow/fog + #wxchip.
+  ?hour, ?weather, ?season or ?realtime=0 turn it off (tests). Skye mentions it only when nothing else is happening.
+- Test tools/flow48-realworld.mjs.

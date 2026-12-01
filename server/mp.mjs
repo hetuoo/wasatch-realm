@@ -321,6 +321,16 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           }
           break;
         }
+        // toys (src/game/toys.js): bubbles, the ball, kites, frisbees, sparklers, flowers for someone. A word and some
+        // numbers, to the players nearby (no text); 'gift' carries the id of who gets the flowers.
+        case 'toy': {
+          if (!/^(bub|ball|ballx|kick|kite|fris|spark|rope|gift)$/.test(m.k || '')) break;
+          const num = (v, lim = 1e5) => (typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < lim ? v : 0);
+          const o = { t: 'toy', from: me.id, k: m.k, x: num(m.x), y: num(m.y), z: num(m.z), vx: num(m.vx), vy: num(m.vy), vz: num(m.vz), i: Math.trunc(num(m.i, 2 ** 31)), s: Math.trunc(num(m.s, 2 ** 31)) };
+          const now = Date.now(); me.toyT = (me.toyT || []).filter((t) => now - t < 1000); if (me.toyT.length > 12) break; me.toyT.push(now);   // no flooding
+          for (const p of players.values()) if (p !== me && Math.hypot(p.x - me.x, p.z - me.z) < 160) send(p.ws, o);
+          break;
+        }
         case 'tg': tagMsg(me, m); break;
         case 'rtc': {                                  // WebRTC signalling, between two grown players only
           if (!me.grown) return;

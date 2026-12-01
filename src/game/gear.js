@@ -8,7 +8,7 @@
 
 export const SLOTS = [
   ['hat', '👑', 'Hats'], ['outfit', '👗', 'Outfits'], ['back', '🦋', 'Wings & tails'], ['feet', '👢', 'Shoes'],
-  ['hand', '🪄', 'In your hand'], ['pet', '🐾', 'Pets'], ['trail', '✨', 'Trails'],
+  ['hand', '🪄', 'In your hand'], ['pet', '🐾', 'Pets'], ['trail', '✨', 'Trails'], ['toy', '🧸', 'Toys'],
 ];
 export const TIERS = [
   null,
@@ -70,6 +70,14 @@ export const GEAR = {
   pet_ladybug: { slot: 'pet', name: 'Big ladybug', icon: '🐞', theme: 'bug', price: 40, pet: 'ladybug', power: { finder: [1, 2, 3, 5] }, say: 'A friendly ladybug!' },
   pet_butterfly: { slot: 'pet', name: 'Butterfly', icon: '🦋', theme: 'bug', price: 40, pet: 'butterfly', power: { finder: [1, 2, 3, 5] }, say: 'A pretty butterfly!' },
   pet_pony: { slot: 'pet', name: 'Sparkle pony', icon: '🦄', theme: 'sparkle', price: 90, pet: 'pony', power: { finder: [3, 4, 5, 8] }, say: 'A sparkle pony!' },
+
+  // ---------------- toys (Y to play; game/toys.js) — tiers: more bubbles, brighter colours, higher kites
+  toy_bubbles: { slot: 'toy', name: 'Bubble wand', icon: '🫧', theme: 'sparkle', price: 15, toy: 'bubbles', say: 'Bubbles! Press Y!' },
+  toy_ball: { slot: 'toy', name: 'Kickball', icon: '⚽', theme: 'explorer', price: 20, toy: 'ball', say: 'A ball to kick! Press Y!' },
+  toy_kite: { slot: 'toy', name: 'Kite', icon: '🪁', theme: 'explorer', price: 35, toy: 'kite', say: 'A kite! Press Y to fly it!' },
+  toy_frisbee: { slot: 'toy', name: 'Frisbee', icon: '🥏', theme: 'animal', price: 25, toy: 'frisbee', say: 'Throw it! Your pet will fetch!' },
+  toy_sparkler: { slot: 'toy', name: 'Sparkler', icon: '🎇', theme: 'sparkle', price: 15, toy: 'sparkler', say: 'Sparkly! Best at night!' },
+  toy_rope: { slot: 'toy', name: 'Jump rope', icon: '🪢', theme: 'explorer', price: 10, toy: 'rope', say: 'Jump! Let’s count!' },
 
   // ---------------- trails (just for fun)
   trail_sparkles: { slot: 'trail', name: 'Sparkle trail', icon: '✨', theme: 'sparkle', price: 20, trail: 'sparkles', say: 'Sparkles everywhere!' },

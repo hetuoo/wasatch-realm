@@ -53,6 +53,7 @@ export const ITEMS = {
   pancakes: { name: 'Pancakes', icon: '🥞', value: 12, heal: 14 },
   grilled_cheese: { name: 'Grilled cheese', icon: '🥪', value: 12, heal: 14 },
   hot_cocoa: { name: 'Hot cocoa', icon: '☕', value: 8, heal: 10 },
+  bouquet: { name: 'Flowers', icon: '💐', value: 3, desc: 'Picked in the fields. Give them to someone (T)!' },
 
   // ---------- creature drops & crafting ----------
   hide: { name: 'Hide', icon: '🟤', value: 10 },

@@ -298,7 +298,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
             const to = players.get(+m.to);
             if (!to || to === me || (me.party && me.party === to.party)) return;
             (to.invites ||= new Map()).set(me.id, Date.now());
-            send(to.ws, { t: 'party', e: 'invite', from: me.id });
+            send(to.ws, { t: 'party', e: 'invite', from: me.id, ...(typeof m.adv === 'string' && /^[a-z_]{1,20}$/.test(m.adv) ? { adv: m.adv } : {}) });   // adv: 'come play Dino Dig with me'
           } else if (m.e === 'accept') {
             const from = players.get(+m.from), at = me.invites?.get(+m.from);
             if (!from || !at || Date.now() - at > 120000) return;
@@ -311,6 +311,10 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           } else if (m.e === 'leave') leave();
           else if (m.e === 'work' && me.party && (m.pts === 1 || m.pts === 2)) {   // a right answer: teammates' town projects get a day of work too
             for (const p of players.values()) if (p !== me && p.party === me.party) send(p.ws, { t: 'party', e: 'work', from: me.id, pts: m.pts });
+          }
+          // family adventures (src/game/adventures.js): start / got / sync between teammates. Ids and small numbers only.
+          else if (m.e === 'adv' && me.party && /^[a-z_]{1,20}$/.test(m.a || '') && /^[a-z]{1,10}$/.test(m.k || '') && Number.isInteger(m.i ?? 0) && Math.abs(m.i ?? 0) < 2 ** 31 && Number.isInteger(m.s ?? 0) && Math.abs(m.s ?? 0) < 2 ** 31) {
+            for (const p of players.values()) if (p !== me && p.party === me.party) send(p.ws, { t: 'party', e: 'adv', from: me.id, a: m.a, k: m.k, i: m.i ?? 0, s: m.s ?? 0 });
           }
           else if (m.e === 'step' && me.party && typeof m.quest === 'string' && /^[a-z0-9_]{1,24}$/.test(m.quest) && Number.isInteger(m.step) && m.step >= 0 && m.step < 40) {
             for (const p of players.values()) if (p !== me && p.party === me.party) send(p.ws, { t: 'party', e: 'step', from: me.id, quest: m.quest, step: m.step });

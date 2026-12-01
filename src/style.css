@@ -1802,3 +1802,39 @@ body.young .wd-card { padding: 14px 6px 10px; } body.young .wd-ic { font-size: 5
 @media (max-width: 860px) { .wd-wrap { grid-template-columns: 1fr; grid-template-rows: 38% 62%; } .wd-tabs small { display: none; } }
 #inv .wdbtn.wiggle { animation: wdwig 1s ease-in-out 6; background: #ffe3f1; border-radius: 8px; }
 @keyframes wdwig { 0%, 100% { transform: rotate(0) scale(1); } 25% { transform: rotate(-14deg) scale(1.25); } 75% { transform: rotate(14deg) scale(1.25); } }
+
+/* ---------------- family adventures (game/adventures.js) ---------------- */
+#inv .advbtn { font-size: 18px; margin-left: 4px; }
+#advmenu { position: fixed; inset: 0; z-index: 58; display: none; place-items: center; background: #1a102488; backdrop-filter: blur(3px); }
+#advmenu.on { display: grid; }
+.am-card { width: min(980px, 94vw); max-height: 92vh; overflow: auto; background: linear-gradient(180deg, #fffdf6, #fff3fa); border-radius: 26px; padding: 18px 22px 20px; box-shadow: 0 20px 60px #0008; color: #2a2030; }
+.am-head { display: flex; justify-content: space-between; align-items: center; } .am-head h2 { margin: 0; font: 900 28px system-ui; color: #c0407a; }
+.am-x { width: 46px; height: 46px; border-radius: 50%; border: 0; background: #f4e4ee; font-size: 22px; cursor: pointer; }
+.am-with { margin: 10px 0 12px; font: 600 15px system-ui; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .am-with.dim { opacity: .7; }
+.am-p { border: 3px solid #f0d8e6; background: #fff; border-radius: 999px; padding: 6px 14px; font: 700 15px system-ui; cursor: pointer; }
+.am-p.on { border-color: #e0609a; background: #ffe3f1; } .am-p.on::after { content: ' ✔'; color: #e0609a; }
+.am-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.am-a { position: relative; border: 3px solid #f0e4c8; border-radius: 20px; background: #fff; padding: 14px 12px 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; transition: transform .12s; }
+.am-a:hover { transform: translateY(-4px) scale(1.02); border-color: #ffb000; box-shadow: 0 6px 0 #ffb00044; }
+.am-ic { font-size: 64px; line-height: 1.05; filter: drop-shadow(0 4px 3px #0002); } .am-a b { font: 800 18px system-ui; } .am-a small { font: 500 13px/1.3 system-ui; color: #6a5a68; }
+.am-gift, .am-done { position: absolute; top: 8px; right: 10px; font: 700 12px system-ui; font-style: normal; background: #fff3c8; color: #8a5a00; border-radius: 999px; padding: 2px 8px; } .am-done { background: #dcf6e4; color: #1f6a40; }
+.am-tip { margin: 14px 0 0; font: 600 14px system-ui; color: #5a4a68; background: #f0eaff; border-radius: 12px; padding: 10px 14px; }
+body.young .am-a small { display: none; } body.young .am-ic { font-size: 80px; }
+#advcard { position: fixed; left: 50%; top: 70px; transform: translateX(-50%); z-index: 30; display: none; background: #fffdf6ee; border: 3px solid #ffb000; border-radius: 18px; padding: 8px 14px 10px; min-width: 260px; max-width: 92vw; box-shadow: 0 6px 20px #0004; color: #2a2030; pointer-events: auto; }
+#advcard.on { display: block; }
+.ac-top { display: flex; align-items: center; gap: 8px; font: 800 17px system-ui; } .ac-ic { font-size: 26px; } .ac-with { font: 700 13px system-ui; color: #c0407a; } .ac-x { margin-left: auto; border: 0; background: #f4e4ee; border-radius: 50%; width: 28px; height: 28px; cursor: pointer; }
+.ac-dots { display: flex; gap: 4px; justify-content: center; margin-top: 4px; font-size: 22px; font-weight: 800; } .ac-dots i { font-style: normal; opacity: .35; min-width: 24px; text-align: center; } .ac-dots i.on { opacity: 1; animation: acpop .4s; }
+@keyframes acpop { 50% { transform: scale(1.5); } }
+.ac-txt { font-size: 18px; } .ac-coach { margin-top: 6px; font: 600 14px/1.3 system-ui; color: #4a3a8a; background: #efeaff; border-radius: 10px; padding: 6px 10px; max-width: 460px; }
+#advq { position: fixed; inset: 0; z-index: 59; display: none; place-items: center; background: #0005; }
+#advq.on { display: grid; }
+.aq-card { background: #fffdf6; border-radius: 26px; padding: 20px 26px 22px; text-align: center; box-shadow: 0 20px 60px #0008; max-width: 94vw; color: #2a2030; }
+.aq-card h3 { margin: 0 0 6px; font: 900 26px system-ui; color: #c0407a; } .aq-card p { margin: 4px 0; font: 600 16px system-ui; } .aq-card .dim { opacity: .7; }
+.aq-dino { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 14px 0; padding: 14px; border-radius: 18px; background: #f4ecd8 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40'><path d='M5 30 Q15 5 30 15 L70 15 Q85 12 97 28' fill='none' stroke='%23c8b898' stroke-width='3' stroke-dasharray='4 3'/></svg>") center/100% no-repeat; }
+.aq-slot { height: 88px; border: 4px dashed #b8a070; border-radius: 16px; background: #fffb; font-size: 24px; letter-spacing: 2px; color: #8a5a2a; cursor: pointer; }
+.aq-slot.done { border-style: solid; border-color: #3aa86a; font-size: 44px; background: #e8f8ec; } .aq-slot.no, .aq-opts button.no { animation: aqno .4s; } @keyframes aqno { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.aq-bones { display: flex; gap: 12px; justify-content: center; } .aq-bone { font-size: 40px; border: 4px solid #eee; border-radius: 16px; background: #fff; padding: 6px 12px; cursor: pointer; } .aq-bone b { display: block; font: 900 30px system-ui; color: #c0407a; } .aq-bone.sel { border-color: #ffb000; transform: scale(1.12); box-shadow: 0 0 0 4px #ffb00055; }
+.aq-opts { display: flex; gap: 14px; justify-content: center; margin-top: 14px; } .aq-opts button { border: 4px solid #eee; border-radius: 20px; background: #fff; padding: 10px 16px; cursor: pointer; min-width: 120px; } .aq-opts span { display: block; font-size: 24px; min-height: 32px; } .aq-opts b { font: 900 40px system-ui; color: #3a5aa8; } .aq-opts button.yes { border-color: #3aa86a; background: #e8f8ec; }
+.aq-card.prize .aq-burst { font-size: 90px; animation: lcpop .6s cubic-bezier(.2,1.8,.4,1); }
+.aq-ok { margin-top: 12px; font: 800 22px system-ui; padding: 12px 30px; border-radius: 999px; border: 0; background: #3aa86a; color: #fff; box-shadow: 0 4px 0 #1f6a40; cursor: pointer; }
+.ta-card.adv { text-align: center; } .ta-card.adv .ta-big { display: block; font-size: 64px; }

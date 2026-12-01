@@ -50,6 +50,7 @@ import { PlayLog } from './learn/playlog.js';
 import { Style } from './game/style.js';
 import { WardrobeUI } from './ui/wardrobe.js';
 import { startRewards } from './learn/rewards.js';
+import { Adventures } from './game/adventures.js';
 import { LearnWorld } from './learn/world.js';
 import { SUBJECTS } from './learn/curriculum.js';
 import { tts } from './learn/tts.js';
@@ -275,6 +276,7 @@ async function boot() {
   g.style = new Style(g);          // gear you can see, with powers (game/gear.js, game/style.js)
   g.wardrobeUI = new WardrobeUI(g); // the wardrobe & gear shop (O)
   startRewards(g);                  // coins for learning (learn/rewards.js)
+  g.adv = new Adventures(g);        // family adventures (U): chicken chase, dino dig, bug safari… played together online
   g.playlog = new PlayLog(g);   // the play log for the parent dashboard (learn/playlog.js): after everything it listens to
   g.pad = new Gamepad(g);
   g.garage = new Garage(g);
@@ -283,7 +285,7 @@ async function boot() {
   // back to looking around after a screen closes (called from the click/key that closed it, so the browser allows it)
   // pre-readers: rest on any button (mouse or controller highlight) and Skye says what it is
   {
-    const AREAS = '#dialogue, #modal, #spark, #panel, #skye-bubble, #nextcard, #sparkbar, #menu, #profiles, #trail, #workshop, #tvremote, #wardrobe';
+    const AREAS = '#dialogue, #modal, #spark, #panel, #skye-bubble, #nextcard, #sparkbar, #menu, #profiles, #trail, #workshop, #tvremote, #wardrobe, #advmenu, #advq, #advcard';
     let hoverT = 0, lastEl = null;
     const hear = (el) => {
       if (!el || el === lastEl || !g.profile || !stageOf(g.profile).listen || g.voice.speaking === 'skye') return;
@@ -302,7 +304,7 @@ async function boot() {
   // it. A check every frame lets go of a captured mouse if anything needs it, so two screens racing (the questions
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
-  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
+  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.adv?.menuOpen || document.getElementById('advq')?.classList.contains('on') || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
     || g.freeMouse || g.notes?.open || g.team?.asking_open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
@@ -412,6 +414,7 @@ async function boot() {
     g.npcs.candidates(p.x, p.z, out);
     g.world.candidates(p.x, p.z, out);
     g.quests.candidates(p.x, p.z, out);
+    g.adv.candidates(p.x, p.z, out);
     g.crafting.candidates(p.x, p.z, out);
     g.bosses.candidates(p.x, p.z, out);
     g.bigfootCountry.candidates(p.x, p.z, out);
@@ -606,6 +609,7 @@ async function boot() {
     if (!g.started || e.repeat || (e.target && e.target.tagName === 'INPUT') || g.paused() || g.challenge.open || g.dialogue.npc) return;
     if (e.code === 'KeyT' && !e.shiftKey) { e.preventDefault(); sayBox.classList.contains('on') ? closeSay() : openSay(); }
     else if (e.code === 'KeyO' && !g.wardrobeUI.open && !g.ui.inMenus) { e.preventDefault(); g.wardrobeUI.show(); }
+    else if (e.code === 'KeyU' && !g.adv.menuOpen && !g.ui.inMenus && !g.wardrobeUI.open) { e.preventDefault(); g.adv.menu(); }
     else if (e.code === 'Escape' && sayBox.classList.contains('on')) { e.stopImmediatePropagation(); closeSay(); }
     else if (e.code === 'KeyZ' && g.net.online && g.net.voiceAllowed) { e.preventDefault(); g.net.ptt(true); }
   }, true);
@@ -710,6 +714,7 @@ async function boot() {
     g.trails.update(dt);
     g.tagGame.update(dt, t);
     g.style.update(dt, t);
+    g.adv.update(dt);
     // play time for the parents' weekly report: counted only while someone's actually playing (input in the last minute)
     if (g.learner && !document.hidden && performance.now() - (g._lastInput || -1e9) < 60000) {
       const d = new Date(), k = `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`, P = (g.learner.s.play ||= {});

@@ -1217,6 +1217,8 @@ export class Guide {
     this.pumpSay();
     // ---- nudges and Study Time auto-leading
     if (!g.dialogue.npc && !g.ui.modalOpen) this.hurtCheck();
+    // a family adventure is on (game/adventures.js): no Next-up cards, no storybook, no leading off somewhere else
+    if (g.adv?.cur && (!g.adv.cur.opened || document.getElementById('advq')?.classList.contains('on'))) { this.cd = null; if (this.pend != null) this.pend = this.t + 2; if (this.target) this.stopLeading(); this.schoolAt = this.t + 10; return; }
     const busy = g.challenge.open || g.dialogue.npc || g.ui.modalOpen || g.sparkUI?.open || g.dead || g.combat.inCombatT > 0 || this.chatEl.classList.contains('on') || g.ears?.listening || g.hud.mapOpen;
     if (busy) { if (this.cd) { this.cd.end = Math.max(this.cd.end, this.t + 1.5); this.cd.paused = true; } if (this.pend != null) this.pend = Math.max(this.pend, this.t + 0.6); return; }
     this.spot(dt);

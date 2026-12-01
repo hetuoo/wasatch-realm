@@ -34,12 +34,15 @@ export class Team {
       if (!r) return;
       this.asking = m.from;
       this.ask.className = 'on';
-      this.ask.innerHTML = `<div class="ta-card"><b>🤝 ${esc(r.name)} wants to team up!</b><small>Do quests together and see what each other is doing.</small>
+      const A = m.adv && g.adv?.def(m.adv);   // an adventure invite: "Dad wants to play Dino Dig with you!"
+      this.ask.innerHTML = A ? `<div class="ta-card adv"><span class="ta-big">${A.icon}</span><b>${esc(r.name)} wants to play ${esc(A.name)} with you!</b>
+        <div><button class="ta-yes">${A.icon} Yes! Let’s play!</button><button class="ta-no">Not now</button></div></div>` : `<div class="ta-card"><b>🤝 ${esc(r.name)} wants to team up!</b><small>Do quests together and see what each other is doing.</small>
         <div><button class="ta-yes">Yes, team up!</button><button class="ta-no">No thanks</button></div></div>`;
       document.exitPointerLock?.();
       this.ask.querySelector('.ta-yes').onclick = () => { n.acceptInvite(m.from); this.closeAsk(); };
       this.ask.querySelector('.ta-no').onclick = () => this.closeAsk();
       g.hud.sfx('quest');
+      if (A && document.body.classList.contains('young')) g.guide?.say(`${r.name.split(' ')[0]} wants to play! Tap yes!`, { now: true });
       clearTimeout(this.askT); this.askT = setTimeout(() => this.closeAsk(), 60000);
     } else if (m.e === 'roster') {
       const was = new Set(this.ids);
@@ -48,6 +51,7 @@ export class Team {
       for (const id of n.team) if (!was.has(id)) g.hud.chat(`🤝 ${n.remotes.get(id)?.name || 'Someone'} is on your team!`, 'good');
       if (was.size && !n.team.size) g.hud.chat('🤝 Your team split up.', 'dim');
       this.render();
+      g.adv?.onRoster();
     } else if (m.e === 'step') this.teamStep(m.from, m.quest, m.step);
     else if (m.e === 'full') g.hud.chat('That team is full (4 players).', 'warn');
   }

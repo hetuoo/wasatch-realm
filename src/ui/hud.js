@@ -132,9 +132,10 @@ export class HUD {
     if (!this.g) return;
     const P = this.g.player;
     const used = 28 - P.freeSlots;
-    this.inv.innerHTML = `<button id="packbtn" title="Pack (I)">🎒 <b>${used}/28</b></button><span class="coinsq">🪙 ${P.coins.toLocaleString()}</span><button class="wdbtn" title="Wardrobe & gear shop (O)" data-say="Shop">👗</button>`;
+    this.inv.innerHTML = `<button id="packbtn" title="Pack (I)">🎒 <b>${used}/28</b></button><span class="coinsq">🪙 ${P.coins.toLocaleString()}</span><button class="wdbtn" title="Wardrobe & gear shop (O)" data-say="Shop">👗</button><button class="advbtn" title="Family adventures (U)" data-say="Adventures">🎪</button>`;
     this.inv.querySelector('#packbtn').onclick = () => this.g.ui.openPanel('pack');
     this.inv.querySelector('.wdbtn').onclick = () => this.g.wardrobeUI?.show();
+    this.inv.querySelector('.advbtn').onclick = () => this.g.adv?.menu();
   }
 
   xpDrop(skill, amount) {

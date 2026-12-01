@@ -371,3 +371,15 @@ moved to the same real place either way, so switching back and forth never loses
 - game/unlocks.js: what each skill level unlocks (from the real tables); hud.levelCard shows it on level-up.
 - Quest rewards can include gear {id, tier}; K/1st story quests give gear (data/quests.js YOUNG_GEAR).
 - Test tools/flow46-wardrobe.mjs.
+
+## Family Adventures (2026-11-30): game/adventures.js (g.adv, U / 🎪)
+- Seven scenes that pop up right where you are: chickens, dino (dig + numeral/dots bone puzzle + skeleton rises/roars),
+  bugs (catch + "how many ladybugs?"), bunny (carrots, feed, it hops home to its family), eggs (in number order),
+  rainbow (colors in order build the arc), treasure (two-person stone gates; solo: Skye stands on the other stone).
+- Online: host sends 'start' (origin packed in i, seed with extra-player count in its low 3 bits); every critter moves
+  on seeded paths; 'got' i / 'sync' bitmask between teammates (server/mp.mjs party e:'adv'); invites carry adv id
+  ("Dad wants to play Chicken Chase with you!"). Grown-ups get a rotating coaching idea on the card.
+- Chest: coins (+10 together) and a gear prize the first time each day (theme pick, else a free tier upgrade).
+- learn/rewards.js: ❤️ family bonus ×1.5 near a grown-up online. Skye offers adventures to young players when school is
+  done (adv.offer) and holds her Next-up/story while an adventure (and its prize card) is on.
+- Test tools/flow47-adventures.mjs (solo all seven + Dad/kid online).

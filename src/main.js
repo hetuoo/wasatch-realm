@@ -55,6 +55,7 @@ import { PlayWorld } from './world/playworld.js';
 import { NatureBook } from './game/naturebook.js';
 import { Toys } from './game/toys.js';
 import { RealWeather } from './world/weather.js';
+import { SmartHUD } from './ui/smarthud.js';
 import { LearnWorld } from './learn/world.js';
 import { SUBJECTS } from './learn/curriculum.js';
 import { tts } from './learn/tts.js';
@@ -280,6 +281,7 @@ async function boot() {
   g.style = new Style(g);          // gear you can see, with powers (game/gear.js, game/style.js)
   g.wardrobeUI = new WardrobeUI(g); // the wardrobe & gear shop (O)
   startRewards(g);                  // coins for learning (learn/rewards.js)
+  g.smart = new SmartHUD(g);        // one dock, a ☰ drawer, things shown only when they matter (ui/smarthud.js)
   g.nature = new NatureBook(g);     // 📗 the Nature Book (collection log)
   g.play = new PlayWorld(g);        // playgrounds in every town + nature you can touch (world/playworld.js)
   g.toys = new Toys(g);             // toys: bubbles, ball, kite, frisbee, sparkler, jump rope (Y)
@@ -293,7 +295,7 @@ async function boot() {
   // back to looking around after a screen closes (called from the click/key that closed it, so the browser allows it)
   // pre-readers: rest on any button (mouse or controller highlight) and Skye says what it is
   {
-    const AREAS = '#dialogue, #modal, #spark, #panel, #skye-bubble, #nextcard, #sparkbar, #menu, #profiles, #trail, #workshop, #tvremote, #wardrobe, #advmenu, #advq, #advcard, #naturebook';
+    const AREAS = '#dialogue, #modal, #spark, #panel, #skye-bubble, #nextcard, #sparkbar, #menu, #profiles, #trail, #workshop, #tvremote, #wardrobe, #advmenu, #advq, #advcard, #naturebook, #moredrawer, #inventory';
     let hoverT = 0, lastEl = null;
     const hear = (el) => {
       if (!el || el === lastEl || !g.profile || !stageOf(g.profile).listen || g.voice.speaking === 'skye') return;
@@ -312,7 +314,7 @@ async function boot() {
   // it. A check every frame lets go of a captured mouse if anything needs it, so two screens racing (the questions
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
-  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.adv?.menuOpen || g.nature?.isOpen || document.getElementById('advq')?.classList.contains('on') || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
+  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.adv?.menuOpen || g.nature?.isOpen || g.smart?.moreOpen || !!document.getElementById('minigame') || document.getElementById('advq')?.classList.contains('on') || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
     || g.freeMouse || g.notes?.open || g.team?.asking_open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);
@@ -465,7 +467,6 @@ async function boot() {
       { const u = g.garage.usable(); if (u.length) g.hud.chat(`${u.map((r) => r.icon).join(' ')} Your ${u.length > 1 ? 'rides are' : u[0].name + ' is'} ready! R hops on · E gets off · Shift+R garage.`, 'good'); }
       if (!returning) {
         g.hud.chat('Talk to Wren (the ❗ nearby) to get started. Press E to talk.', 'quest');
-        g.hud.chat('Controls: I pack · K skills · J quests · M map · click/F to fight.', 'dim');
       }
       setTimeout(() => { const r = g.hud.regionAt(g.controller.pos.x, g.controller.pos.z, g.controller.pos.y); g.hud.showBanner(r.name, r.sub); }, 300);
       setTimeout(() => g.guide.greet(), returning ? 3500 : 2200);
@@ -620,6 +621,7 @@ async function boot() {
     const inp = sayBox.querySelector('input');
     if (inp) { setTimeout(() => inp.focus(), 30); inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter' && inp.value.trim()) { n.sayText(inp.value); closeSay(); } if (e.key === 'Escape') closeSay(); }; }
   };
+  g.openMenu = () => { menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block'; document.exitPointerLock?.(); return true; };
   addEventListener('keydown', (e) => {
     if (!g.started || e.repeat || (e.target && e.target.tagName === 'INPUT') || g.paused() || g.challenge.open || g.dialogue.npc) return;
     if (e.code === 'KeyT' && !e.shiftKey) { e.preventDefault(); sayBox.classList.contains('on') ? closeSay() : openSay(); }
@@ -669,7 +671,7 @@ async function boot() {
     }
     if (e.code === 'Escape' && g.hud.mapOpen) g.hud.toggleMap(false);
     // Esc / controller Start without a captured mouse: open the pause menu directly
-    else if (e.code === 'Escape' && !document.pointerLockElement && !g.ui.inMenus && !g.sparkUI.open && menu.classList.contains('hidden')) { menu.classList.remove('hidden'); menu.classList.add('paused'); play.style.display = 'inline-block'; }
+    else if (e.code === 'Escape' && !document.pointerLockElement && !g.ui.inMenus && !g.sparkUI.open && menu.classList.contains('hidden')) g.openMenu();
   });
   // Alt: mouse mode (a free cursor without the pause menu), and back
   const mouseTag = document.createElement('div'); mouseTag.id = 'mousetag'; mouseTag.innerHTML = '🖱️ Mouse mode <small>Alt or click the world to look around</small>'; document.body.appendChild(mouseTag);

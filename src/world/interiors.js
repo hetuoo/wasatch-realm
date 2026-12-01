@@ -418,6 +418,7 @@ export class Interiors {
     group.updateMatrixWorld(true);
     for (const s of screens) s.world = s.corners.map((c) => new THREE.Vector3(...c).applyMatrix4(group.matrixWorld));
     this.cur = { h, W, D, group, solids, uses, fire, keeper, keeperName, lights, walls, screens };
+    if (screens.length) setTimeout(() => this.g.tv?.applyShared?.(), 300);   // a TV someone left on is still on
     // what the player controller needs while indoors
     const self = this;
     g.controller.room = g.room = {

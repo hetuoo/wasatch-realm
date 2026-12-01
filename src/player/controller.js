@@ -60,7 +60,10 @@ export class Controller {
       drag = { x: e.clientX, y: e.clientY };
     });
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
-    dom.addEventListener('wheel', (e) => { this.distTarget = clamp(this.distTarget * (e.deltaY > 0 ? 1.12 : 0.89), 2.5, 28); }, { passive: true });
+    dom.addEventListener('wheel', (e) => {
+      if (this.fp && this.seat) { this.fpFov = clamp((this.fpFov || 62) * (e.deltaY > 0 ? 1.07 : 0.93), 22, 75); return; }   // first person: scroll zooms
+      this.distTarget = clamp(this.distTarget * (e.deltaY > 0 ? 1.12 : 0.89), 2.5, 28);
+    }, { passive: true });
   }
 
   lock() {
@@ -131,6 +134,7 @@ export class Controller {
   }
   standUp() {
     if (!this.seat) return;
+    if (this.fp) this.setFirstPerson(false);
     this.seat = null;
     this.char.emoteHold = false; this.char.emoteT = Math.min(this.char.emoteT, 0.25);
     this.onStand?.();
@@ -298,8 +302,25 @@ export class Controller {
 
   faceToward(x, z) { this.facing = Math.atan2(x - this.pos.x, z - this.pos.z); }
 
+  // first person (sitting on a couch, a beanbag, in bed): look out of your own eyes; scroll zooms
+  setFirstPerson(on) {
+    this.fp = !!on && !!this.seat; this.fpFov = 62;
+    if (this.char) this.char.root.visible = !this.fp;
+    if (this.fp) { this.yaw = this.seat.yaw; this.pitch = -0.04; }   // look the way the seat faces (at the TV)
+  }
   updateCamera(dt, hs) {
-    const fov = 60 + (this.fovAdd ?? (this.sprint && hs > 10 ? 7 : 0));
+    if (this.fp && !this.seat) this.setFirstPerson(false);
+    const fov = this.fp ? this.fpFov : 60 + (this.fovAdd ?? (this.sprint && hs > 10 ? 7 : 0));
+    if (this.fp) {
+      if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov += (fov - this.cam.fov) * (1 - Math.exp(-dt * 10)); this.cam.updateProjectionMatrix(); }
+      this.char.head.getWorldPosition(this._head);
+      const cp = Math.cos(this.pitch), fx = Math.sin(this.yaw) * cp, fy = -Math.sin(this.pitch), fz = Math.cos(this.yaw) * cp;
+      this._head.x += fx * 0.18; this._head.z += fz * 0.18; this._head.y += 0.05;   // just in front of the face
+      this.cam.position.copy(this._head);
+      this._cam.set(this._head.x + fx, this._head.y + fy, this._head.z + fz);
+      this.cam.lookAt(this._cam);
+      return;
+    }
     if (Math.abs(this.cam.fov - fov) > 0.01) {
       this.cam.fov += (fov - this.cam.fov) * (1 - Math.exp(-dt * 5));
       this.cam.updateProjectionMatrix();

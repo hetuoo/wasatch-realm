@@ -130,6 +130,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
   // runner, from the positions everyone sends), so lag can't cheat anyone; no tagging straight back for 3 s.
   // 3-minute rounds; the least time spent as It wins. Messages are t: 'tg' ('tag' is name-tag status).
   const tagGames = new Map(); let tagSeq = 1;
+  const tvState = new Map();   // house TVs: key -> { on, ch } (src/world/tv.js)
   const TAG = { R: 45, REACH: 2.2, BACK_MS: 3000, ROUND_MS: +process.env.TAG_ROUND_MS || 180000, COUNT_MS: +process.env.TAG_COUNT_MS || 5000, LOBBY_MS: 5 * 60000 };
   const tgSum = (G) => ({ id: G.id, host: G.host, x: G.x, z: G.z, y: G.y, r: G.r, state: G.state, players: [...G.players], it: G.it, goAt: G.goAt, endsAt: G.endsAt });
   const tgAll = (G) => broadcast({ t: 'tg', e: 'game', g: tgSum(G) });
@@ -211,7 +212,7 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           x: +m.x || 0, y: +m.y || 0, z: +m.z || 0, yaw: 0, anim: 'idle', ride: null, seat: null, voice: grown && m.voice !== false, last: Date.now() };
         players.set(me.id, me);
         send(ws, { t: 'welcome', id: me.id, name: me.name, grown, players: [...players.values()].filter((p) => p !== me).map((p) => pub(p, me)),
-          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires(), records: REC.all, weekRecords: weekly(), tagGames: [...tagGames.values()].map(tgSum) });
+          phrases: PHRASES, emotes: EMOTES, voice: grown, text: grown, hour: hourNow(), fires: liveFires(), records: REC.all, weekRecords: weekly(), tagGames: [...tagGames.values()].map(tgSum), tvs: [...tvState.entries()].map(([k, v]) => ({ k, ...v })) });
         for (const p of players.values()) if (p !== me) send(p.ws, { t: 'join', p: pub(me, p) });
         log(`[mp] +${me.name}${grown ? ' (16+)' : ''} (${players.size})`);
         return;
@@ -329,6 +330,14 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
           const o = { t: 'toy', from: me.id, k: m.k, x: num(m.x), y: num(m.y), z: num(m.z), vx: num(m.vx), vy: num(m.vy), vz: num(m.vz), i: Math.trunc(num(m.i, 2 ** 31)), s: Math.trunc(num(m.s, 2 ** 31)) };
           const now = Date.now(); me.toyT = (me.toyT || []).filter((t) => now - t < 1000); if (me.toyT.length > 12) break; me.toyT.push(now);   // no flooding
           for (const p of players.values()) if (p !== me && Math.hypot(p.x - me.x, p.z - me.z) < 160) send(p.ws, o);
+          break;
+        }
+        // the house TVs (src/world/tv.js): one state per TV for everyone. On is on for the whole family.
+        case 'tvs': {
+          const k = Math.trunc(+m.k), ch = Math.trunc(+m.ch);
+          if (!Number.isFinite(k) || k < 0 || k > 1e6 || !Number.isFinite(ch) || ch < 0 || ch > 60) break;
+          tvState.set(k, { on: !!m.on, ch });
+          for (const p of players.values()) if (p !== me) send(p.ws, { t: 'tvs', k, on: !!m.on, ch, from: me.id });
           break;
         }
         case 'tg': tagMsg(me, m); break;

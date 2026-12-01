@@ -397,3 +397,17 @@ moved to the same real place either way, so switching back and forth never loses
   keyframes; /api/weather (server, Open-Meteo for 40.30,-111.70, 10-min cache) drives cover/rain/snow/fog + #wxchip.
   ?hour, ?weather, ?season or ?realtime=0 turn it off (tests). Skye mentions it only when nothing else is happening.
 - Test tools/flow48-realworld.mjs.
+
+## Smart HUD + house fixes + Thalia's room (2026-11-30)
+- ui/smarthud.js (g.smart): one dock (🎒 🪙 👗 🎪 📗 ☰) with badges (can afford gear / prizes today / new finds), ☰ drawer
+  for everything else; no key bar (hints-off; ⌨️ Keys in the drawer or ?); vitals only when not full or fighting;
+  coords hidden; tracker hidden while Skye's card shows the same; chat trimmed (young: 2 lines). Weather chip under the clock.
+- House TVs are shared: server/mp.mjs 'tvs' {k: room seed, on, ch} kept in tvState and sent in welcome; tv.js share()/
+  onShared()/applyShared(); leaving a room only darkens your own screen.
+- Porch roofs slope the right way (home + every cabin); home porch/step are platforms, posts/railing/flower beds/round
+  bed/rock rows are solid; cabin porches walkable; churchyard beds + benches and front-yard bushes solid.
+- world/bedroom.js: Thalia's room behind the basement bedroom door (HOME.bed): canopy bed (lie down), TV + beanbags,
+  gaming PC (ui/minigame.js Star Catcher), closet = wardrobe, toy box = toys tab, bookshelf = Skye's story, fish tank,
+  easel, dollhouse, LED strips, glow stars, party lights.
+- controller.setFirstPerson(on): first person while seated (couches, beanbag, bed), scroll = zoom (fpFov 22-75).
+- Tests: tools/flow49-house.mjs; flow26 snoozes the story (a paused Next-up countdown now re-checks next()).

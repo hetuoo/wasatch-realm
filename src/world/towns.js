@@ -484,7 +484,11 @@ export class TownBuilder {
     if (style === 'cabin') {
       b.add(BOX, at(mat(0, F - 0.05, d / 2 + 1.0, 0, w * 0.85, 0.16, 1.9)), WOOD);
       for (const sx of [-1, 1]) b.add(BOX, at(mat(sx * w * 0.4, F + 1.1, d / 2 + 1.85, 0, 0.18, 2.3, 0.18)), WOOD_D);
-      b.add(BOX, at(mat(0, F + 2.35, d / 2 + 1.0, 0, w * 0.9, 0.14, 2.2, -0.16)), roofC);
+      b.add(BOX, at(mat(0, F + 2.42, d / 2 + 1.0, 0, w * 0.9, 0.14, 2.2, 0.16)), roofC);   // slopes down away from the wall
+      // a porch you step up onto, and posts you can't walk through
+      const pw = (lx, lz) => [x + (lx * cr + lz * sr) * K, z + (-lx * sr + lz * cr) * K];
+      const [px, pz] = pw(0, d / 2 + 1.0); this.colliders.addPlatform(px, pz, w * 0.85 * K, 1.9 * K, ry, y + (F + 0.03) * K, { step: 0.8 });
+      for (const sx of [-1, 1]) { const [qx, qz] = pw(sx * w * 0.4, d / 2 + 1.85); this.circle(qx, qz, 0.14 * K, 2.4 * K, y); }
     }
     // ---- shopfront: striped awning, hanging sign on an iron bracket, a crate of goods out front
     if (shop) {
@@ -548,6 +552,7 @@ export class TownBuilder {
       for (let i = 0; i < 4; i++) {
         const lx = (i < 2 ? -1 : 1) * (w * 0.3 + (i % 2) * 0.5), lz = d / 2 + 0.45, y0 = gy(lx, lz);
         b.add(new THREE.IcosahedronGeometry(0.28, 0), chain(base, mat(lx, y0 + 0.25, lz)), LEAF, 0.1);
+        { const wp = new THREE.Vector3(lx, 0, lz).applyMatrix4(base); this.circle(wp.x, wp.z, 0.4, 1.0); }   // the bush is solid
         b.add(BOX, chain(base, mat(lx, y0 + 0.5, lz, rng(), 0.16, 0.16, 0.16)), BLOOM[Math.floor(rng() * BLOOM.length)], 0.1);
       }
     }
@@ -713,6 +718,8 @@ export class TownBuilder {
       const bx = s * (Wn / 2 + 2.2);
       b.add(BOX, at(mat(bx, 0.55, L / 2 - 1, 0, 0.5, 0.08, 1.8)), WOOD); b.add(BOX, at(mat(bx + s * 0.22, 0.85, L / 2 - 1, 0, 0.08, 0.5, 1.8)), WOOD);
       for (const k of [-0.7, 0.7]) b.add(BOX, at(mat(bx, 0.27, L / 2 - 1 + k, 0, 0.4, 0.54, 0.08)), C(0x2e2a28));
+      { const [fx, fz] = lw(s * 3.3, front + 1.3); this.addBox(fx, fz, 2.2 * K, 1.4 * K, ry, (F + 0.5) * K, null, y); }   // the flower beds and benches are solid
+      { const [qx, qz] = lw(bx, L / 2 - 1); this.addBox(qx, qz, 0.6 * K, 1.8 * K, ry, 1.1 * K, null, y); }
     }
     // colliders (nave with its roof profile, tower + spire) and the way in
     this.addBox(x, z, (L + 0.6) * K, (Wn + 0.6) * K, ry + Math.PI / 2, (F + WH + rh) * K, { eave: y + (F + WH) * K, ridge: y + (F + WH + rh) * K }, y);

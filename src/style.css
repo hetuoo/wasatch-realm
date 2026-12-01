@@ -1859,3 +1859,41 @@ body.young .am-a small { display: none; } body.young .am-ic { font-size: 80px; }
 .nbk-it.got { border-style: solid; border-color: #8ac86a; background: #fff; } .nbk-it.got span { opacity: 1; }
 .nbk-prize { margin-top: 12px; font: 700 15px system-ui; color: #3a6a2a; } .nbk-prize i { display: inline-block; width: 120px; height: 10px; border-radius: 5px; background: linear-gradient(90deg, #3aa86a calc(var(--p) * 100%), #dcd4b8 0); vertical-align: middle; margin-left: 8px; }
 body.young .nbk-it small { display: none; }
+
+/* ---------------- smart HUD (ui/smarthud.js) ---------------- */
+body.smart #coords { display: none; }
+body.smart #vitals { transition: opacity .4s; }
+body.smart:not(.vit-show) #vitals .bars { opacity: 0; pointer-events: none; }
+body.smart.young #cblvl { display: none; }
+body.smart.trk-dup #tracker { display: none; }
+body.smart #chat > *:nth-last-child(n+5) { display: none; }
+body.smart.young #chat > *:nth-last-child(n+3), body.smart.young #chat > .dim { display: none; }
+body.smart #mp-badge span:not(:first-of-type), body.smart #mp-badge span:has(b) { display: none; }
+#wxchip { position: static; display: inline-flex; margin: 2px 0 4px; background: #0006; }
+body.smart #inventory { display: flex; align-items: center; gap: 6px; }
+body.smart #inventory .dk { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; width: 54px; height: 54px; border-radius: 14px; border: 2px solid #ffffff33; background: #1a1612cc; color: #fff; cursor: pointer; padding: 0; margin: 0; transition: transform .1s; }
+body.smart #inventory .dk:hover { transform: translateY(-3px); border-color: #ffd23a; }
+body.smart #inventory .dk span { font-size: 24px; line-height: 1; } body.smart #inventory .dk small { font: 700 10px system-ui; opacity: .85; margin-top: 2px; }
+body.smart #inventory .coinsq { background: #1a1612cc; border: 2px solid #ffd23a66; border-radius: 14px; padding: 0 12px; height: 54px; display: inline-flex; align-items: center; font: 800 18px system-ui; color: #ffd23a; }
+body.smart.young #inventory .dk { width: 64px; height: 64px; } body.smart.young #inventory .dk span { font-size: 30px; }
+#inventory .bdg { position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; border-radius: 10px; background: #e8402e; color: #fff; font: 900 12px/20px system-ui; font-style: normal; text-align: center; display: none; box-shadow: 0 2px 4px #0006; }
+#inventory .bdg.on { display: block; animation: bdgpop 1.6s ease-in-out infinite; } @keyframes bdgpop { 50% { transform: scale(1.2); } }
+#moredrawer { position: fixed; right: 16px; bottom: 90px; z-index: 55; display: none; background: #fffdf6; border-radius: 22px; padding: 12px; box-shadow: 0 14px 40px #0008; }
+#moredrawer.on { display: block; animation: lcpop .25s; }
+.md-grid { display: grid; grid-template-columns: repeat(4, 96px); gap: 8px; }
+.md-grid button { position: relative; border: 2px solid #eee4d0; background: #fff; border-radius: 16px; padding: 10px 4px 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; color: #2a2030; }
+.md-grid button:hover { border-color: #ffb000; transform: translateY(-2px); }
+.md-grid span { font-size: 30px; } .md-grid b { font: 700 12px system-ui; } .md-grid kbd { position: absolute; top: 4px; right: 6px; font: 700 10px system-ui; color: #9a8a7a; }
+body.smart #inventory { flex-wrap: nowrap; max-width: none; bottom: 16px; }
+body.smart.trk-dup #tracker { display: none !important; }
+body.smart.young #sparkbar .sb-top { display: none; }   /* streak / sticker book: in ☰ More */
+body.smart #rcol { max-height: calc(100vh - 330px); overflow: hidden; }
+
+/* ---------------- Star Catcher (ui/minigame.js) ---------------- */
+#minigame { position: fixed; inset: 0; z-index: 62; display: grid; place-items: center; background: #0a0618cc; }
+.mg-card { background: #1a1030; border: 4px solid #b08aff; border-radius: 22px; padding: 12px; box-shadow: 0 0 40px #b08aff88, 0 20px 60px #000a; color: #fff; }
+.mg-top { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; font: 800 20px system-ui; } .mg-top b { color: #ffd23a; } .mg-top .mg-x { margin-left: auto; border: 0; width: 38px; height: 38px; border-radius: 50%; background: #ffffff22; color: #fff; font-size: 18px; cursor: pointer; }
+.mg-card canvas { display: block; width: min(720px, 88vw); border-radius: 14px; cursor: none; }
+.mg-tip { text-align: center; margin-top: 6px; font: 600 14px system-ui; opacity: .8; }
+.mg-end { text-align: center; padding: 24px 40px; } .mg-big { font-size: 80px; } .mg-end h3 { font: 900 34px system-ui; margin: 6px 0; color: #ffd23a; } .mg-end p { font: 600 18px system-ui; }
+.mg-end button { font: 800 18px system-ui; padding: 10px 20px; border-radius: 14px; border: 0; margin: 10px 6px 0; cursor: pointer; } .mg-again { background: #b08aff; color: #fff; } .mg-done { background: #3aa86a; color: #fff; }

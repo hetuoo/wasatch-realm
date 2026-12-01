@@ -20,7 +20,7 @@ await page.waitForFunction(() => window.game?.started, null, { timeout: 180000 }
 await wait(1500);
 await ev(() => {
   const g = game; g.profile.settings.studyMode = 'off'; g.profile.settings.voices = false; g.voice.stop();
-  while (g.sparkUI.cur) { g.sparkUI.cur = null; g.sparkUI.close?.(); } g.sparkUI.q = [];
+  while (g.sparkUI.cur) { g.sparkUI.cur = null; g.sparkUI.close?.(); } g.sparkUI.q = []; g.guide.storyLater = true; g.guide.cd = null;
   g.quests.state.first_steps = { status: 'done' }; g.quests.start('wf1'); g.guide.stopLeading(); g.guide.hide();
   const w = g.npcs.byId.wren; g.controller.teleport(w.pos.x + 1.6, w.pos.z + 1.6); g.controller.faceToward(w.pos.x, w.pos.z);
 });
@@ -50,7 +50,7 @@ await wait(400);
 s = await state();
 ok(!s.locked, 'a stray capture while a screen is open is let go of right away', JSON.stringify(s));
 // close the lesson screen with the mouse, back to playing
-await ev(() => { while (game.sparkUI.cur) { game.sparkUI.cur = null; game.sparkUI.close?.(); } game.sparkUI.q = []; });
+await ev(() => { while (game.sparkUI.cur) { game.sparkUI.cur = null; game.sparkUI.close?.(); } game.sparkUI.q = []; game.guide.storyLater = true; game.guide.cd = null; });
 await page.mouse.click(640, 300); await wait(500);
 ok((await state()).locked, 'click the world: looking around again');
 // 3. Alt mouse mode

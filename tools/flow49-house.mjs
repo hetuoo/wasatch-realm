@@ -1,0 +1,74 @@
+// House fixes: the porch is a floor you stand on (and the flower beds are solid), Thalia's room (bed, TV, gaming PC
+// with Star Catcher, closet = wardrobe, toy box, story shelf, party lights), first-person view on the couch with
+// scroll zoom, and the house TV is the same for everyone online (on for one = on for all).
+//   node tools/flow49-house.mjs [outdir]   (:5199 + :8787)
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.HOME + '/.local/share/mise/installs/npm-playwright/latest/node_modules/playwright');
+const out = process.argv[2] || '.';
+const b = await chromium.launch({ executablePath: '/usr/bin/chromium', args: ['--use-gl=angle', '--use-angle=vulkan', '--enable-gpu', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
+let fails = 0; const errs = []; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function player(q, online) {
+  const ctx = await b.newContext({ viewport: { width: 1100, height: 680 } }); const page = await ctx.newPage();
+  page.on('pageerror', (e) => errs.push(e.message));
+  await page.goto(`http://localhost:5199/?auto=1&fresh=1&town=lehi&hour=15&${online ? '' : 'offline=1&'}${q}`);
+  await page.waitForFunction((o) => window.game?.started && (!o || game.net.online), online, { timeout: 180000 });
+  await page.evaluate(() => {
+    game.sparkUI?.showing && game.sparkUI.close(); game.guide.say = () => Promise.resolve();
+    const H = game.home, K = 1.4;
+    window.hw = (lx, lz) => { const c = Math.cos(H.ry), s = Math.sin(H.ry); return { x: H.x + lx * K * c + lz * K * s, z: H.z - lx * K * s + lz * K * c }; };
+    window.tp = (lx, lz) => { const p = hw(lx, lz); game.controller.teleport(p.x, p.z); };
+    window.prompts = () => { const o = [], p = game.controller.pos; game.interiors.candidates(p.x, p.z, o); return o; };
+    window.press = (re) => { const c = prompts().find((x) => (typeof re === 'string' ? x.label === re : re.test(x.label))); if (!c) return null; c.run(); return c.label; };
+    window.inRoom = (which, lx, lz) => { const I = game.interiors, h = game.home[which], p = I.dw(h, lx, lz); game.controller.teleport(p.x, p.z); };
+  });
+  return page;
+}
+const K = await player('age=5&grade=0&name=Thalia');
+// porch: stand on it; flower bed: can't walk into it
+const porch = await K.evaluate(async () => {
+  const H = game.home, c = game.controller; tp(2.5, 6 + 1.0); await new Promise((r) => setTimeout(r, 600));
+  const onPorch = c.pos.y - H.y;
+  tp(-2.2, 6 + 3.0); c.keys.add('KeyW'); c.yaw = H.ry + Math.PI; await new Promise((r) => setTimeout(r, 1500)); c.keys.delete('KeyW');
+  const p = c.pos, bed = hw(-2.2, 6.7); return { onPorch: +onPorch.toFixed(2), bedDist: +Math.hypot(p.x - bed.x, p.z - bed.z).toFixed(2) };
+});
+ok(porch.onPorch > 0.3, `standing ON the porch (${porch.onPorch} above the yard)`);
+ok(porch.bedDist > 0.8, `the flower bed stops you (${porch.bedDist} from its middle)`);
+// Thalia's room
+await K.evaluate(async () => { tp(-1.2, -7 - 1.2); await new Promise((r) => setTimeout(r, 300)); press('Go into the basement'); });
+await wait(1200);
+await K.evaluate(() => inRoom('basement', -7.75 + 0.9, 0.8)); await wait(300);
+const door = await K.evaluate(() => press(/Thalia/)); await wait(1200);
+const room = await K.evaluate(() => ({ isBed: game.interiors.cur?.h === game.home.bed, uses: game.interiors.cur?.uses.map((u) => (typeof u.label === 'string' ? u.label : u.label)) }));
+ok(door && room.isBed, `the basement door: "${door}" -> Thalia's room`);
+ok(['Lie down', 'computer', 'closet', 'toy box', 'Read a story', 'Party lights', 'beanbag', 'fish', 'dollhouse', 'Paint'].every((w) => room.uses.some((l) => l.includes(w))), `things to do: ${room.uses.length} (${room.uses.slice(0, 8).join(' | ')}…)`);
+await K.screenshot({ path: `${out}/room-1.png` });
+const pc = await K.evaluate(async () => { const h = game.home.bed; inRoom('bed', 3.75 - 0.5 - 1.1, -0.2); await new Promise((r) => setTimeout(r, 200)); const l = press(/computer/); await new Promise((r) => setTimeout(r, 800)); return { l, game: !!document.getElementById('minigame'), seat: !!game.controller.seat }; });
+ok(pc.l && pc.game && pc.seat, `gaming PC: sits in the chair and Star Catcher opens`);
+await K.screenshot({ path: `${out}/room-game.png` });
+await K.evaluate(() => document.querySelector('#minigame .mg-x')?.click()); await wait(300);
+const closet = await K.evaluate(async () => { game.controller.standUp(); inRoom('bed', -3.5 + 1.1, 3.25 - 1.3); await new Promise((r) => setTimeout(r, 200)); press(/closet/); await new Promise((r) => setTimeout(r, 500)); const o = game.wardrobeUI.open; game.wardrobeUI.close(); return o; });
+ok(closet, 'the closet opens her wardrobe');
+// first person on the beanbag, scroll zoom
+const fp = await K.evaluate(async () => { inRoom('bed', -0.6, 0.6 - 0.8); await new Promise((r) => setTimeout(r, 200)); press(/beanbag/); await new Promise((r) => setTimeout(r, 300)); press(/First-person/); await new Promise((r) => setTimeout(r, 400)); const c = game.controller, f0 = c.fpFov; document.querySelector('canvas').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); document.querySelector('canvas').dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); return { fp: c.fp, hidden: !game.character.root.visible, f0, f1: c.fpFov }; });
+ok(fp.fp && fp.hidden && fp.f1 < fp.f0, `first person on the beanbag; scroll zooms (fov ${fp.f0} -> ${fp.f1?.toFixed(1)})`);
+await K.screenshot({ path: `${out}/room-fp.png` });
+const up = await K.evaluate(async () => { const c = game.controller; for (let i = 0; i < 6 && game.sparkUI?.showing; i++) { game.sparkUI.close(); await new Promise((r) => setTimeout(r, 300)); } c.keys.add('KeyW'); await new Promise((r) => setTimeout(r, 400)); c.keys.delete('KeyW'); return { fp: c.fp, vis: game.character.root.visible, dbg: window.__dbg, seat: !!c.seat }; }); console.log(JSON.stringify(up));
+ok(!up.fp && up.vis, 'getting up goes back to the normal view');
+// the TV is the same for everyone
+const Dad = await player('age=35&name=Dad', true), Kid = await player('age=5&grade=0&name=Thalia', true);
+for (const p of [Dad, Kid]) await p.evaluate(async () => { tp(-1.2, -7 - 1.2); await new Promise((r) => setTimeout(r, 300)); press('Go into the basement'); });
+await wait(1500);
+const dl = await Dad.evaluate(async () => { inRoom('basement', -3.5, -4.9); await new Promise((r) => setTimeout(r, 300)); const l = press(/Turn on the TV/); await new Promise((r) => setTimeout(r, 1500)); game.tv.closeRemote?.(); return { l, on: game.tv.on, key: game.tv.key, kidKey: null, prompts: prompts().map((x) => x.label) }; }); console.log(JSON.stringify(dl), JSON.stringify(await Kid.evaluate(() => ({ key: game.tv.key, sh: game.tv.shared, room: game.interiors.cur?.h?.seed }))));
+await Kid.waitForFunction(() => game.tv.on, null, { timeout: 15000 }).catch(() => {});
+const tv1 = await Kid.evaluate(() => ({ on: game.tv.on, ch: game.tv.ch }));
+ok(tv1.on, `Dad turns the basement TV on: it's on for Thalia too (${JSON.stringify(tv1)})`);
+await Dad.evaluate(() => game.tv.tune(game.tv.ch + 1)); await wait(1500);
+const ch = await Promise.all([Dad, Kid].map((p) => p.evaluate(() => game.tv.ch)));
+ok(ch[0] === ch[1], `same channel on both (${ch})`);
+await Kid.evaluate(() => game.tv.power(false)); await wait(1500);
+ok(!(await Dad.evaluate(() => game.tv.on)), 'Thalia turns it off: off for Dad too');
+console.log(errs.length ? 'ERRORS ' + errs.join(' | ') : 'no page errors');
+console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
+await b.close();

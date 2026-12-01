@@ -142,7 +142,7 @@ export class PlayWorld {
     const g = this.g, T = g.terrain, r = rng(hash(i, j) + 7), grp = new THREE.Group(), things = [], nav = g.guide?.nav;
     this.natureRoot.add(grp);
     const cell = { grp, things };
-    const spot = (tries = 6) => { for (let k = 0; k < tries; k++) { const x = (i + r()) * CELL, z = (j + r()) * CELL; if (!T.inBounds(x, z)) continue; const h = T.heightAt(x, z); if (T.waterLevelAt(x, z) > h - 0.2) continue; if (nav && (!nav.free(x, z) || nav.roadAt(x, z))) continue; if (T.normalAt(x, z).y < 0.86) continue; return { x, z, y: h }; } return null; };
+    const spot = (tries = 6) => { for (let k = 0; k < tries; k++) { const x = (i + r()) * CELL, z = (j + r()) * CELL; if (!T.inBounds(x, z) || TOWNS.some((tw) => Math.hypot(tw.x - x, tw.z - z) < (tw.r || 40) * 0.55)) continue; /* not in the middle of town */ const h = T.heightAt(x, z); if (T.waterLevelAt(x, z) > h - 0.2) continue; if (nav && (!nav.free(x, z) || nav.roadAt(x, z))) continue; if (T.normalAt(x, z).y < 0.86) continue; return { x, z, y: h }; } return null; };
     const snowy = (y) => T.yToM?.(y) > 2700;
     const add = (o, p, extra) => { o.position.set(p.x, p.y, p.z); grp.add(o); const t = { o, x: p.x, z: p.z, y: p.y, key: `${i},${j}:${things.length}`, ...extra }; things.push(t); return t; };
     // flowers

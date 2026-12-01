@@ -47,7 +47,7 @@ export class RealWeather {
   }
   chip() {
     const d = this.data; let el = document.getElementById('wxchip');
-    if (!el) { el = document.createElement('div'); el.id = 'wxchip'; document.getElementById('hud')?.appendChild(el) || document.body.appendChild(el); }
+    if (!el) { el = document.createElement('div'); el.id = 'wxchip'; (document.getElementById('clock') || document.body).after(el); }   // under the clock
     if (!d) { el.style.display = 'none'; return; }
     el.style.display = '';
     el.innerHTML = `${ICON(d.code, d.isDay)} <b>${Math.round(d.tempF)}°F</b><small>${WORDS(d.code)}${d.windMph > 15 ? ' · windy' : ''}</small>`;

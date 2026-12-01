@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bedroomFloor } from './bedroom.js';
 import { mat, chain, prismGeo, BOX } from '../util/geo.js';
 import { BUILD_SCALE } from './towns.js';
 import { ROOM_Y } from './interiors.js';
@@ -161,7 +162,8 @@ export function buildHome(B, scene) {
   for (let px = 0.85; px <= 4.9; px += 0.22) box(px, F + 0.55, Z1 + 2.15, 0.05, 0.8, 0.05, TRIM);
   for (const px of [0.8, 4.9]) box(px, F + 1.35, Z1 + 2.15, 0.16, 2.7, 0.16, TRIM);                                         // porch posts
   // porch roof: an extension of the main roof out over the porch
-  b.add(BOX, at(mat(2.85, top + 0.15, Z1 + 1.15, 0, 4.6, 0.16, 2.6, -0.22)), ROOF);
+  b.add(BOX, at(mat(2.85, top + 0.1, Z1 + 1.15, 0, 4.6, 0.16, 2.6, 0.22)), ROOF);                                          // slopes down, away from the house
+  b.add(BOX, at(mat(2.85, top + 0.1 - 1.3 * Math.sin(0.22) - 0.1, Z1 + 1.15 + 1.3 * Math.cos(0.22), 0, 4.62, 0.2, 0.08)), TRIM);   // fascia along the low edge
   // flower beds either side of the porch, and the round bed out in the front lawn
   const FLOWERS = [0xe85a6a, 0xf2c94c, 0xf4f0e8, 0xb06ad0].map(C);
   for (const px of [-2.2, -6.5]) {
@@ -359,6 +361,15 @@ export function buildHome(B, scene) {
   col((G0 + G1) / 2, (Z0 + GZ1) / 2, G1 - G0 + 0.3, GZ1 - Z0 + 0.3, top + 2.2 - lo, 0, backY);
   col(16.5, -8.5, 3.6, 3.0, 3.5, 0, backY); col(16.3, 5.6, 2.6, 10.6, 3.5); col(8.8, 13.5, 2, 4.7, 2.0);
   { const p = hw(-4.6, 10.2); B.colliders.addCircle(p.x, p.z, 0.12 * K); }
+  { // the front porch is a floor you step up onto (not something you walk through); posts and railing are solid
+    const pp = hw(1.9, Z1 + 1.1); B.colliders.addPlatform(pp.x, pp.z, 6.2 * K, 2.2 * K, ry, y + F * K, { step: 0.7 });
+    const ps = hw(0, Z1 + 2.45); B.colliders.addPlatform(ps.x, ps.z, 1.6 * K, 0.5 * K, ry, y + (F / 2) * K, { step: 0.7 });
+    for (const px of [0.8, 4.9]) { const q = hw(px, Z1 + 2.15); B.colliders.addCircle(q.x, q.z, 0.14 * K); }
+    col(2.85, Z1 + 2.15, 4.2, 0.12, F + 1.0, 0, y);
+    for (const px of [-2.2, -6.5]) col(px, Z1 + 0.7, 2.4, 1.2, 0.9);                                 // flower beds by the porch
+    { const q = hw(-6.2, 14.5); B.colliders.addCircle(q.x, q.z, 1.35 * K, null, y, y + 0.6 * K); }   // the round bed in the lawn
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 18; i += 2) { const t = i / 17, rx = 19.5 - row * 2.4 - Math.sin(t * Math.PI) * 2.2, rz = -9.5 - t * 16; const q = hw(rx, rz); B.colliders.addCircle(q.x, q.z, 0.5 * K, null, y + lo * K - 2, y + 2 * K); }
+  }
 
   // ---- inside: the main floor (front door, or the slider off the deck) and the basement (the walk-out door)
   const out = (lx, lz) => hw(lx, lz);
@@ -367,13 +378,16 @@ export function buildHome(B, scene) {
   const basement = { x: bc.x, z: bc.z, ry: ry + Math.PI, w: (W1 - W0) * K, d: (Z1 - Z0) * K, doorZ: -Z0 * K, y: y + lo * K, K, stories: 1, style: 'plaster', wallC: C(0xe6dccb), trim: TRIM, seed: 1848,
     custom: basementFloor, floorC: C(0xb5aa98), roomY: ROOM_Y - 80, label: 'Go into the basement', noLights: true, doorMaxY: y + (lo + 1.2) * K };
   main.down = basement; basement.up = main;
+  const bedroom = { x: bc.x, z: bc.z, ry: ry + Math.PI, w: 7.5 * K, d: 6.5 * K, doorZ: 3 * K, y: y + lo * K, K, stories: 1, style: 'plaster', wallC: C(0xeedcf6), trim: TRIM, seed: 1849,
+    custom: bedroomFloor, floorC: C(0xf4dce6), roomY: ROOM_Y - 160, label: 'Thalia’s room', noDoor: true, noLights: true };
+  basement.bed = bedroom; bedroom.base = basement;
   main.deckOut = { ...out(3.2, Z0 - 1.3), yaw: ry + Math.PI };
   main.spots = [
     { lx: 3.2 * K, lz: (Z0 - 0.9) * K, r: 1.7, minY: deckTop - 0.6, label: 'Go inside', sub: 'the kitchen', run: (I) => I.enter(main, { lx: 3.2, lz: -(Z1 - Z0 - 0.5) / 2 + 1.1, face: 0 }) },
     { lx: 2.2 * K, lz: (dz1 + 1.4) * K, r: 2.0, minY: deckTop - 0.6, when: (g) => !g.controller.seat, label: 'Sit and relax', sub: 'on the deck', run: (I, g) => relax(I, g, LOUNGE) },
   ];
-  B.houses.push(main, basement);
-  HOME.flag = flag; HOME.main = main; HOME.basement = basement; HOME.deckTop = deckTop;
+  B.houses.push(main, basement, bedroom);
+  HOME.flag = flag; HOME.main = main; HOME.basement = basement; HOME.bed = basement.bed; HOME.deckTop = deckTop;
   return HOME;
 }
 
@@ -546,6 +560,9 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
   WB[2].add(new THREE.CylinderGeometry(0.32, 0.32, 0.04, 16), mat(L + 0.04, 1.65, 3.0, 0, 1, 1, 1, 0, Math.PI / 2), C(0x1a1a1a));
   WB[2].add(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16), mat(L + 0.045, 1.65, 3.0, 0, 1, 1, 1, 0, Math.PI / 2), C(0x2a7a3a));
   WB[2].add(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 8), mat(L + 0.05, 1.65, 3.0, 0, 1, 1, 1, 0, Math.PI / 2), C(0xd8362a));
+  WB[2].add(BOX, mat(L + 0.05, 2.35, 0.8, 0, 0.04, 0.22, 1.0), C(0xf6a8c8));   // a pink name sign over Thalia's door
+  for (let k = 0; k < 5; k++) WB[2].add(new THREE.OctahedronGeometry(0.05, 0), mat(L + 0.07, 2.35, 0.45 + k * 0.17, 0, 1, 1, 0.4), C([0xffe06a, 0xffffff, 0xb08aff][k % 3]));
+  uses.push({ lx: L + 0.9, lz: 0.8, r: 1.2, label: 'Go into Thalia’s room', sub: '💖', run: () => room.switchTo(h.bed, { lx: 0, lz: 2.0, face: Math.PI }) });
   for (const dz of [-3.6, 0.8]) { wbox(2, L + 0.04, 1.1, dz, 0.08, 2.2, 1.0, WH); for (const s of [-1, 1]) wbox(2, L + 0.05, 1.15, dz + s * 0.56, 0.1, 2.3, 0.12, WH); wbox(2, L + 0.1, 1.05, dz + 0.35, 0.06, 0.07, 0.07, C(0xc9a24a)); }
 
   // ---- stairs up, along the east wall, climbing toward the back
@@ -582,6 +599,11 @@ function couch(g, room, h, uses, { lx, lz, seats, lift, r }) {
     g.hud.chat(g.tv?.on ? 'You get comfy on the couch. (Move or jump to get up.)' : 'You get comfy on the couch. Press E for the TV remote. (Move or jump to get up.)', 'good');
   } });
   uses.push({ lx, lz, r, when: () => !!g.controller.seat, get label() { return g.tv?.on ? 'Use the remote' : 'Turn on the TV'; }, sub: 'hetu tv', run: () => g.tv?.remote() });
+  fpUse(g, uses, lx, lz, r);
+}
+// sitting down: look out of your own eyes (the TV fills the screen; scroll to zoom)
+export function fpUse(g, uses, lx, lz, r) {
+  uses.push({ lx, lz, r, when: () => !!g.controller.seat, get label() { return g.controller.fp ? '🎥 Back to normal view' : '👀 First-person view'; }, sub: 'scroll to zoom', run: () => { g.controller.setFirstPerson(!g.controller.fp); if (g.controller.fp) g.hud.chat('👀 First person! Scroll to zoom in and out. Move to get up.', 'dim'); } });
 }
 // standing at the TV: turn it on / open the remote
 function tvUse(g, uses, lx, lz) {

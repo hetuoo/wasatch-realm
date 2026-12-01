@@ -37,6 +37,19 @@ export class HetuTV {
   }
 
   get screen() { return this.g.interiors?.cur?.screens?.[0] || null; }
+  // ---- one TV for everyone: each room's TV is on (and on the same channel) for the whole family (server/mp.mjs 'tvs')
+  get key() { return this.g.interiors?.cur?.h?.seed ?? null; }
+  share() { const k = this.key; if (k == null) return; (this.shared ||= {})[k] = { on: this.on, ch: this.ch }; if (this.g.net?.online) this.g.net.send({ t: 'tvs', k, on: this.on, ch: this.ch }); }
+  onShared(m) {   // someone else changed a TV (or the server told us how they all are when we joined)
+    (this.shared ||= {})[m.k] = { on: !!m.on, ch: m.ch | 0 };
+    if (m.k === this.key) this.applyShared();
+  }
+  applyShared() {   // walking into a room (or someone changed its TV): show what's on
+    const st = this.shared?.[this.key]; if (!st || !this.screen) return;
+    if (st.on && !this.on) { this.ch = st.ch; this.power(true, true); }
+    else if (!st.on && this.on) this.power(false, true);
+    else if (st.on && st.ch !== this.ch) this.tune(st.ch, false, true);
+  }
 
   async loadGuide() {
     if (this.guide && Date.now() - this.guide.t < 10 * 60 * 1000) return this.guide;
@@ -62,10 +75,11 @@ export class HetuTV {
     if (!this.on) this.power(true);
     this.openRemote();
   }
-  async power(on) {
+  async power(on, quiet = false) {   // quiet: following the shared state (don't send it back out)
     const g = this.g;
     if (on === this.on) return;
     this.on = on;
+    if (!quiet) this.share();
     if (!on) {
       this.video.pause(); this.video.removeAttribute('src'); this.video.load();
       this.box.style.display = 'none';
@@ -84,10 +98,12 @@ export class HetuTV {
     this.tune(this.ch);
   }
   // put channel i on (keep: same channel, the next show: no banner, no static burst)
-  tune(i, keep = false) {
+  tune(i, keep = false, quiet = false) {
     if (!this.on || !this.guide) return;
     const n = this.guide.channels.length;
+    const was = this.ch;
     this.ch = ((i % n) + n) % n;
+    if (!quiet && !keep && was !== this.ch) this.share();
     const c = this.guide.channels[this.ch], now = this.at(this.ch);
     if (!now) return;
     if (!keep) { this.box.classList.add('tuning'); this.g.hud.sfx?.('blip'); }
@@ -157,7 +173,7 @@ export class HetuTV {
     if (e.code === 'Escape' || e.code === 'KeyE') { this.closeRemote(); e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (map[e.code]) { this.act(map[e.code]); e.preventDefault(); e.stopImmediatePropagation(); }
   }
-  leaveRoom() { this.power(false); }
+  leaveRoom() { this.power(false, true); }   // the TV stays on for everyone else; it just goes dark on your screen
 
   // ---------------------------------------------------------------- every frame: paint the video onto the screen
   update() {

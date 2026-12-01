@@ -289,6 +289,7 @@ export class Net {
         this.me = { id: m.id, name: m.name }; this.world = 'realm'; this.phrases = m.phrases; this.emotes = m.emotes;
         this.grown = !!m.grown; this.voiceAllowed = !!m.voice; this.textAllowed = !!m.text; this.voiceOn = this.voiceAllowed && this.wantVoice !== false;
         for (const p of m.players) { const r = new Remote(this, p); r.tag.classList.toggle('mic', r.voice); this.remotes.set(p.id, r); }
+        for (const tv of m.tvs || []) this.g.tv?.onShared(tv);   // which house TVs are on
         if (m.hour != null) this.g.sky.hour = m.hour;
         if (m.records) this.g.trails?.setRecords(m.records, m.weekRecords);
         for (const f of m.fires || []) this.g.crafting.spawnFire(f.x, f.z, f.left, true);
@@ -314,6 +315,7 @@ export class Net {
       case 'rtc': this.onRtc(m.from, m.d); break;
       case 'fire': this.g.crafting.spawnFire(m.x, m.z, m.left, true); break;
       case 'toy': this.g.toys?.onMessage(m); break;
+      case 'tvs': this.g.tv?.onShared(m); break;
       case 'party': if (m.e === 'work') this.g.projects?.help(m.pts, this.remotes.get(m.from)?.name); else if (m.e === 'adv') this.g.adv?.onMessage(m); else this.g.team?.onMessage(m); break;
       case 'race': this.g.trails?.onNet(m); break;
       case 'tg': this.g.tagGame?.onMsg(m); break;   // tag games (game/taggame.js)

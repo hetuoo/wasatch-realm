@@ -29,10 +29,11 @@ export function tell(sess, answers = [], name = 'They') {
   let taps = 0, run = null;
   const endRun = () => { if (run && (run.n >= 4 || run.ms > 30000)) longTalk.push(run); run = null; };
   for (const e of ev) {
-    if (e.k !== 'say') endRun();
+    if (e.k !== 'say' || e.r) endRun();   // the kid doing something ends a run of talk
     switch (e.k) {
       case 'start': L(e.t, `Started playing${e.st ? ` (${e.st})` : ''}.`); break;
       case 'say': {
+        if (e.r) { L(e.t, `${e.w}: ${q(e.x)} (after a tap)`, { dim: true }); break; }   // their own play: not talk, and cutting it off is fine
         if (!run) run = { n: 0, ms: 0, who: new Set(), t: e.t };
         run.n++; run.ms += e.h || 0; run.who.add(e.w);
         L(e.t, `${e.w}: ${q(e.x)}${e.c ? ' ✂ cut off' : ''}`, { dim: !e.c, warn: !!e.c });

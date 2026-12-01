@@ -14,7 +14,7 @@ export class PlayLog {
     on('quest', (d) => this.onQuest(d));
     on('death', () => this.add('die', { at: this.where() }));
     // taps and keys while someone is talking (a kid trying to hurry the talk along)
-    const tap = (e) => { if (e.repeat) return; const g = this.g; if (g.voice?.speaking && (g.dialogue?.npc || g.sparkUI?.showing)) this.taps++; };
+    const tap = (e) => { this.inputT = performance.now(); if (e.repeat) return; const g = this.g; if (g.voice?.speaking && (g.dialogue?.npc || g.sparkUI?.showing)) this.taps++; };
     addEventListener('pointerdown', tap, true); addEventListener('keydown', tap, true);
     setInterval(() => this.tick(), 1000);
   }
@@ -47,7 +47,9 @@ export class PlayLog {
     const say = v.say.bind(v);
     v.say = async (text, speaker = 'skye', opts = {}) => {
       if (!text || !v.enabled) return say(text, speaker, opts);
-      const e = this.add('say', { w: this.who(speaker), x: cut(text) }), t0 = performance.now();
+      // r: said because the kid just did something (hover-to-hear, a tap on a toy, a snack): their play, not talk at them
+      const kid = opts.hover || (performance.now() - (this.inputT || -1e9) < 800 && String(text).trim().split(/\s+/).length <= 4);   // a short reaction right after a tap
+      const e = this.add('say', { w: this.who(speaker), x: cut(text), ...(kid ? { r: 1 } : {}) }), t0 = performance.now();
       const p = say(text, speaker, opts), tok = v.token;
       await p;
       if (e) { e.h = Math.round(performance.now() - t0); if (v.token !== tok) e.c = 1; }   // a newer line or a stop() took the voice: cut off

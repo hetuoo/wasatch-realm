@@ -43,6 +43,7 @@ export const T = {
   seeOne: 'I see one!',
   needItems: (n, itemName) => `We need ${n} ${lower(itemName)}.`,
   farTrip: 'That’s far! Let’s fly there with the waystones.',
+  flyYoung: 'That’s far! Hold on. Let’s fly!',
   waystoneFrom: (town) => `First, touch the waystone in ${town}.`,
   waystoneTo: (town) => `Then pick ${town} on the map.`,
   restOfWay: 'Now follow me the rest of the way!',

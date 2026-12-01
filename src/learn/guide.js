@@ -556,6 +556,14 @@ export class Guide {
     if (far > 700) {
       const near = (x, z) => this.g.crafting.stations.filter((s) => s.type === 'waystone').sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
       const to = near(n.x, n.z), from = near(p.x, p.z);
+      // young players (Age Rules: <=3 steps, no reading the map): Skye flies them there in one go
+      if (to && to !== from && ['pre', 'early'].includes(this.stage.id) && Math.hypot(to.x - n.x, to.z - n.z) < far * 0.5 && this.g.travel) {
+        this.target = null; this.final = null;
+        if (!this.flyT) this.say(T.flyYoung, { hold: 3000, now });   // (a second lead while waiting to fly: say it once)
+        clearTimeout(this.flyT);
+        this.flyT = setTimeout(() => { this.flyT = 0; if (this.g.dead) return; this.g.travel.go(to.town); setTimeout(() => this.go(n), 1400); }, 2200);
+        return;
+      }
       if (to && from && to !== from && this.g.player.waystones.has(to.town.name) && Math.hypot(to.x - n.x, to.z - n.z) < far * 0.5) {
         this.final = n;
         this.target = { kind: 'waystone', x: from.x, z: from.z, text: `Travel by waystone to ${to.town.name}`, say: `${T.farTrip} ${T.waystoneFrom(from.town.name)} ${T.waystoneTo(to.town.name)}` };

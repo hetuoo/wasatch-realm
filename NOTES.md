@@ -436,3 +436,11 @@ moved to the same real place either way, so switching back and forth never loses
 - Bedroom: 🎬 Cinematic light mode (dark room, LEDs/wash lights follow tv.ambient), 🎬 Movie night button, real mini
   fridge (ui/roomfun.js fridge: Dr Pepper etc., new items in game/items.js), snack shelf + popcorn maker, vanity
   makeover (creator), Peanut the hamster, beanbags sit from any side.
+
+## Young chatter fixes (2026-11-30, from Talia's play log)
+- The log's "long talk" was mostly her own play: piano keys read out on hover ("4F"), claw "DROP!", 24× "Yum!".
+  playlog.js tags `r:1` on hover-to-hear lines and short (<=4 words) lines within 800 ms of a tap/key; the report
+  leaves them out of long-talk runs and cut-offs. Old diary entries have no `r`, so old sessions still over-count.
+- `[data-nosay]` turns off hover-to-hear inside an element (piano keys, claw DROP). Snack "Yum!" once per 4 s.
+- Young (pre/early) far trips (>700 m): Skye says T.flyYoung and flies them to the town (travel.go), no waystone
+  attunement or map needed; then leads the rest of the way. Test tools/flow50-young-chatter.mjs.

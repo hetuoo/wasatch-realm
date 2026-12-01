@@ -20,7 +20,7 @@ const NOTES = [['C', 261.63, '#ff6a6a'], ['D', 293.66, '#ffa84a'], ['E', 329.63,
 const TWINKLE = [0, 0, 4, 4, 5, 5, 4, 3, 3, 2, 2, 1, 1, 0];
 export function piano(g) {
   const { el, close } = overlay(g, 'rfpiano', `<div class="rf-top"><b>🎹 Piano</b><button class="rf-learn">⭐ Learn Twinkle Twinkle</button><button class="rf-x">✕</button></div>
-    <div class="rf-keys">${NOTES.map(([n, , c], i) => `<button data-i="${i}" style="--c:${c}"><span>${i + 1}</span><b>${n}</b></button>`).join('')}</div><p class="rf-tip">${young() ? 'Tap the keys!' : 'Click the keys or press 1–8.'}</p>`);
+    <div class="rf-keys" data-nosay>${NOTES.map(([n, , c], i) => `<button data-i="${i}" style="--c:${c}"><span>${i + 1}</span><b>${n}</b></button>`).join('')}</div><p class="rf-tip">${young() ? 'Tap the keys!' : 'Click the keys or press 1–8.'}</p>`);
   let ac; const tone = (f) => { try { ac ||= g.hud.audio || new AudioContext(); const o = ac.createOscillator(), gn = ac.createGain(), o2 = ac.createOscillator(); o.type = 'triangle'; o2.type = 'sine'; o.frequency.value = f; o2.frequency.value = f * 2; gn.gain.setValueAtTime(0.18, ac.currentTime); gn.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 1.2); o.connect(gn); o2.connect(gn); gn.connect(ac.destination); o.start(); o2.start(); o.stop(ac.currentTime + 1.2); o2.stop(ac.currentTime + 1.2); } catch {} };
   let lesson = null;
   const hint = () => { el.querySelectorAll('.rf-keys button').forEach((b) => b.classList.toggle('next', lesson != null && +b.dataset.i === TWINKLE[lesson])); };
@@ -42,7 +42,7 @@ export function claw(g, onWin) {
   const prizes = Array.from({ length: 5 }, (_, i) => ({ x: 12 + i * 19 + Math.random() * 6, k: Math.floor(Math.random() * PRIZES.length) }));
   const { el, close } = overlay(g, 'rfclaw', `<div class="rf-top"><b>🕹️ Claw machine</b><button class="rf-x">✕</button></div>
     <div class="rf-box"><div class="rf-claw">🪝</div>${prizes.map((p, i) => `<span class="rf-p" data-i="${i}" style="left:${p.x}%">${PRIZES[p.k]}</span>`).join('')}</div>
-    <button class="rf-drop">⬇ DROP!</button><p class="rf-tip">${young() ? 'Tap DROP over a toy!' : 'Press DROP (or Space) when the claw is over a plushie.'}</p>`);
+    <button class="rf-drop" data-nosay>⬇ DROP!</button><p class="rf-tip">${young() ? 'Tap DROP over a toy!' : 'Press DROP (or Space) when the claw is over a plushie.'}</p>`);
   const cl = el.querySelector('.rf-claw'); let x = 5, dir = 1, dropped = false, raf;
   const move = () => { if (dropped) return; x += dir * 0.55; if (x > 94 || x < 4) dir = -dir; cl.style.left = x + '%'; raf = requestAnimationFrame(move); };
   move();
@@ -82,7 +82,7 @@ export async function fridge(g) {
       g.player.heal(g.player.maxHp); g.hud.sfx(it.drink ? 'coin1' : 'tick', 3);
       if (id === 'dr_pepper') { g.hud.chat('🥤 *pssht* Ahh, ice cold Dr Pepper!', 'good'); g.particles?.burst(g.controller.pos.clone().setY(g.controller.pos.y + 1.7), 0x8a2a2a, 8, 0.4, 0.6); }
       else g.hud.chat(`${it.icon} Yum! ${it.name}!`, 'good');
-      if (young()) g.guide?.say(`Yum! ${it.name}!`, { now: true });
+      if (young() && !(performance.now() - (g._yumT || -1e9) < 4000)) { g._yumT = performance.now(); g.guide?.say(`Yum! ${it.name}!`, { now: true }); }
       g.character?.emote?.('cheer');
       d.classList.add('yum'); setTimeout(() => d.classList.remove('yum'), 500);
     };

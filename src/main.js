@@ -302,11 +302,11 @@ async function boot() {
     const hear = (el) => {
       if (!el || el === lastEl || !g.profile || !stageOf(g.profile).listen || g.voice.speaking === 'skye') return;
       const area = el.closest(AREAS);
-      if (!area) return;
+      if (!area || el.closest('[data-nosay]')) return;
       const text = (el.dataset.say || el.textContent || '').replace(/[^\p{L}\p{N}'’ ,.!?-]/gu, ' ').replace(/\s+/g, ' ').trim();
       if (text.length < 2) return;
       lastEl = el;
-      g.voice.say(text, 'skye');
+      g.voice.say(text, 'skye', { hover: true });
     };
     addEventListener('mouseover', (e) => { const el = e.target.closest?.('button, [data-say]'); clearTimeout(hoverT); if (el) hoverT = setTimeout(() => hear(el), 450); else lastEl = null; });
     g.hearFocus = (el) => { clearTimeout(hoverT); hoverT = setTimeout(() => hear(el), 350); };

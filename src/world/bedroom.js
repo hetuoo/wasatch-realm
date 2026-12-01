@@ -135,7 +135,7 @@ export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, s
   solid(mx, mz, 0.3, 0.3);
   uses.push({ lx: mx - 0.6, lz: mz, r: 0.9, label: '🎤 Sing karaoke!', sub: 'on the TV', run: () => {
     const t = g.tv; if (!t) return; if (!t.on) t.power(true); setTimeout(() => { t.tab = 'yt'; t.search('kids karaoke songs with lyrics'); t.openRemote(); }, 900);
-    g.character.emote?.('dance'); h._party = true; mode('party'); say('Sing along!');
+    g.character.emote?.('dance'); h._party = true; mode('party', true); say('Sing along!');
   } });
 
   // ---- hanging egg chair and a window (back-left), a reading teepee (front-left)
@@ -203,7 +203,7 @@ export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, s
   // ---- lighting modes (the light panel by the door)
   wbox(1, -1.2, 1.3, FR - 0.04, 0.3, 0.4, 0.03, WH); gl.add(BOX, mat(-1.2, 1.35, FR - 0.06, 0, 0.2, 0.08, 0.01), C(0xff9ad8));
   uses.push({ lx: -1.2, lz: FR - 0.7, r: 0.8, get label() { const m = LIGHT_MODES.find((x) => x[0] === (h._mode || 'rainbow')); return `💡 Lights: ${m[1]} ${m[2]}`; }, sub: 'change the mood', run: () => import('../ui/roomfun.js').then((m) => m.lightPicker(g, h._mode || 'rainbow', (id) => mode(id))) });
-  const mode = (id) => { h._mode = id; g.hud.sfx?.(id === 'party' ? 'levelup' : 'blip'); if (id === 'party') say('Party time!'); };
+  const mode = (id, quiet) => { h._mode = id; g.hud.sfx?.(id === 'party' ? 'levelup' : 'blip'); if (id === 'party' && !quiet) say('Party time!'); };
   h._mode ||= 'rainbow';
   // every frame (while this room is open): LEDs, lamps, disco ball, lava lamp, fish, PC glow, the egg chair sway
   let t = 0; clearInterval(h._fx);

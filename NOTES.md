@@ -426,3 +426,13 @@ moved to the same real place either way, so switching back and forth never loses
   sky.roomDim; name sign; claw machine (2 coins, plushies saved in flags.plush show on the shelf); piano (teaches
   Twinkle Twinkle); karaoke (YouTube kids karaoke + party mode); egg chair (sways); teepee; mini fridge; lava lamp.
   ui/roomfun.js has the piano, claw machine and light picker. Lying in bed = first person zoomed on the TV.
+
+## Room v3 + TV channels (2026-11-30)
+- controller: scroll all the way in = first person anywhere (setFirstPerson(on,'scroll'); stays until you scroll out
+  past the widest fov); seat first person ends when you get up.
+- Smart TV: 📡 Channels (tv.js CHANNELS: MTV-style curated YouTube searches that autoplay; YouTube 'listening'
+  postMessage -> onStateChange 0 = next), 🎵 Music (radio STATIONS via WebAudio analyser -> visualizer canvas on the
+  TV), tv.ambient(t) {lvl, bass, pal} = real FFT for music, beat + thumbnail palette (i.ytimg CORS ok) for YouTube.
+- Bedroom: 🎬 Cinematic light mode (dark room, LEDs/wash lights follow tv.ambient), 🎬 Movie night button, real mini
+  fridge (ui/roomfun.js fridge: Dr Pepper etc., new items in game/items.js), snack shelf + popcorn maker, vanity
+  makeover (creator), Peanut the hamster, beanbags sit from any side.

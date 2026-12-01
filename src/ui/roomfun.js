@@ -68,3 +68,25 @@ export function lightPicker(g, cur, set) {
     <div class="rf-modes">${LIGHT_MODES.map(([id, ic, n]) => `<button data-m="${id}" class="${id === cur ? 'on' : ''}" data-say="${n}"><span>${ic}</span>${n}</button>`).join('')}</div>`);
   el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { set(b.dataset.m); close(); }));
 }
+
+// ---------------------------------------------------------------- the mini fridge
+const FRIDGE = ['dr_pepper', 'juice_box', 'choc_milk', 'lemonade', 'ice_cream', 'string_cheese', 'strawberries', 'chips', 'cheese_puffs', 'fruit_snacks', 'cookies', 'popcorn'];
+export async function fridge(g) {
+  const { item } = await import('../game/items.js');
+  const { el, close } = overlay(g, 'rffridge', `<div class="rf-top"><b>🥤 Mini fridge & snacks</b><button class="rf-x">✕</button></div>
+    <div class="rf-snacks">${FRIDGE.map((id) => `<div class="rf-snack" data-id="${id}"><button class="eat" data-say="${item(id).name}"><span>${item(id).icon}</span>${item(id).name}</button><button class="take" title="Put one in your pack">🎒</button></div>`).join('')}</div>
+    <p class="rf-tip">${young() ? 'Tap a snack!' : 'Tap to enjoy it now, 🎒 to take one with you.'}</p>`);
+  el.querySelectorAll('.rf-snack').forEach((d) => {
+    const id = d.dataset.id, it = item(id);
+    d.querySelector('.eat').onclick = () => {
+      g.player.heal(g.player.maxHp); g.hud.sfx(it.drink ? 'coin1' : 'tick', 3);
+      if (id === 'dr_pepper') { g.hud.chat('🥤 *pssht* Ahh, ice cold Dr Pepper!', 'good'); g.particles?.burst(g.controller.pos.clone().setY(g.controller.pos.y + 1.7), 0x8a2a2a, 8, 0.4, 0.6); }
+      else g.hud.chat(`${it.icon} Yum! ${it.name}!`, 'good');
+      if (young()) g.guide?.say(`Yum! ${it.name}!`, { now: true });
+      g.character?.emote?.('cheer');
+      d.classList.add('yum'); setTimeout(() => d.classList.remove('yum'), 500);
+    };
+    d.querySelector('.take').onclick = () => { if (g.player.add(id, 1)) { g.hud.chat(`🎒 ${it.icon} ${it.name} in your pack.`, 'dim'); g.hud.sfx('get'); } else g.hud.chat('Your pack is full.', 'warn'); };
+  });
+  return close;
+}

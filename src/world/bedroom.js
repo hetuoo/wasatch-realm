@@ -13,7 +13,7 @@ const BOX = new THREE.BoxGeometry(1, 1, 1);
 const C = (h) => new THREE.Color(h);
 const PINK = C(0xf6a8c8), PINK_D = C(0xe07aa6), LAV = C(0xc8a8f0), WH = C(0xfaf7f2), MINT = C(0x9ae0c8), GOLD = C(0xffd56a), DARK = C(0x22202a), WOOD = C(0xc89a6a);
 const RAINBOW = [0xff6a6a, 0xffa84a, 0xffe06a, 0x8ae86a, 0x6ab8ff, 0xb08aff].map(C);
-export const LIGHT_MODES = [['cozy', '🕯️', 'Cozy'], ['rainbow', '🌈', 'Rainbow'], ['party', '🪩', 'Party'], ['galaxy', '🌌', 'Galaxy'], ['ocean', '🌊', 'Ocean'], ['sunset', '🌅', 'Sunset'], ['off', '🌙', 'Lights off']];
+export const LIGHT_MODES = [['cinema', '🎬', 'Cinematic'], ['cozy', '🕯️', 'Cozy'], ['rainbow', '🌈', 'Rainbow'], ['party', '🪩', 'Party'], ['galaxy', '🌌', 'Galaxy'], ['ocean', '🌊', 'Ocean'], ['sunset', '🌅', 'Sunset'], ['off', '🌙', 'Lights off']];
 const PLUSH = [['🦄', 0xfff0fa], ['🐻', 0xc89a6a], ['🐰', 0xffffff], ['🦖', 0x7ac86a], ['🐱', 0xffb0d0], ['🐼', 0xf2f2f2], ['🦊', 0xe8742a], ['🐸', 0x6ac85a]];
 
 export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, screens, W, D, H, room, g, h }) {
@@ -94,7 +94,7 @@ export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, s
   // beanbags facing the TV
   for (const [sx, sz, c] of [[1.4, -1.3, LAV], [1.4, 0.7, MINT], [0.4, -0.3, PINK]]) {
     geo(new THREE.IcosahedronGeometry(0.55, 1), mat(sx, 0.3, sz, 0, 1.15, 0.55, 1.1), c); solid(sx, sz, 1.0, 1.0);
-    uses.push({ lx: sx - 0.9, lz: sz, r: 0.9, when: () => !g.controller.seat, label: '🛋️ Flop on the beanbag', run: () => { sit(sx, sz, Math.PI / 2, 0.36, { kind: 'couch', recline: 0.5, legs: 'out', arms: 'lap' }); g.hud.chat('Comfy! E for the TV. (move to get up)', 'good'); } });
+    uses.push({ lx: sx, lz: sz, r: 1.45, when: () => !g.controller.seat, label: '🛋️ Flop on the beanbag', run: () => { sit(sx, sz, Math.PI / 2, 0.36, { kind: 'couch', recline: 0.5, legs: 'out', arms: 'lap' }); g.hud.chat('Comfy! E for the TV. (move to get up)', 'good'); } });
   }
 
   // ---- gaming desk on the back wall: glowing PC, two monitors, rainbow keyboard, cat-ear headphones, pink chair
@@ -113,7 +113,18 @@ export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, s
   uses.push({ lx: cx, lz: cz + 0.4, r: 1.0, when: () => !g.controller.seat, label: '🎮 Play on the computer', sub: 'Star Catcher', run: () => { sit(cx, cz, Math.PI, 0.48, { kind: 'chair', arms: 'rest' }); import('../ui/minigame.js').then((m) => m.starCatcher(g)); } });
   // mini fridge next to the desk
   box(R - 0.45, 0.4, BK + 0.4, 0.55, 0.8, 0.5, C(0xffb0d0)); box(R - 0.45, 0.62, BK + 0.66, 0.04, 0.2, 0.02, WH); solid(R - 0.45, BK + 0.4, 0.55, 0.5);
-  uses.push({ lx: R - 0.45, lz: BK + 1.2, r: 0.9, label: '🧃 Grab a snack', run: () => { const s = [['🧃', 'a juice box'], ['🍓', 'some strawberries'], ['🧁', 'a cupcake'], ['🍎', 'an apple'], ['🥛', 'chocolate milk']][Math.floor(Math.random() * 5)]; g.player.heal(g.player.maxHp); g.hud.chat(`${s[0]} Yum! You grab ${s[1]}.`, 'good'); say('Yum!'); } });
+  gl.add(BOX, mat(R - 0.45, 0.82, BK + 0.66, 0, 0.4, 0.04, 0.01), C(0x8ad8ff));   // the fridge's little light
+  uses.push({ lx: R - 0.45, lz: BK + 1.2, r: 1.0, label: '🥤 Open the mini fridge', sub: 'Dr Pepper, snacks…', run: () => import('../ui/roomfun.js').then((m) => m.fridge(g)) });
+  // snack shelf with chips and a popcorn maker (movie night!)
+  box(R - 1.25, 0.45, BK + 0.3, 0.7, 0.9, 0.4, WH); for (let i = 0; i < 6; i++) box(R - 1.48 + (i % 3) * 0.23, 0.98, BK + 0.3 + Math.floor(i / 3) * 0.12 - 0.06, 0.18, 0.24, 0.1, [C(0xff3a3a), C(0xffa020), C(0x3a8ad8), C(0xffd23a), C(0x8ae86a), C(0xb08aff)][i]);
+  box(R - 1.25, 1.35, BK + 0.3, 0.36, 0.5, 0.3, C(0xd8362a)); gl.add(BOX, mat(R - 1.25, 1.38, BK + 0.46, 0, 0.26, 0.32, 0.01), C(0xfff2c0)); geo(new THREE.IcosahedronGeometry(0.08, 0), mat(R - 1.25, 1.33, BK + 0.4), C(0xfff8e0));
+  solid(R - 1.25, BK + 0.3, 0.7, 0.4);
+  uses.push({ lx: R - 1.25, lz: BK + 1.1, r: 0.9, label: '🍿 Make popcorn', sub: 'movie night!', run: () => {
+    const at = room.dw(h, R - 1.25, BK + 0.5); g.hud.sfx?.('tick'); let n = 0; const pop = setInterval(() => { g.particles?.burst(new THREE.Vector3(at.x, g.controller.pos.y + 1.6, at.z), 0xfff8e0, 4, 0.6, 0.5); g.hud.sfx?.('coin1', 1 + (n % 6)); if (++n > 10) { clearInterval(pop); g.player.add('popcorn', 1); g.hud.chat('🍿 Fresh popcorn! (in your pack, or press E on it to eat)', 'good'); say('Pop pop pop! Popcorn!'); } }, 180);
+  } });
+  uses.push({ lx: 0.6, lz: -0.3, r: 1.7, when: () => !g.controller.seat, label: '🎬 Movie night!', sub: 'cinema lights + a channel', run: () => {
+    mode('cinema'); const t2 = g.tv; if (!t2) return; const go = () => { t2.tab = 'chan'; t2.openRemote(); }; if (!t2.on) { t2.power(true).then(go); } else go();
+  } });
 
   // ---- piano and karaoke (back wall, left of the desk)
   const px = -0.2, pz = BK + 0.45;
@@ -147,6 +158,18 @@ export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, s
   uses.push({ lx: clx, lz: FR - 1.2, r: 1.0, label: '👗 Open my closet', sub: 'dress up', run: () => g.wardrobeUI?.show() });
   box(bx + 1.6, 0.25, bz + 1.3, 0.9, 0.5, 0.5, PINK_D); box(bx + 1.6, 0.52, bz + 1.3, 0.94, 0.06, 0.54, PINK); solid(bx + 1.6, bz + 1.3, 0.9, 0.5);
   uses.push({ lx: bx + 1.6, lz: bz + 2.0, r: 0.8, label: '🧸 Open the toy box', run: () => g.wardrobeUI?.show('toy') });
+
+  // ---- vanity with a lit mirror (makeover: change your hair and face) and a hamster in a cage with a wheel
+  const vx = -4.6, vz = 1.6;
+  box(vx, 0.38, vz, 0.5, 0.76, 1.1, WH); box(L + 0.05, 1.45, vz, 0.04, 0.9, 0.8, C(0xd8f0ff)); for (let i = 0; i < 8; i++) { const a2 = (i / 8) * Math.PI * 2; gl.add(new THREE.IcosahedronGeometry(0.04, 0), mat(L + 0.08, 1.45 + Math.sin(a2) * 0.5, vz + Math.cos(a2) * 0.45), C(0xfff6d8)); }
+  geo(new THREE.CylinderGeometry(0.18, 0.18, 0.4, 10), mat(vx + 0.7, 0.2, vz), PINK); solid(vx, vz, 0.5, 1.1);
+  uses.push({ lx: vx + 1.0, lz: vz, r: 0.9, label: '💄 Makeover at the mirror', sub: 'hair, face, outfit colours', run: () => import('../ui/creator.js').then(({ openCreator }) => { const p = g.profile; document.exitPointerLock?.(); openCreator({ profile: p, parent: p.role === 'parent', onCancel: () => g.relock?.(), onDone: (d) => { p.outfit = d.outfit; g.profiles?.update(p); g.style?.apply(); g.hud.chat('💄 Looking fabulous!', 'good'); say('So pretty!'); g.relock?.(); } }); }) });
+  const hmx = 3.3, hmz = FR - 0.4;
+  box(hmx, 0.35, hmz, 0.5, 0.7, 0.7, WH); box(hmx, 0.95, hmz, 0.5, 0.5, 0.7, C(0xe8f6ff)); for (let i = 0; i < 6; i++) box(hmx, 0.95, hmz - 0.3 + i * 0.12, 0.52, 0.5, 0.01, C(0xc0c8d0));
+  const wheel = live(new THREE.TorusGeometry(0.14, 0.02, 4, 12), basic(0xff8ad0), hmx + 0.05, 0.9, hmz - 0.1, 0, Math.PI / 2, 0);
+  const ham = live(new THREE.IcosahedronGeometry(0.06, 1), new THREE.MeshLambertMaterial({ color: 0xe8b070 }), hmx, 0.79, hmz + 0.15);
+  solid(hmx, hmz, 0.5, 0.7);
+  uses.push({ lx: hmx, lz: hmz - 0.9, r: 0.9, label: '🐹 Play with Peanut the hamster', run: () => { h._ham = 4; g.hud.chat(['🐹 Peanut runs on his wheel! Zoom zoom!', '🐹 Peanut stuffs his cheeks with seeds.', '🐹 Peanut sniffs your finger. Hi Peanut!'][Math.floor(Math.random() * 3)], 'good'); say('Hi Peanut!'); } });
 
   // ---- front wall, right of the door: dresser with a fish tank, the claw machine in the corner, dollhouse, easel
   const fx = 2.1;
@@ -187,7 +210,9 @@ export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, s
   h._fx = setInterval(() => {
     if (g.interiors?.cur?.h !== h) { clearInterval(h._fx); if (g.sky) g.sky.roomDim = null; return; }
     t += 0.05; const M = h._mode;
+    const amb = M === 'cinema' ? g.tv?.ambient(t) : null;
     const col = (k, n) => {
+      if (M === 'cinema') { const c = amb.pal[k % amb.pal.length].getHSL({}), l = 0.08 + Math.min(0.6, amb.lvl * 0.55 + amb.bass * 0.4) * (0.7 + 0.3 * Math.sin(k * 0.5 + t * 2)); return [c.h, c.s, g.tv?.on ? l : 0.06 + 0.04 * Math.sin(t + k * 0.2)]; }
       if (M === 'cozy') return [0.08, 0.9, 0.55];
       if (M === 'rainbow') return [(k / n + t * 0.08) % 1, 0.9, 0.55];
       if (M === 'party') return [(k / n * 3 + t * 0.6) % 1, 1, Math.sin(t * 9 + k) > 0 ? 0.6 : 0.25];
@@ -197,17 +222,18 @@ export function bedroomFloor({ b, gl, WB, box, geo, wbox, solid, uses, lights, s
       return [0, 0, 0.02];
     };
     leds.forEach((m, k) => { const [hh, s2, l2] = col(k, leds.length); m.material.color.setHSL(((hh % 1) + 1) % 1, s2, l2); });
-    wash.forEach((l, k) => { const [hh, s2, l2] = col(k * 12, leds.length); l.color.setHSL(((hh % 1) + 1) % 1, s2, 0.6); l.intensity = M === 'off' ? 0 : M === 'galaxy' ? 2.5 : M === 'party' ? 7 + 4 * Math.sin(t * 8 + k) : 5; });
-    if (base) base.intensity = { cozy: 11, rainbow: 8, party: 2.5, galaxy: 1, ocean: 4, sunset: 6, off: 0 }[M] ?? 8;
-    if (g.sky) g.sky.roomDim = { cozy: 0.85, rainbow: 0.7, party: 0.25, galaxy: 0.12, ocean: 0.35, sunset: 0.55, off: 0.05 }[M] ?? 0.7;
-    stars.forEach((s, i) => s.material.color.setScalar(M === 'galaxy' || M === 'off' ? 0.7 + 0.3 * Math.sin(t * 2 + i) : 0.45));
-    disco.rotation.y += M === 'party' ? 0.08 : 0.004;
+    wash.forEach((l, k) => { const [hh, s2, l2] = col(k * 12, leds.length); l.color.setHSL(((hh % 1) + 1) % 1, s2, 0.6); l.intensity = M === 'off' ? 0 : M === 'cinema' ? (g.tv?.on ? 1 + 9 * Math.min(1, amb.lvl * 0.6 + amb.bass) : 0.6) : M === 'galaxy' ? 2.5 : M === 'party' ? 7 + 4 * Math.sin(t * 8 + k) : 5; });
+    if (base) base.intensity = { cinema: 0.4, cozy: 11, rainbow: 8, party: 2.5, galaxy: 1, ocean: 4, sunset: 6, off: 0 }[M] ?? 8;
+    if (g.sky) g.sky.roomDim = { cinema: 0.06, cozy: 0.85, rainbow: 0.7, party: 0.25, galaxy: 0.12, ocean: 0.35, sunset: 0.55, off: 0.05 }[M] ?? 0.7;
+    stars.forEach((s, i) => s.material.color.setScalar(M === 'galaxy' || M === 'off' || M === 'cinema' ? 0.55 + 0.3 * Math.sin(t * 2 + i) : 0.45));
+    disco.rotation.y += M === 'party' ? 0.08 : M === 'cinema' && amb?.real ? 0.01 + amb.bass * 0.1 : 0.004;
     spots.forEach((s, i) => { const a = t * 0.9 + i * 0.63, r2 = 1.2 + (i % 3) * 1.0; s.position.set(Math.cos(a) * r2, 0.03, Math.sin(a) * r2); s.material.opacity = M === 'party' ? 0.55 : 0; s.material.color.setHSL((i / 10 + t * 0.2) % 1, 1, 0.7); });
     blobs.forEach((bl, i) => { bl.position.y = 0.66 + 0.15 * (0.5 + 0.5 * Math.sin(t * 0.7 + i * 2.1)); });
     fish.forEach((f, i) => { const sp = h._fishFed > 0 ? 3 : 1; f.position.x = fx + Math.sin(t * 0.8 * sp + i * 2) * 0.35; f.rotation.y = Math.cos(t * 0.8 * sp + i * 2) > 0 ? 0 : Math.PI; f.position.y = 1.0 + i * 0.08 + (h._fishFed > 0 ? 0.08 : 0); });
     if (h._fishFed > 0) h._fishFed -= 0.05;
     pcLeds.forEach((m, k) => m.material.color.setHSL((k / 6 + t * 0.15) % 1, 1, 0.55)); pcGlow.color.setHSL((t * 0.1) % 1, 0.8, 0.6);
     egg.rotation.z = Math.sin(t * 1.2) * 0.06;
+    wheel.rotation.x += h._ham > 0 ? 0.4 : 0.02; ham.position.y = 0.79 + (h._ham > 0 ? Math.abs(Math.sin(t * 14)) * 0.03 : 0); if (h._ham > 0) h._ham -= 0.05;
     const c = g.controller; if (h._egg && c.seat) { const p = room.dw(h, ex + Math.sin(t * 1.2) * 0.06, ez); c.seat.x = p.x; c.seat.z = p.z; } else h._egg = null;
   }, 50);
 

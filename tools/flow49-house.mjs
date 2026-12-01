@@ -42,7 +42,7 @@ await K.evaluate(() => inRoom('basement', -7.75 + 0.9, 0.8)); await wait(300);
 const door = await K.evaluate(() => press(/Thalia/)); await wait(1200);
 const room = await K.evaluate(() => ({ isBed: game.interiors.cur?.h === game.home.bed, uses: game.interiors.cur?.uses.map((u) => (typeof u.label === 'string' ? u.label : u.label)) }));
 ok(door && room.isBed, `the basement door: "${door}" -> Thalia's room`);
-ok(['Lie in bed', 'computer', 'closet', 'toy box', 'Read a story', 'Lights', 'beanbag', 'fish', 'dollhouse', 'Paint', 'piano', 'karaoke', 'Claw', 'egg chair', 'teepee', 'snack'].every((w) => room.uses.some((l) => l.includes(w))), `things to do: ${room.uses.length} (${room.uses.slice(0, 8).join(' | ')}…)`);
+ok(['Lie in bed', 'computer', 'closet', 'toy box', 'Read a story', 'Lights', 'beanbag', 'fish', 'dollhouse', 'Paint', 'piano', 'karaoke', 'Claw', 'egg chair', 'teepee', 'fridge', 'popcorn', 'Makeover', 'hamster', 'Movie night'].every((w) => room.uses.some((l) => l.includes(w))), `things to do: ${room.uses.length} (${room.uses.slice(0, 8).join(' | ')}…)`);
 await K.screenshot({ path: `${out}/room-1.png` });
 const pc = await K.evaluate(async () => { const h = game.home.bed; inRoom('bed', 2.6, -2.8); await new Promise((r) => setTimeout(r, 200)); const l = press(/computer/); await new Promise((r) => setTimeout(r, 800)); return { l, game: !!document.getElementById('minigame'), seat: !!game.controller.seat }; });
 ok(pc.l && pc.game && pc.seat, `gaming PC: sits in the chair and Star Catcher opens`);
@@ -74,6 +74,28 @@ ok(yt.n > 3 && yt.playing.app === 'yt' && /youtube-nocookie/.test(yt.playing.src
 ok(yt.full && yt.playing.hole, 'full screen works; the picture is in the wall (people walk in front of it)');
 await K.screenshot({ path: `${out}/room-yt.png` });
 await K.evaluate(() => { game.tv.power(false); game.controller.standUp(); });
+// scroll all the way in: first person while walking; scroll out: back behind
+const sc = await K.evaluate(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)), c = game.controller, cv = document.querySelector('canvas'); c.distTarget = 2.6;
+  for (let i = 0; i < 3; i++) { cv.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true })); await w(50); } const inFp = c.fp && !c.seat;
+  c.keys.add('KeyW'); await w(500); c.keys.delete('KeyW'); const stillFp = c.fp;
+  for (let i = 0; i < 12 && c.fp; i++) { cv.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true })); await w(30); } return { inFp, stillFp, out: !c.fp && game.character.root.visible }; });
+ok(sc.inFp && sc.stillFp && sc.out, `scroll all the way in = first person while walking; scroll out = back (${JSON.stringify(sc)})`);
+// beanbag from the front, the fridge, a channel, music + cinematic lights
+const more = await K.evaluate(async () => { const w = (ms) => new Promise((r) => setTimeout(r, ms)), res = {};
+  inRoom('bed', 1.4 + 1.0, -1.3); await w(200); res.bean = !!press(/beanbag/); game.controller.standUp(); await w(200);
+  inRoom('bed', 5.75 - 0.45, -4.5 + 1.2); await w(200); press(/mini fridge/); await w(600); res.fridge = document.querySelectorAll('#rffridge .rf-snack').length;
+  document.querySelector('#rffridge .rf-snack[data-id="dr_pepper"] .take')?.click(); res.drpepper = game.player.count('dr_pepper'); document.querySelector('#rffridge .rf-x')?.click();
+  const t = game.tv; if (!t.on) await t.power(true); await t.playChannel(0); await w(800); res.chan = { app: t.app, chan: t.chan, id: t.yt?.id, n: t.results.length };
+  t.playMusic(7); await w(1500); res.music = { app: t.app, viz: getComputedStyle(t.box.querySelector('.viz')).display };
+  game.home.bed._mode = 'cinema'; await w(500); res.amb = t.ambient(1); res.dim = game.sky.roomDim;
+  return res; });
+ok(more.bean, 'beanbag: sit from the front');
+ok(more.fridge >= 10 && more.drpepper >= 1, `mini fridge: ${more.fridge} snacks and drinks; a Dr Pepper in the pack`);
+ok(more.chan.app === 'yt' && more.chan.chan === 0 && more.chan.n > 2, `📡 Music Videos channel plays (${more.chan.id}, ${more.chan.n} in the queue)`);
+ok(more.music.app === 'music' && more.music.viz === 'block', 'music app: the visualizer is on the TV');
+ok(more.dim < 0.1 && more.amb.lvl >= 0, `cinematic lights: dark room, lights follow the TV (level ${more.amb.lvl?.toFixed?.(2)}${more.amb.real ? ', real audio' : ''})`);
+await K.screenshot({ path: `${out}/room-cinema.png` });
+await K.evaluate(() => game.tv.power(false));
 // the TV is the same for everyone
 const Dad = await player('age=35&name=Dad', true), Kid = await player('age=5&grade=0&name=Thalia', true);
 for (const p of [Dad, Kid]) await p.evaluate(async () => { tp(-1.2, -7 - 1.2); await new Promise((r) => setTimeout(r, 300)); press('Go into the basement'); });

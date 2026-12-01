@@ -7,9 +7,14 @@
 // The remote: channel up/down, the channel list, volume, power. Keys while it's open: ↑/↓ or PageUp/PageDown channel,
 // M mute, Esc closes. Leaving the room turns the TV off.
 import * as THREE from 'three';
+import { STATIONS } from '../game/radio.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const VW = 640, VH = 480;   // the video element's own size (4:3, like the old shows); the matrix scales it
+const VW = 640, VH = 480;
+// MTV-style channels: a curated YouTube search that plays one video after another by itself (kid-filtered)
+export const CHANNELS = [['🎵', 'Music Videos', 'kidz bop official music videos'], ['💃', 'Dance Party', 'just dance kids full songs'], ['🏰', 'Disney Songs', 'disney songs music video sing along'], ['📺', 'Cartoons', 'cartoons for kids full episodes'],
+  ['🐭', 'Classic Toons', 'classic cartoons full episodes'], ['🦁', 'Wild Animals', 'nat geo kids animals'], ['🔬', 'Science Lab', 'scishow kids'], ['🚀', 'Space', 'space videos for kids'],
+  ['⛏️', 'Minecraft', 'minecraft animation for kids'], ['🧱', 'LEGO', 'lego animation short'], ['🎨', 'Crafts', 'easy crafts for kids'], ['🎩', 'Magic', 'magic tricks for kids'], ['😂', 'Funny Animals', 'funny animals compilation for kids'], ['🦄', 'Unicorns', 'unicorn cartoon for kids']];   // the video element's own size (4:3, like the old shows); the matrix scales it
 
 export class HetuTV {
   constructor(g) {
@@ -18,8 +23,17 @@ export class HetuTV {
     this.guide = null; this.skew = 0;
     this.box = document.createElement('div');
     this.box.id = 'tvscreen';
-    this.box.innerHTML = `<video playsinline preload="auto"></video><iframe class="yt" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" title="YouTube"></iframe><div class="tv-static"></div><div class="tv-bug"></div><button class="tv-exit">✕ Exit full screen</button>`;
+    this.box.innerHTML = `<video playsinline preload="auto"></video><iframe class="yt" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" title="YouTube"></iframe><div class="tv-static"></div><div class="tv-bug"></div><canvas class="viz" width="640" height="360"></canvas><button class="tv-exit">✕ Exit full screen</button>`;
     this.app = 'tv'; this.tab = 'home'; this.yt = null; this.ytAt = 0; this.results = []; this.ytPaused = false; this.full = false;
+    this.chan = -1; this.music = null; this.pal = [new THREE.Color(0x8ab8ff), new THREE.Color(0xff8ad0), new THREE.Color(0xffd27a)];
+    // YouTube tells us when a video ends (for the channels' autoplay) once we say we're listening
+    addEventListener('message', (e) => {
+      if (!/youtube(-nocookie)?\.com$/.test(new URL(e.origin || 'http://x').hostname) || e.source !== this.frame.contentWindow) return;
+      let d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch { return; }
+      const st = d?.event === 'onStateChange' ? d.info : d?.info?.playerState;
+      if (d?.info?.videoData?.title && this.yt && !this.yt.title) { this.yt.title = d.info.videoData.title; if (this.remoteOpen) this.drawRemote(); }
+      if (st === 0 && this.app === 'yt' && performance.now() - (this._endT || 0) > 3000) { this._endT = performance.now(); this.nextYT(1); }
+    });
     const hud = document.getElementById('hud');   // over the 3D view, under the HUD
     if (hud) hud.before(this.box); else document.body.appendChild(this.box);
     this.video = this.box.querySelector('video');
@@ -91,7 +105,7 @@ export class HetuTV {
     this.on = on;
     if (!quiet) this.share();
     if (!on) {
-      this.stopYT(); this.app = 'tv'; this.fullscreen(false); this.syncHole(false);
+      this.stopYT(); this.stopMusic(); this.app = 'tv'; this.chan = -1; this.fullscreen(false); this.syncHole(false);
       this.video.pause(); this.video.removeAttribute('src'); this.video.load();
       this.box.style.display = 'none';
       this.closeRemote();
@@ -111,8 +125,8 @@ export class HetuTV {
   // put channel i on (keep: same channel, the next show: no banner, no static burst)
   tune(i, keep = false, quiet = false) {
     if (!this.on || !this.guide) return;
-    if (this.app === 'yt' && !keep) { this.stopYT(); this.app = 'tv'; }
-    if (this.app === 'yt') return;
+    if ((this.app === 'yt' || this.app === 'music') && !keep) { this.stopYT(); this.stopMusic(); this.chan = -1; this.app = 'tv'; }
+    if (this.app === 'yt' || this.app === 'music') return;
     const n = this.guide.channels.length;
     const was = this.ch;
     this.ch = ((i % n) + n) % n;
@@ -135,6 +149,7 @@ export class HetuTV {
     const fall = this.full ? 1 : Math.max(0.15, 1 - dist / 30);
     this.video.muted = this.muted;
     this.video.volume = Math.max(0, Math.min(1, this.vol * fall));
+    if (this.music) this.music.el.volume = this.muted ? 0 : Math.max(0, Math.min(1, this.vol * fall));
     if (this.app === 'yt') { const v = this.muted ? 0 : Math.round(this.vol * fall * 100); if (Math.abs(v - (this._ytVol ?? -99)) >= 3) { this._ytVol = v; this.ytCmd('setVolume', [v]); } }
   }
 
@@ -146,16 +161,68 @@ export class HetuTV {
     this.video.pause();
     const start = item.live ? 0 : Math.max(0, Math.floor(this.now() - this.ytAt));
     this.frame.src = `https://www.youtube-nocookie.com/embed/${item.id}?autoplay=1&enablejsapi=1&controls=0&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&disablekb=1&start=${start}&origin=${encodeURIComponent(location.origin)}`;
-    this.frame.onload = () => { this.applyVolume(); setTimeout(() => this.ytCmd('playVideo'), 400); };
+    this.frame.onload = () => { this.applyVolume(); setTimeout(() => this.ytCmd('playVideo'), 400); try { this.frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 'tv', channel: 'widget' }), '*'); } catch {} };
+    this.stopMusic(); this.palette(`https://i.ytimg.com/vi/${item.id}/mqdefault.jpg`);
     this.box.classList.add('ytmode'); this.box.classList.remove('tuning');
     this.bug.innerHTML = `<b>▶</b> YouTube<span>${esc(item.title || '')}</span>`; this.bug.classList.add('show'); clearTimeout(this._bugT); this._bugT = setTimeout(() => this.bug.classList.remove('show'), 4500);
     if (!quiet) this.share();
     if (this.remoteOpen) this.drawRemote();
   }
   stopYT() { if (this.frame.getAttribute('src')) { this.frame.removeAttribute('src'); try { this.frame.src = 'about:blank'; } catch {} } this.yt = null; this.box.classList.remove('ytmode'); }
-  backToTV(quiet = false) { this.stopYT(); this.app = 'tv'; if (!quiet) this.share(); this.tune(this.ch, true, true); if (this.remoteOpen) this.drawRemote(); }
+  backToTV(quiet = false) { this.stopYT(); this.stopMusic(); this.chan = -1; this.app = 'tv'; if (!quiet) this.share(); this.tune(this.ch, true, true); if (this.remoteOpen) this.drawRemote(); }
   ytAllowed() { const p = this.g.profile, mode = p?.settings?.ytMode; if (this.g.adventure || p?.role === 'parent') return 'search'; return mode || (document.body.classList.contains('young') ? 'tiles' : 'search'); }
-  async search(q) {
+  // a channel: its search, shuffled, then one after another (YouTube says when each ends)
+  async playChannel(i) {
+    const n = CHANNELS.length; this.chan = ((i % n) + n) % n; const [, name, q] = CHANNELS[this.chan];
+    this.bug.innerHTML = `<b>📡</b> ${esc(name)}`; this.bug.classList.add('show');
+    await this.search(q, true);
+    const pick = this.results.filter((r) => !r.live && r.dur && r.dur < 1500);
+    this.results = (pick.length >= 3 ? pick : this.results).sort(() => Math.random() - 0.5);
+    if (this.results[0]) this.playYT(this.results[0]);
+  }
+  // the music app: a radio station through WebAudio, so the room lights and the TV visualizer hear the real music
+  playMusic(i) {
+    if (!this.on) return;
+    this.stopYT(); this.stopMusic(); this.video.pause(); this.app = 'music'; this.chan = -1;
+    const st = STATIONS[i], el = new Audio(); el.crossOrigin = 'anonymous'; el.src = st.url; el.preload = 'none';
+    const m = this.music = { i, el, an: null, data: null };
+    try { const ac = (this.g.hud.audio ||= new AudioContext()); if (ac.state === 'suspended') ac.resume(); const src = ac.createMediaElementSource(el), an = ac.createAnalyser(); an.fftSize = 256; src.connect(an).connect(ac.destination); m.an = an; m.data = new Uint8Array(an.frequencyBinCount); } catch {}
+    el.onerror = () => { if (this.music !== m || m.plain) return; m.plain = true; m.an = null; const e2 = new Audio(); e2.src = st.url; m.el = e2; e2.play().catch(() => {}); this.applyVolume(); };   // a station that won't share its sound: plays, lights fake the beat
+    el.play().catch(() => {});
+    this.box.classList.add('musicmode'); this.box.classList.remove('tuning');
+    this.bug.innerHTML = `<b>🎵</b> ${esc(st.name)}<span>${esc(st.sub)}</span>`; this.bug.classList.add('show'); clearTimeout(this._bugT); this._bugT = setTimeout(() => this.bug.classList.remove('show'), 5000);
+    this.pal = [new THREE.Color().setHSL(Math.random(), 0.9, 0.6), new THREE.Color().setHSL(Math.random(), 0.9, 0.6), new THREE.Color().setHSL(Math.random(), 0.9, 0.6)];
+    this.applyVolume(); if (this.remoteOpen) this.drawRemote();
+  }
+  stopMusic() { const m = this.music; if (!m) return; try { m.el.pause(); m.el.removeAttribute('src'); m.el.load(); } catch {} this.music = null; this.box.classList.remove('musicmode'); }
+  // the colours of what's on (a YouTube thumbnail can be read; archive.org video can't): for the room's smart lights
+  palette(url) {
+    const img = new Image(); img.crossOrigin = 'anonymous';
+    img.onload = () => { try { const c = document.createElement('canvas'); c.width = 16; c.height = 9; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 16, 9); const d = x.getImageData(0, 0, 16, 9).data, cols = [];
+      for (let i = 0; i < d.length; i += 4) { const col = new THREE.Color(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255), hsl = col.getHSL({}); cols.push([hsl.s * (0.3 + hsl.l), col]); }
+      cols.sort((a, b) => b[0] - a[0]); this.pal = [cols[0][1], cols[8][1], cols[20][1]].map((c) => { const h = c.getHSL({}); return new THREE.Color().setHSL(h.h, Math.max(0.6, h.s), 0.55); }); } catch {} };
+    img.src = url;
+  }
+  // how loud / which colours right now (0..1): real for the music app, a beat for videos, a flicker for old TV
+  ambient(t) {
+    if (!this.on) return { lvl: 0, bass: 0, pal: this.pal };
+    const m = this.music;
+    if (m?.an) { m.an.getByteFrequencyData(m.data); let lo = 0, all = 0; for (let i = 0; i < m.data.length; i++) { all += m.data[i]; if (i < 8) lo += m.data[i]; } return { lvl: all / m.data.length / 160, bass: lo / 8 / 255, pal: this.pal, real: true }; }
+    if (this.app === 'yt' || this.app === 'music') { const b = Math.pow(Math.max(0, Math.sin(t * Math.PI * 2 * 118 / 60)), 6); return { lvl: 0.35 + 0.25 * Math.sin(t * 1.3) + 0.4 * b, bass: b, pal: this.pal }; }
+    return { lvl: 0.4 + 0.2 * Math.sin(t * 7) * Math.sin(t * 2.3), bass: 0.2, pal: [new THREE.Color(0x9ab8ff), new THREE.Color(0xffe0b0), new THREE.Color(0xb0d8ff)] };
+  }
+  drawViz(t) {
+    const cv = this.box.querySelector('.viz'), x = cv.getContext('2d'), m = this.music; if (!m) return;
+    const W2 = cv.width, H2 = cv.height; x.fillStyle = 'rgba(10,6,24,0.35)'; x.fillRect(0, 0, W2, H2);
+    const n = 48; for (let i = 0; i < n; i++) {
+      const v = m.an ? m.data[Math.floor(i * m.data.length / n * 0.8)] / 255 : Math.abs(Math.sin(t * 3 + i * 0.4) * Math.sin(t * 1.7 + i * 0.13)) * (0.5 + 0.5 * Math.pow(Math.max(0, Math.sin(t * 12.3)), 6));
+      const h = v * H2 * 0.85, c = new THREE.Color().setHSL((i / n + t * 0.05) % 1, 0.9, 0.6);
+      x.fillStyle = `#${c.getHexString()}`; x.fillRect(i * (W2 / n) + 2, H2 - h, W2 / n - 4, h);
+    }
+    x.fillStyle = '#fff'; x.font = 'bold 26px system-ui'; x.fillText('🎵 ' + (STATIONS[m.i]?.name || ''), 20, 40);
+  }
+  async search(q, quiet = false) {
+    if (!quiet) this.chan = -1;
     this.ytQuery = q; this.results = []; this.searching = true; this.drawRemote();
     const kid = this.g.adventure || this.g.profile?.role === 'parent' ? 0 : 1;
     try { const r = await fetch(`/api/yt/search?q=${encodeURIComponent(q)}&kid=${kid}`, { cache: 'no-store' }); const j = await r.json(); this.results = j.items || []; this.searchErr = j.ok ? '' : j.why || 'Nothing found.'; }
@@ -205,13 +272,15 @@ export class HetuTV {
   drawRemote() {
     const G = this.guide, chs = G?.channels || [], young = document.body.classList.contains('young'), yt = this.ytAllowed();
     const now = G && this.app === 'tv' ? this.at(this.ch) : null;
-    const nowLine = this.app === 'yt' ? `<b>▶ YouTube</b> ${esc(this.yt?.title || '')}` : G ? `<b>CH ${this.ch + 2}</b> ${esc(chs[this.ch]?.name || '')}<small>${esc(now?.seg.title || '')}</small>` : 'Tuning in…';
+    const nowLine = this.app === 'music' ? `<b>🎵 ${esc(STATIONS[this.music?.i]?.name || '')}</b>` : this.app === 'yt' ? `<b>${this.chan >= 0 ? '📡 ' + esc(CHANNELS[this.chan][1]) : '▶ YouTube'}</b> ${esc(this.yt?.title || '')}` : G ? `<b>CH ${this.ch + 2}</b> ${esc(chs[this.ch]?.name || '')}<small>${esc(now?.seg.title || '')}</small>` : 'Tuning in…';
     const TILES = [['🐶', 'Bluey', 'bluey full episodes'], ['🐷', 'Peppa Pig', 'peppa pig full episodes'], ['🐾', 'Paw Patrol', 'paw patrol full episodes'], ['👩‍🏫', 'Ms Rachel', 'ms rachel songs for littles'],
       ['🔢', 'Numberblocks', 'numberblocks full episodes'], ['🍉', 'Cocomelon', 'cocomelon songs'], ['🦖', 'Dinosaurs', 'dinosaur cartoon for kids'], ['🐼', 'Baby animals', 'cute baby animals for kids'],
       ['🎵', 'Kids songs', 'kids songs sing along'], ['🧸', 'Sesame Street', 'sesame street full episodes'], ['🔬', 'Science', 'science for kids'], ['🎨', 'Drawing', 'art for kids hub drawing']];
     let body = '';
-    if (this.tab === 'home') body = `<div class="tvr-apps"><button data-tab="tv" data-say="hetu tv"><span>📺</span>hetu tv<small>live channels</small></button>${yt !== 'off' ? '<button data-tab="yt" data-say="YouTube"><span>▶️</span>YouTube<small>shows & songs</small></button>' : ''}
+    if (this.tab === 'home') body = `<div class="tvr-apps">${yt !== 'off' ? '<button data-tab="chan" data-say="Channels"><span>📡</span>Channels<small>music videos & more</small></button>' : ''}<button data-tab="tv" data-say="hetu tv"><span>📺</span>hetu tv<small>live channels</small></button><button data-tab="music" data-say="Music"><span>🎵</span>Music<small>radio + lights</small></button>${yt !== 'off' ? '<button data-tab="yt" data-say="YouTube"><span>▶️</span>YouTube<small>shows & songs</small></button>' : ''}
       <button data-a="full" data-say="Full screen"><span>⛶</span>Full screen<small>fill the window</small></button></div>`;
+    else if (this.tab === 'chan') body = `<div class="tvr-tiles chans">${CHANNELS.map(([ic, n], i) => `<button data-chan="${i}" class="${this.chan === i ? 'on' : ''}" data-say="${esc(n)}"><span>${ic}</span>${esc(n)}</button>`).join('')}</div><p class="tvr-note">Channels play one video after another, like real TV. ◂ CH ▸ to flip.</p>`;
+    else if (this.tab === 'music') body = `<div class="tvr-list">${STATIONS.map((st, i) => (young && st.key === 2 ? '' : `<button data-mus="${i}" class="${this.music?.i === i ? 'on' : ''}" data-say="${esc(st.name)}"><b>${esc(st.era)}</b>${esc(st.name)}</button>`)).join('')}</div><p class="tvr-note">The room’s Cinematic lights dance to the music.</p>`;
     else if (this.tab === 'tv') body = `<div class="tvr-list">${chs.map((c, i) => `<button data-ch="${i}" class="${this.app === 'tv' && i === this.ch ? 'on' : ''}" title="${esc(c.about || '')}" data-say="${esc(c.name)}"><b>${i + 2}</b>${esc(c.name)}</button>`).join('')}</div>`;
     else if (this.tab === 'yt') {
       body = `${yt === 'search' ? `<form class="tvr-search"><input placeholder="Search YouTube…" maxlength="80" value="${esc(this.ytQuery || '')}"><button>🔍</button></form>` : ''}
@@ -219,7 +288,7 @@ export class HetuTV {
         <div class="tvr-res">${this.searching ? '<p>Looking…</p>' : this.searchErr ? `<p>${esc(this.searchErr)}</p>` : this.results.map((r, i) => `<button data-r="${i}" class="${this.yt?.id === r.id ? 'on' : ''}" data-say="${esc(r.title)}"><img src="https://i.ytimg.com/vi/${r.id}/mqdefault.jpg" alt=""><span>${esc(r.title)}</span>${r.live ? '<i>LIVE</i>' : r.dur ? `<i>${Math.floor(r.dur / 60)}:${String(r.dur % 60).padStart(2, '0')}</i>` : ''}</button>`).join('')}</div>`;
     }
     this.panel.innerHTML = `<div class="tvr-head"><span>📺 Smart TV</span><button class="x" title="Close the remote (Esc)" data-say="Close">✕</button></div>
-      <div class="tvr-tabs"><button data-tab="home" class="${this.tab === 'home' ? 'on' : ''}" data-say="Home">🏠</button><button data-tab="tv" class="${this.tab === 'tv' ? 'on' : ''}" data-say="hetu tv">📺 hetu tv</button>${yt !== 'off' ? `<button data-tab="yt" class="${this.tab === 'yt' ? 'on' : ''}" data-say="YouTube">▶️ YouTube</button>` : ''}</div>
+      <div class="tvr-tabs"><button data-tab="home" class="${this.tab === 'home' ? 'on' : ''}" data-say="Home">🏠</button>${yt !== 'off' ? `<button data-tab="chan" class="${this.tab === 'chan' ? 'on' : ''}" data-say="Channels">📡 Channels</button>` : ''}<button data-tab="tv" class="${this.tab === 'tv' ? 'on' : ''}" data-say="hetu tv">📺 hetu</button>${yt !== 'off' ? `<button data-tab="yt" class="${this.tab === 'yt' ? 'on' : ''}" data-say="YouTube">▶️ YouTube</button>` : ''}<button data-tab="music" class="${this.tab === 'music' ? 'on' : ''}" data-say="Music">🎵 Music</button></div>
       <div class="tvr-now">${nowLine}</div>
       <div class="tvr-body">${body}</div>
       <div class="tvr-keys">
@@ -236,13 +305,15 @@ export class HetuTV {
     P.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { this.tab = b.dataset.tab; if (this.tab === 'tv' && this.app === 'yt') this.backToTV(); this.drawRemote(); }));
     P.querySelectorAll('[data-ch]').forEach((b) => (b.onclick = () => { if (this.app === 'yt') this.backToTV(); this.tune(+b.dataset.ch); }));
     P.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => this.search(b.dataset.q)));
+    P.querySelectorAll('[data-chan]').forEach((b) => (b.onclick = () => this.playChannel(+b.dataset.chan)));
+    P.querySelectorAll('[data-mus]').forEach((b) => (b.onclick = () => this.playMusic(+b.dataset.mus)));
     P.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => this.playYT(this.results[+b.dataset.r])));
     const f = P.querySelector('.tvr-search');
     if (f) { const inp = f.querySelector('input'); inp.onkeydown = (e) => e.stopPropagation(); f.onsubmit = (e) => { e.preventDefault(); if (inp.value.trim()) this.search(inp.value.trim()); }; }
   }
   act(a) {
-    if (a === 'up') this.tune(this.ch + 1);
-    else if (a === 'down') this.tune(this.ch - 1);
+    if (a === 'up') this.chan >= 0 ? this.playChannel(this.chan + 1) : this.tune(this.ch + 1);
+    else if (a === 'down') this.chan >= 0 ? this.playChannel(this.chan - 1) : this.tune(this.ch - 1);
     else if (a === 'vup') { this.vol = Math.min(1, this.vol + 0.15); this.muted = false; this.applyVolume(); this.drawRemote(); }
     else if (a === 'vdown') { this.vol = Math.max(0, this.vol - 0.15); this.applyVolume(); this.drawRemote(); }
     else if (a === 'mute') { this.muted = !this.muted; this.applyVolume(); this.drawRemote(); }
@@ -283,6 +354,7 @@ export class HetuTV {
     const p = g.controller.pos, mid = S.world[0].clone().add(S.world[2]).multiplyScalar(0.5);
     this.applyVolume(Math.hypot(p.x - mid.x, p.z - mid.z));
     // stay on the live moment: if the stream was slow to start (or stalled), jump to where the show is now
+    if (this.app === 'music') { this.drawViz(performance.now() / 1000); return; }
     const v = this.video, C = this.cur;
     if (this.app === 'yt') return;
     if (C && v.readyState >= 1 && !v.seeking) {

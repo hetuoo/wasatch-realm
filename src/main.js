@@ -217,6 +217,7 @@ async function boot() {
   scene.add(g.character.root);
   g.controller = new Controller(g.character, camera, terrain, colliders, canvas);
   g.controller.g = g;
+  g.controller.g = g;
   g.hud = new HUD(terrain);
   g.hud.bind(g);
   g.particles = new Particles(scene);
@@ -315,7 +316,7 @@ async function boot() {
   // it. A check every frame lets go of a captured mouse if anything needs it, so two screens racing (the questions
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
-  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.adv?.menuOpen || g.nature?.isOpen || g.smart?.moreOpen || !!document.getElementById('minigame') || !!document.querySelector('.roomfun') || !!g.tv?.full || document.getElementById('advq')?.classList.contains('on') || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
+  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.adv?.menuOpen || g.nature?.isOpen || g.smart?.moreOpen || !!document.getElementById('minigame') || !!document.querySelector('.roomfun') || !!g.tv?.full || !!document.querySelector('#creator.on') || document.getElementById('advq')?.classList.contains('on') || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
     || g.freeMouse || g.notes?.open || g.team?.asking_open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);

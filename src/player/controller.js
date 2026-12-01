@@ -60,9 +60,16 @@ export class Controller {
       drag = { x: e.clientX, y: e.clientY };
     });
     dom.addEventListener('contextmenu', (e) => e.preventDefault());
+    // scroll: in and out; all the way in = first person (anywhere: walking, on a couch, in bed). In first person,
+    // scrolling in zooms; scrolling back out (past the widest view) goes back behind your character.
     dom.addEventListener('wheel', (e) => {
-      if (this.fp && this.seat) { this.fpFov = clamp((this.fpFov || 62) * (e.deltaY > 0 ? 1.07 : 0.93), 22, 75); return; }   // first person: scroll zooms
-      this.distTarget = clamp(this.distTarget * (e.deltaY > 0 ? 1.12 : 0.89), 2.5, 28);
+      const out = e.deltaY > 0;
+      if (this.fp) {
+        if (out && (this.fpFov || 70) >= 74) { this.setFirstPerson(false); this.distTarget = 2.6; return; }
+        this.fpFov = clamp((this.fpFov || 70) * (out ? 1.07 : 0.93), 22, 75); return;
+      }
+      if (!out && this.distTarget <= 2.62 && !this.g?.garage?.driving) { this.setFirstPerson(true, 'scroll'); return; }
+      this.distTarget = clamp(this.distTarget * (out ? 1.12 : 0.89), 2.5, 28);
     }, { passive: true });
   }
 
@@ -134,7 +141,7 @@ export class Controller {
   }
   standUp() {
     if (!this.seat) return;
-    if (this.fp) this.setFirstPerson(false);
+    if (this.fp && !this.fpScroll) this.setFirstPerson(false);
     this.seat = null;
     this.char.emoteHold = false; this.char.emoteT = Math.min(this.char.emoteT, 0.25);
     this.onStand?.();
@@ -303,13 +310,17 @@ export class Controller {
   faceToward(x, z) { this.facing = Math.atan2(x - this.pos.x, z - this.pos.z); }
 
   // first person (sitting on a couch, a beanbag, in bed): look out of your own eyes; scroll zooms
-  setFirstPerson(on) {
-    this.fp = !!on && !!this.seat; this.fpFov = 62;
+  // src 'scroll': you scrolled all the way in (stays until you scroll out); otherwise it's for a seat (ends when you get up)
+  setFirstPerson(on, src = 'seat') {
+    this.fp = !!on && (!!this.seat || src === 'scroll'); this.fpScroll = this.fp && src === 'scroll';
+    this.fpFov = this.seat ? 62 : 72;
     if (this.char) this.char.root.visible = !this.fp;
-    if (this.fp) { this.yaw = this.seat.yaw; this.pitch = -0.04; }   // look the way the seat faces (at the TV)
+    if (this.fp && this.seat && !this.fpScroll) { this.yaw = this.seat.yaw; this.pitch = -0.04; }   // look the way the seat faces (at the TV)
+    if (this.fp) this.pitch = Math.max(-0.6, Math.min(0.6, this.pitch * 0.4));
   }
   updateCamera(dt, hs) {
-    if (this.fp && !this.seat) this.setFirstPerson(false);
+    if (this.fp && !this.seat && !this.fpScroll) this.setFirstPerson(false);
+    if (this.fp && this.char?.root.visible) this.char.root.visible = false;   // (a rebuilt character comes back visible)
     const fov = this.fp ? this.fpFov : 60 + (this.fovAdd ?? (this.sprint && hs > 10 ? 7 : 0));
     if (this.fp) {
       if (Math.abs(this.cam.fov - fov) > 0.01) { this.cam.fov += (fov - this.cam.fov) * (1 - Math.exp(-dt * 10)); this.cam.updateProjectionMatrix(); }

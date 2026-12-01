@@ -54,6 +54,13 @@ export const ITEMS = {
   grilled_cheese: { name: 'Grilled cheese', icon: '🥪', value: 12, heal: 14 },
   hot_cocoa: { name: 'Hot cocoa', icon: '☕', value: 8, heal: 10 },
   bouquet: { name: 'Flowers', icon: '💐', value: 3, desc: 'Picked in the fields. Give them to someone (T)!' },
+  // Thalia's mini fridge and snack shelf (world/bedroom.js, ui/roomfun.js)
+  dr_pepper: { name: 'Dr Pepper', icon: '🥤', value: 3, heal: 6, drink: true }, juice_box: { name: 'Juice box', icon: '🧃', value: 2, heal: 5, drink: true },
+  choc_milk: { name: 'Chocolate milk', icon: '🥛', value: 3, heal: 6, drink: true }, lemonade: { name: 'Pink lemonade', icon: '🍹', value: 3, heal: 6, drink: true },
+  chips: { name: 'Bag of chips', icon: '🥔', value: 2, heal: 5 }, cheese_puffs: { name: 'Cheese puffs', icon: '🧀', value: 2, heal: 5 },
+  fruit_snacks: { name: 'Fruit snacks', icon: '🍬', value: 2, heal: 4 }, cookies: { name: 'Cookies', icon: '🍪', value: 3, heal: 6 },
+  ice_cream: { name: 'Ice cream bar', icon: '🍦', value: 3, heal: 7 }, popcorn: { name: 'Popcorn', icon: '🍿', value: 2, heal: 6 },
+  string_cheese: { name: 'String cheese', icon: '🧀', value: 2, heal: 5 }, strawberries: { name: 'Strawberries', icon: '🍓', value: 2, heal: 5 },
 
   // ---------- creature drops & crafting ----------
   hide: { name: 'Hide', icon: '🟤', value: 10 },

@@ -603,6 +603,7 @@ export class Guide {
   momentum(delay = 1) { if (this.g.started) this.pend = this.t + delay; }
   onQuest(d) {
     this.nextT = 0;
+    this.cd = null;   // a "Next up" counted down before this quest changed points at the old plan (back to Wren after a Yes)
     if (d.status === 'started') { this.momentum(0.6); return; }
     const t = this.target;
     if (t && (t.quest === d.id || t.why === 'tutorial' || t.why === 'quest')) this.stopLeading();
@@ -1216,13 +1217,14 @@ export class Guide {
     // ---- nudges and Study Time auto-leading
     if (!g.dialogue.npc && !g.ui.modalOpen) this.hurtCheck();
     const busy = g.challenge.open || g.dialogue.npc || g.ui.modalOpen || g.sparkUI?.open || g.dead || g.combat.inCombatT > 0 || this.chatEl.classList.contains('on') || g.ears?.listening || g.hud.mapOpen;
-    if (busy) { if (this.cd) this.cd.end = Math.max(this.cd.end, this.t + 1.5); if (this.pend != null) this.pend = Math.max(this.pend, this.t + 0.6); return; }
+    if (busy) { if (this.cd) { this.cd.end = Math.max(this.cd.end, this.t + 1.5); this.cd.paused = true; } if (this.pend != null) this.pend = Math.max(this.pend, this.t + 0.6); return; }
     this.spot(dt);
     // ---- momentum: something just finished -> count down on the Next card -> go
     if (this.cd) {
       const left = Math.ceil(this.cd.end - this.t);
       if (left < this.cd.last && left > 0) { this.cd.last = left; g.hud.sfx('blip'); }
-      if (this.t >= this.cd.end) { const n = this.cd.n; this.cd = null; this.go(n); }
+      // a countdown that waited out a talk or a card: things may have moved on meanwhile, so look again
+      if (this.t >= this.cd.end) { const c = this.cd; this.cd = null; const n = c.paused ? this.next() || c.n : c.n; if (n.why === 'fun' && c.n.why !== 'fun') return; this.go(n); }
       return;
     }
     if (this.pend != null && this.t >= this.pend) {

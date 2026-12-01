@@ -3,6 +3,7 @@ import { reportHTML, reportText } from './report.js';
 import { familyCode, lastBackup, backupNow, restore } from '../net/backup.js';
 import { Learner } from '../learn/learner.js';
 import { SUBJECTS, SUBJECT_IDS, SKILLS, skillsOf } from '../learn/curriculum.js';
+import { playReport, clock } from '../learn/playlog-report.js';
 import { rankOf } from '../learn/world.js';
 import { PASSAGES } from '../learn/data/passages.js';
 import { STAGES, stageOf, pref, grownUp } from '../learn/stage.js';
@@ -126,6 +127,22 @@ export function plainSummary(p, L) {
   return parts.join(' ');
 }
 
+// The play log: each play session in plain words, trouble spots first (learn/playlog.js, learn/playlog-report.js)
+export function playHTML(p, L) {
+  const S = playReport(L.s, { name: p.name, days: 14 });
+  if (!S.length) return `<h3>📝 Play log</h3><p class="dfoot" style="margin-top:0">Nothing logged yet. Every play session shows up here: what ${esc(p.name)} did, and where the game didn’t work for them (lines cut off, walking away mid-sentence, stuck on a step, stopping to play).</p>`;
+  const day = (t) => { const d = new Date(t), n = new Date(); const y = new Date(n - 864e5); return d.toDateString() === n.toDateString() ? 'Today' : d.toDateString() === y.toDateString() ? 'Yesterday' : d.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); };
+  const one = (s, i) => `<details class="plog" ${i === 0 ? 'open' : ''}><summary><b>${day(s.from)}, ${clock(s.from)}–${clock(s.to)}</b> · ${s.mins} min ·
+      ${s.trouble.length ? `<span class="st warn">${s.trouble.length} trouble spot${s.trouble.length > 1 ? 's' : ''}</span>` : '<span class="st done">went smoothly</span>'}</summary>
+    ${s.trouble.length ? `<ul class="ptrouble">${s.trouble.map((t) => `<li>⚠️ ${esc(t)}</li>`).join('')}</ul>` : ''}
+    ${s.good.length ? `<ul class="pgood">${s.good.map((t) => `<li>✔ ${esc(t)}</li>`).join('')}</ul>` : ''}
+    <details class="pall"><summary>Everything that happened (${s.lines.length})</summary><table class="dtable log">${s.lines.map((l) => `<tr class="${l.warn ? 'pw' : l.dim ? 'pd' : ''}"><td>${clock(l.t)}</td><td>${esc(l.text)}</td></tr>`).join('')}</table></details>
+  </details>`;
+  return `<h3>📝 Play log</h3><p class="dfoot" style="margin-top:0">The last two weeks of play, newest first. ⚠️ marks the spots where the game didn’t work well for ${esc(p.name)}: tell Claude about them and they get fixed.</p>
+    <style>.plog{margin:6px 0;padding:6px 10px;border:1px solid #0002;border-radius:8px}.plog summary{cursor:pointer}.ptrouble,.pgood{margin:6px 0 4px 18px;padding:0}.ptrouble li{color:#b5461f}.pgood li{color:#2f7a3f}.pall{margin-top:4px}.dtable tr.pw td{color:#b5461f}.dtable tr.pd td{opacity:.6}</style>
+    ${S.slice(0, 12).map(one).join('')}`;
+}
+
 // Learning by doing: how each hands-on activity is going (answers tagged with the activity they came from)
 const ACTS = {
   counter: ['🪙', 'Hollis’s stall', 'counting money, making change'], forge: ['⚒️', 'Brann’s forge', 'multiplying and dividing'],
@@ -180,6 +197,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
         ${backupHTML()}
         ${ridesHTML(p)}
         <div class="dnote"><b>Summary.</b> ${esc(plainSummary(p, L))}</div>
+        ${playHTML(p, L)}
         <div class="dsubs">${subjCards}</div>
         <div class="dmeta">Codex pages read: ${L.s.codex.length}/${PASSAGES.length} · Field journal entries: ${Object.keys(L.s.journal).length} · Daily goal: ${S.dailyPerSubject} correct per subject${(() => { const sp = L.s.spark; return sp ? ` · 🔥 Streak: ${sp.streak.n} days (best ${sp.streak.best || 0}) · Stickers: ${Object.keys(sp.stickers).length} · Skye’s Secret: chapter ${sp.story.ch} of 10, ${sp.story.found.length} feather pieces` : ''; })()}</div>
         ${doingHTML(L)}

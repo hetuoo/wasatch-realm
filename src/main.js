@@ -46,6 +46,7 @@ import { openCreator } from './ui/creator.js';
 import { toCharacter } from './player/looks.js';
 import { Title } from './ui/title.js';
 import { Learner } from './learn/learner.js';
+import { PlayLog } from './learn/playlog.js';
 import { LearnWorld } from './learn/world.js';
 import { SUBJECTS } from './learn/curriculum.js';
 import { tts } from './learn/tts.js';
@@ -268,6 +269,7 @@ async function boot() {
   g.winter = new Winter(g); g.WINTER = WINTER;
   g.team = new Team(g);   // co-op teams (game/team.js)
   g.sparkUI = new SparkUI(g);
+  g.playlog = new PlayLog(g);   // the play log for the parent dashboard (learn/playlog.js): after everything it listens to
   g.pad = new Gamepad(g);
   g.garage = new Garage(g);
   g.radio = new Radio(g);

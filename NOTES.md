@@ -350,3 +350,11 @@ moved to the same real place either way, so switching back and forth never loses
 - K/1st: bandit camps don't start fights (creatures.js gentle), fruit has no level gate (gathering.need()).
 - curStep clamps to the last step when a quest switches to a shorter version mid-way.
 - Test: tools/flow44-young-story.mjs (whole young main story as a kindergartner).
+
+## Play log (2026-11-30)
+- src/learn/playlog.js (g.playlog) writes learner.s.diary (in the save, so it rides the family backup): say (+c cut off,
+  h ms heard), talk (s secs, early, tp taps), offer/yes/no, step, qd, stuck (4 and 10 active min), away (2+ min idle,
+  with what was on screen), acts/act, card, story/storyx, lead, die. playlog-report.js tells it in plain words with
+  trouble spots; parent dashboard "📝 Play log"; `node tools/playlog.mjs <name> [--days N] [--all]` on the server.
+- guide.js: a "Next up" countdown that waited out a talk re-checks next(); quest changes cancel it (was leading a kid
+  back to Wren right after she said Yes). Test tools/flow45-playlog.mjs.

@@ -163,12 +163,12 @@ export class Dialogue {
   offer(q) {
     if (this.young()) return this.playLines(q.offer, () => this.say('Will you help?', [
       { label: '👍 Yes!', cls: 'quest', fn: () => { this.g.quests.start(q.id); this.say(q.accept || 'Thank you!', [{ label: '👍 OK!', fn: () => this.close() }]); } },
-      { label: '👋 Not now', fn: () => this.menu() },
+      { label: '👋 Not now', fn: () => { this.g.playlog?.declined(q); this.menu(); } },
     ]));
     this.playLines(q.offer, () => {
       this.say(`${q.tier ? '[' + q.tier + '] ' : ''}Will you help?`, [
         { label: '✔ Accept', cls: 'quest', fn: () => { this.g.quests.start(q.id); this.say(q.accept || 'Thank you.', [{ label: 'Goodbye', fn: () => this.close() }, { label: 'Anything else?', fn: () => this.menu(true) }]); } },
-        { label: 'Not right now', fn: () => this.menu() },
+        { label: 'Not right now', fn: () => { this.g.playlog?.declined(q); this.menu(); } },
       ]);
     });
   }

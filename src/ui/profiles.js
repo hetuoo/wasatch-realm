@@ -223,6 +223,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
           <label><input type="checkbox" id="ds-read" ${pref(p, 'readAloud') ? 'checked' : ''}> Read questions aloud</label>
           <label>Reading passages <select id="ds-rmode"><option value="listen" ${pref(p, 'readMode') === 'listen' ? 'selected' : ''}>Just listen (Skye reads and turns the pages)</option><option value="along" ${pref(p, 'readMode') === 'along' ? 'selected' : ''}>Listen &amp; read along (words light up)</option><option value="self" ${pref(p, 'readMode') === 'self' ? 'selected' : ''}>Read it myself (words read on tap)</option></select></label>
           <label><input type="checkbox" id="ds-proof" ${pref(p, 'proof') ? 'checked' : ''}> "Prove it": tap the sentence that shows the answer</label>
+          ${p.role === 'parent' ? '' : `<label>YouTube on the house TVs <select id="ds-yt">${[['', 'Decide from their age (K/1st: picture tiles only)'], ['tiles', 'Picture tiles only (Bluey, Peppa, songs…)'], ['search', 'Tiles + search (titles filtered)'], ['off', 'Off']].map(([v, l]) => `<option value="${v}" ${(S.ytMode || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`}
           <label><input type="checkbox" id="ds-gentle" ${S.gentle ? 'checked' : ''}> Gentle adventure (fewer animals attack, less damage)</label>
           ${PUBLIC ? '<p class="dfoot" style="margin:2px 0 6px">💬 AI conversations are switched off on this site. Characters and Skye use their written lines.</p><input type="checkbox" id="ds-ai" hidden>' : `<label><input type="checkbox" id="ds-ai" ${S.aiChat ? 'checked' : ''}> Allow AI conversations (characters and Skye)</label>`}
           <label><input type="checkbox" id="ds-voices" ${S.voices !== false ? 'checked' : ''}> Character voices</label>
@@ -288,6 +289,7 @@ export function renderDashboard(el, profiles, { onClose, onChanged }) {
       Object.assign(p.settings, {
         dailyPerSubject: +el.querySelector('#ds-goal').value, readAloud: el.querySelector('#ds-read').checked, readMode: el.querySelector('#ds-rmode').value, proof: el.querySelector('#ds-proof').checked,
         gentle: el.querySelector('#ds-gentle').checked, aiChat: el.querySelector('#ds-ai').checked,
+        ytMode: el.querySelector('#ds-yt')?.value || p.settings.ytMode,
         voices: el.querySelector('#ds-voices').checked, guide: el.querySelector('#ds-guide').value, breakMinutes: +el.querySelector('#ds-break').value, autoNext: el.querySelector('#ds-auto').checked, skyeTalk: el.querySelector('#ds-talk').value, streakDays: el.querySelector('#ds-streak').value,
       });
       if (el.querySelector('#ds-study')) Object.assign(p.settings, {

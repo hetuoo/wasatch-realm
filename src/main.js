@@ -97,7 +97,8 @@ async function boot() {
   $('gfx').value = tier;
 
   const canvas = $('game');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });   // anti-aliasing happens in the post chain (MSAA target)
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', alpha: true });   // alpha: the TV picture shows through a hole in the scene (world/tv.js)
+  renderer.setClearAlpha(1);   // anti-aliasing happens in the post chain (MSAA target)
   renderer.setPixelRatio(Math.min(devicePixelRatio, tier === 'low' ? 1 : tier === 'medium' ? 1.5 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.shadowMap.enabled = !lowGfx;
@@ -295,7 +296,7 @@ async function boot() {
   // back to looking around after a screen closes (called from the click/key that closed it, so the browser allows it)
   // pre-readers: rest on any button (mouse or controller highlight) and Skye says what it is
   {
-    const AREAS = '#dialogue, #modal, #spark, #panel, #skye-bubble, #nextcard, #sparkbar, #menu, #profiles, #trail, #workshop, #tvremote, #wardrobe, #advmenu, #advq, #advcard, #naturebook, #moredrawer, #inventory';
+    const AREAS = '#dialogue, #modal, #spark, #panel, #skye-bubble, #nextcard, #sparkbar, #menu, #profiles, #trail, #workshop, #tvremote, #wardrobe, #advmenu, #advq, #advcard, #naturebook, #moredrawer, #inventory, #tvremote, .roomfun';
     let hoverT = 0, lastEl = null;
     const hear = (el) => {
       if (!el || el === lastEl || !g.profile || !stageOf(g.profile).listen || g.voice.speaking === 'skye') return;
@@ -314,7 +315,7 @@ async function boot() {
   // it. A check every frame lets go of a captured mouse if anything needs it, so two screens racing (the questions
   // closing as the Lesson Complete screen opens) can never leave you stuck with no cursor.
   // Alt = mouse mode at any time (tap again, or click the world, to look around again).
-  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.adv?.menuOpen || g.nature?.isOpen || g.smart?.moreOpen || !!document.getElementById('minigame') || document.getElementById('advq')?.classList.contains('on') || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
+  g.wantsMouse = () => !!(g.challenge.open || g.ui.inMenus || g.wardrobeUI?.open || g.adv?.menuOpen || g.nature?.isOpen || g.smart?.moreOpen || !!document.getElementById('minigame') || !!document.querySelector('.roomfun') || !!g.tv?.full || document.getElementById('advq')?.classList.contains('on') || g.dialogue.wasOpen || g.tv?.remoteOpen || g.sparkUI.showing || g.hud.mapOpen || g.sayOpen || g.dead
     || g.freeMouse || g.notes?.open || g.team?.asking_open || document.getElementById('photo')?.className === 'show' || !document.getElementById('menu').classList.contains('hidden'));
   g.relock = () => { if (g.started && !g.wantsMouse() && !document.body.classList.contains('padmode')) g.controller.lock(); };
   g.ears = new Ears(g);

@@ -336,8 +336,9 @@ export function attachMultiplayer(server, { log = console.log } = {}) {
         case 'tvs': {
           const k = Math.trunc(+m.k), ch = Math.trunc(+m.ch);
           if (!Number.isFinite(k) || k < 0 || k > 1e6 || !Number.isFinite(ch) || ch < 0 || ch > 60) break;
-          tvState.set(k, { on: !!m.on, ch });
-          for (const p of players.values()) if (p !== me) send(p.ws, { t: 'tvs', k, on: !!m.on, ch, from: me.id });
+          const yt = typeof m.yt === 'string' && /^[\w-]{11}$/.test(m.yt) ? m.yt : '', at = Number.isFinite(+m.at) ? Math.trunc(+m.at) : 0;   // YouTube: a video id + when it started
+          tvState.set(k, { on: !!m.on, ch, yt, at });
+          for (const p of players.values()) if (p !== me) send(p.ws, { t: 'tvs', k, on: !!m.on, ch, yt, at, from: me.id });
           break;
         }
         case 'tg': tagMsg(me, m); break;

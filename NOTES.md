@@ -411,3 +411,18 @@ moved to the same real place either way, so switching back and forth never loses
   easel, dollhouse, LED strips, glow stars, party lights.
 - controller.setFirstPerson(on): first person while seated (couches, beanbag, bed), scroll = zoom (fpFov 22-75).
 - Tests: tools/flow49-house.mjs; flow26 snoozes the story (a paused Next-up countdown now re-checks next()).
+
+## Smart TV + Thalia's room v2 (2026-11-30)
+- TV picture now sits BEHIND the canvas (#tvscreen z-index -1, body background transparent, renderer alpha:true +
+  clearAlpha 1); tv.syncHole() puts a see-through (alpha 0, NoBlending) quad on the screen corners, so people in front
+  of the TV are drawn over it. post.noBloom while a hole is up (bloom would bleed into it).
+- Smart TV (world/tv.js): Home / hetu tv / YouTube tabs; YouTube via /api/yt/search (server: python3 -m yt_dlp
+  "ytsearch24:q" --flat-playlist -J, no shell, cached 30 min, rate-limited, kid=1 drops titles with bad words), played in
+  a youtube-nocookie iframe in the warped box (postMessage commands: play/pause/setVolume); kids K/1st get 12 picture
+  tiles only (parent dashboard "YouTube on the house TVs": tiles / search / off); full screen (⛶ / F, Esc out).
+  Shared TV state carries yt id + start time (server 'tvs' {yt, at}).
+- world/bedroom.js v2: room 11×9, bed faces a 3 m TV on the right wall, door clear; light modes (Cozy, Rainbow, Party
+  + disco ball + floor spots, Galaxy, Ocean, Sunset, Off) drive 48 LED segments, 4 wash lights, the room light and
+  sky.roomDim; name sign; claw machine (2 coins, plushies saved in flags.plush show on the shelf); piano (teaches
+  Twinkle Twinkle); karaoke (YouTube kids karaoke + party mode); egg chair (sways); teepee; mini fridge; lava lamp.
+  ui/roomfun.js has the piano, claw machine and light picker. Lying in bed = first person zoomed on the TV.

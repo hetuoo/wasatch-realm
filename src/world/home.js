@@ -378,7 +378,7 @@ export function buildHome(B, scene) {
   const basement = { x: bc.x, z: bc.z, ry: ry + Math.PI, w: (W1 - W0) * K, d: (Z1 - Z0) * K, doorZ: -Z0 * K, y: y + lo * K, K, stories: 1, style: 'plaster', wallC: C(0xe6dccb), trim: TRIM, seed: 1848,
     custom: basementFloor, floorC: C(0xb5aa98), roomY: ROOM_Y - 80, label: 'Go into the basement', noLights: true, doorMaxY: y + (lo + 1.2) * K };
   main.down = basement; basement.up = main;
-  const bedroom = { x: bc.x, z: bc.z, ry: ry + Math.PI, w: 7.5 * K, d: 6.5 * K, doorZ: 3 * K, y: y + lo * K, K, stories: 1, style: 'plaster', wallC: C(0xeedcf6), trim: TRIM, seed: 1849,
+  const bedroom = { x: bc.x, z: bc.z, ry: ry + Math.PI, w: 11.5 * K, d: 9.5 * K, doorZ: 4.5 * K, y: y + lo * K, K, stories: 1, style: 'plaster', wallC: C(0xeedcf6), trim: TRIM, seed: 1849,
     custom: bedroomFloor, floorC: C(0xf4dce6), roomY: ROOM_Y - 160, label: 'Thalia’s room', noDoor: true, noLights: true };
   basement.bed = bedroom; bedroom.base = basement;
   main.deckOut = { ...out(3.2, Z0 - 1.3), yaw: ry + Math.PI };
@@ -562,7 +562,7 @@ function basementFloor({ b, gl, WB, box, geo, wbox, solid, uses, shelf, rug, lig
   WB[2].add(new THREE.CylinderGeometry(0.05, 0.05, 0.06, 8), mat(L + 0.05, 1.65, 3.0, 0, 1, 1, 1, 0, Math.PI / 2), C(0xd8362a));
   WB[2].add(BOX, mat(L + 0.05, 2.35, 0.8, 0, 0.04, 0.22, 1.0), C(0xf6a8c8));   // a pink name sign over Thalia's door
   for (let k = 0; k < 5; k++) WB[2].add(new THREE.OctahedronGeometry(0.05, 0), mat(L + 0.07, 2.35, 0.45 + k * 0.17, 0, 1, 1, 0.4), C([0xffe06a, 0xffffff, 0xb08aff][k % 3]));
-  uses.push({ lx: L + 0.9, lz: 0.8, r: 1.2, label: 'Go into Thalia’s room', sub: '💖', run: () => room.switchTo(h.bed, { lx: 0, lz: 2.0, face: Math.PI }) });
+  uses.push({ lx: L + 0.9, lz: 0.8, r: 1.2, label: 'Go into Thalia’s room', sub: '💖', run: () => room.switchTo(h.bed, { lx: 0, lz: 3.6, face: Math.PI }) });
   for (const dz of [-3.6, 0.8]) { wbox(2, L + 0.04, 1.1, dz, 0.08, 2.2, 1.0, WH); for (const s of [-1, 1]) wbox(2, L + 0.05, 1.15, dz + s * 0.56, 0.1, 2.3, 0.12, WH); wbox(2, L + 0.1, 1.05, dz + 0.35, 0.06, 0.07, 0.07, C(0xc9a24a)); }
 
   // ---- stairs up, along the east wall, climbing toward the back

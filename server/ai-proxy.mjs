@@ -22,6 +22,7 @@ const STATIC_DIR = serveIdx > 0 ? path.resolve(process.argv[serveIdx + 1] || 'di
 const TV_GUIDE = process.env.TV_GUIDE || 'https://hetuu.net/api/tv';
 let tvCache = null;
 let wxCache = null;   // real weather (/api/weather)
+const ytCache = new Map(), ytHits = new Map();   // Smart TV YouTube search
 const PUBLIC = process.argv.includes('--public') || process.env.PUBLIC === '1';
 // ElevenLabs (Skye's natural voice) for live lines such as the player's name; recorded lines don't need it.
 const EL_KEY = (() => {
@@ -388,6 +389,27 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       return res.end(JSON.stringify(wxCache ? { ...wxCache.j, stale: true } : { ok: false, why: String(e.message || e) }));
     }
+  }
+  // Smart TV YouTube search (src/world/tv.js): yt-dlp's search (no Google key needed), run with the query as one
+  // argument (no shell). Cached 30 min. kid=1: titles with words a kid shouldn't see are dropped (the parent can also
+  // limit kids to Family Picks on the dashboard).
+  if (url.pathname === '/api/yt/search' && req.method === 'GET') {
+    const q = String(url.searchParams.get('q') || '').replace(/[^\p{L}\p{N} '&!?.,:-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+    const kid = url.searchParams.get('kid') === '1';
+    const json = (o) => { res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(o)); };
+    if (!q) return json({ ok: false, items: [] });
+    const ip = clientIp(req), now = Date.now(); ytHits.set(ip, (ytHits.get(ip) || []).filter((t) => now - t < 60000)); if (ytHits.get(ip).length > 20) return json({ ok: false, why: 'Too many searches. Wait a minute.', items: [] }); ytHits.get(ip).push(now);
+    const key = (kid ? 'k:' : 'a:') + q.toLowerCase(), hit = ytCache.get(key);
+    if (hit && now - hit.t < 30 * 60 * 1000) return json({ ok: true, items: hit.items });
+    try {
+      const { execFile } = await import('child_process');
+      const out = await new Promise((resolve, reject) => execFile('/usr/bin/python3', ['-m', 'yt_dlp', `ytsearch24:${q}`, '--flat-playlist', '-J', '--no-warnings'], { timeout: 25000, maxBuffer: 8e6 }, (e, so) => (e ? reject(e) : resolve(so))));
+      const BAD = /\b(horror|scary|creepy|gore|blood|kill|killer|murder|dead|death|gun|shoot|sexy|sex|kiss|prank|fight|war|zombie|demon|devil|nightmare|terror|creepypasta|huggy|wuggy|poppy playtime|fnaf|five nights|skibidi|exe|jumpscare|crime|drunk|beer|vape|swear|nsfw|18\+|adult)\b/i;
+      const items = (JSON.parse(out).entries || []).filter((e) => e?.id && /^[\w-]{11}$/.test(e.id) && !(kid && BAD.test(`${e.title} ${e.channel || ''}`))).slice(0, 18)
+        .map((e) => ({ id: e.id, title: String(e.title || '').slice(0, 100), ch: String(e.channel || e.uploader || '').slice(0, 60), dur: e.duration || 0, live: e.live_status === 'is_live' || !e.duration }));
+      ytCache.set(key, { t: now, items }); if (ytCache.size > 300) ytCache.delete(ytCache.keys().next().value);
+      return json({ ok: true, items });
+    } catch (e) { return json({ ok: false, why: 'YouTube didn’t answer. Try again.', items: [] }); }
   }
   if (url.pathname === '/api/tv' && req.method === 'GET') {
     try {

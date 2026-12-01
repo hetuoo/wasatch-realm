@@ -1897,3 +1897,41 @@ body.smart #rcol { max-height: calc(100vh - 330px); overflow: hidden; }
 .mg-tip { text-align: center; margin-top: 6px; font: 600 14px system-ui; opacity: .8; }
 .mg-end { text-align: center; padding: 24px 40px; } .mg-big { font-size: 80px; } .mg-end h3 { font: 900 34px system-ui; margin: 6px 0; color: #ffd23a; } .mg-end p { font: 600 18px system-ui; }
 .mg-end button { font: 800 18px system-ui; padding: 10px 20px; border-radius: 14px; border: 0; margin: 10px 6px 0; cursor: pointer; } .mg-again { background: #b08aff; color: #fff; } .mg-done { background: #3aa86a; color: #fff; }
+
+/* ---------------- smart TV (world/tv.js): picture behind the canvas (shows through the hole), YouTube, full screen ---------------- */
+#tvscreen { z-index: -1; }   /* behind the canvas: it shows through the see-through TV screen */
+#tvscreen iframe.yt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: none; background: #000; }
+#tvscreen.ytmode iframe.yt { display: block; } #tvscreen.ytmode video { visibility: hidden; }
+#tvscreen .tv-exit { display: none; }
+#tvscreen.full { z-index: 66; inset: 0; width: 100vw !important; height: 100vh !important; transform: none !important; pointer-events: auto; }
+#tvscreen.full .tv-exit { display: block; position: absolute; top: 14px; right: 14px; z-index: 2; font: 700 15px system-ui; padding: 8px 14px; border-radius: 999px; border: 0; background: #000a; color: #fff; cursor: pointer; opacity: .3; transition: opacity .3s; }
+#tvscreen.full:hover .tv-exit { opacity: 1; }
+#tvscreen.full iframe.yt { pointer-events: none; }
+#tvremote { z-index: 67; width: min(470px, calc(100vw - 32px)); }
+#tvremote .tvr-tabs { display: flex; gap: 6px; margin-top: 8px; } #tvremote .tvr-tabs button { flex: 1; } #tvremote .tvr-tabs button.on { background: #e8b83a; color: #2a1d10; border-color: #e8b83a; }
+#tvremote .tvr-body { max-height: 46vh; overflow-y: auto; margin-bottom: 8px; }
+#tvremote .tvr-apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; } #tvremote .tvr-apps button { display: flex; flex-direction: column; align-items: center; padding: 14px 6px; font-weight: 800; } #tvremote .tvr-apps span { font-size: 34px; } #tvremote .tvr-apps small { font-weight: 500; opacity: .7; font-size: 11px; }
+#tvremote .tvr-search { display: flex; gap: 6px; margin-bottom: 8px; } #tvremote .tvr-search input { flex: 1; font: 600 15px system-ui; padding: 8px 10px; border-radius: 10px; border: 1px solid #6a5a44; background: #1a1612; color: #fff; }
+#tvremote .tvr-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; } #tvremote .tvr-tiles button { display: flex; flex-direction: column; align-items: center; font-size: 11px; padding: 6px 2px; } #tvremote .tvr-tiles span { font-size: 26px; } #tvremote .tvr-tiles button.on { border-color: #e8b83a; }
+body.young #tvremote .tvr-tiles span { font-size: 34px; }
+#tvremote .tvr-res { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; } #tvremote .tvr-res p { grid-column: 1 / -1; text-align: center; opacity: .7; }
+#tvremote .tvr-res button { position: relative; padding: 4px; text-align: left; font-size: 12px; line-height: 1.2; } #tvremote .tvr-res img { width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; display: block; margin-bottom: 4px; } #tvremote .tvr-res i { position: absolute; right: 8px; top: 8px; background: #000c; color: #fff; font-style: normal; font-size: 10px; padding: 1px 5px; border-radius: 4px; }
+#tvremote .tvr-res button.on { border-color: #e8b83a; background: #4c4034; }
+body.young #tvremote .tvr-res span { display: none; }
+#tvremote .tvr-keys { grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); }
+
+/* ---------------- Thalia's room toys (ui/roomfun.js) ---------------- */
+.roomfun { position: fixed; inset: 0; z-index: 63; display: grid; place-items: center; background: #0a061899; }
+.rf-card { background: #fff8fc; border: 4px solid #f6a8c8; border-radius: 22px; padding: 14px 18px 16px; box-shadow: 0 20px 60px #0009; color: #2a2030; min-width: 320px; }
+.rf-top { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font: 800 20px system-ui; } .rf-top .rf-x { margin-left: auto; border: 0; width: 38px; height: 38px; border-radius: 50%; background: #f4e4ee; font-size: 18px; cursor: pointer; }
+.rf-learn { border: 0; background: #ffe06a; border-radius: 999px; padding: 6px 12px; font: 700 14px system-ui; cursor: pointer; }
+.rf-keys { display: flex; gap: 6px; } .rf-keys button { width: 64px; height: 200px; border-radius: 0 0 14px 14px; border: 3px solid #0002; background: linear-gradient(#fff 40%, var(--c)); cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; padding-bottom: 10px; transition: transform .08s; }
+.rf-keys button span { font: 600 12px system-ui; opacity: .6; } .rf-keys button b { font: 900 22px system-ui; color: #fff; text-shadow: 0 1px 3px #0006; }
+.rf-keys button.down { transform: translateY(6px); filter: brightness(1.15); } .rf-keys button.next { box-shadow: 0 0 0 4px #ffd23a, 0 0 22px #ffd23a; animation: bdgpop 0.9s infinite; }
+.rf-tip { text-align: center; font: 600 14px system-ui; color: #806070; margin: 8px 0 0; }
+.rf-box { position: relative; width: 480px; max-width: 80vw; height: 240px; background: linear-gradient(#bfe8ff, #e8f6ff 70%, #f4d8ff); border: 4px solid #ff6ab0; border-radius: 14px; overflow: hidden; }
+.rf-claw { position: absolute; top: 4px; left: 5%; font-size: 40px; transform: translateX(-50%); transition: top .8s ease-in; } .rf-claw.down { top: 150px; }
+.rf-p { position: absolute; bottom: 10px; font-size: 44px; transition: bottom .8s, transform .3s; } .rf-p.won { bottom: 180px; transform: scale(1.3); }
+.rf-drop { display: block; margin: 12px auto 0; font: 900 24px system-ui; padding: 12px 34px; border-radius: 999px; border: 0; background: #ff6ab0; color: #fff; box-shadow: 0 5px 0 #c0407a; cursor: pointer; }
+.rf-modes { display: grid; grid-template-columns: repeat(4, 104px); gap: 8px; } .rf-modes button { border: 3px solid #f0d8e6; background: #fff; border-radius: 16px; padding: 10px 4px; cursor: pointer; display: flex; flex-direction: column; align-items: center; font: 700 13px system-ui; gap: 2px; } .rf-modes span { font-size: 32px; } .rf-modes button.on { border-color: #e0609a; background: #ffe3f1; }
+body { background: transparent; }   /* html keeps the sky colour; the TV picture (z-index -1) must sit above the body's background */

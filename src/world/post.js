@@ -61,6 +61,7 @@ export class Post {
   render(night = 0) {
     if (!this.composer) { this.r.render(this.scene, this.camera); return; }
     // night: lamps and windows glow more, colours a touch cooler
+    this.bloom.enabled = !this.noBloom;   // a TV picture showing through the canvas (world/tv.js): no bloom over it
     this.bloom.strength = 0.28 + night * 0.18;
     this.bloom.threshold = 0.9 - night * 0.12;
     this.grade.uniforms.uNight.value = night;

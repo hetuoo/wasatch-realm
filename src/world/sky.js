@@ -166,6 +166,7 @@ export class Sky {
     const lightDir = this.sunDir.y > -0.05 ? this.sunDir : this.sunDir.clone().negate();
     this.sun.color.copy(u.uSunCol.value);
     this.sun.intensity = sunI * smooth(-0.05, 0.12, Math.abs(lightDir.y)) * (1 - over * 0.6);
+    if (this.roomDim != null) { this.hemi.intensity *= this.roomDim; this.sun.intensity *= this.roomDim; }   // a room's light mode (world/bedroom.js)
     this.sun.position.copy(focus).addScaledVector(lightDir, 300);
     this.sun.target.position.copy(focus);
     const sc = this.sun.shadow.camera;
